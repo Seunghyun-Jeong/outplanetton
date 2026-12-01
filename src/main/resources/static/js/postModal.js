@@ -282,18 +282,7 @@
   // 모달 ↔ 피드 좋아요 상태 동기화
   function syncFeedLike(postId, liked) {
     const feedBtn = document.querySelector('.feed-like-btn[data-post-id="' + postId + '"]');
-    if (!feedBtn) return;
-    const feedCountEl = feedBtn.parentElement.querySelector('.feed-like-count');
-    const alreadyLiked = feedBtn.classList.contains('liked');
-    if (liked === alreadyLiked) return; // 상태 동일하면 카운트 중복 변경 방지
-    let count = feedCountEl ? (parseInt(feedCountEl.textContent) || 0) : 0;
-    if (liked) {
-      feedBtn.classList.add('liked');
-      if (feedCountEl) feedCountEl.textContent = count + 1;
-    } else {
-      feedBtn.classList.remove('liked');
-      if (feedCountEl) feedCountEl.textContent = Math.max(0, count - 1);
-    }
+    if (feedBtn) setCardLiked(feedBtn.closest('.post-summary'), liked);
   }
 
   function initLikeButtons() {

@@ -51,7 +51,7 @@
     --primary-focus: #5e69d1;
     --primary-tint: rgba(94, 106, 210, 0.16);
     --link: #828fff;
-    /* 좋아요, 삭제, 오류처럼 의미가 있는 곳에만 */
+    /* 댓글 좋아요, 삭제, 오류처럼 의미가 있는 곳에만. 글 좋아요는 별이라 --starlight를 쓴다 */
     --danger: #eb5757;
     --danger-strong: #d04545;
     --danger-tint: rgba(235, 87, 87, 0.14);
@@ -440,6 +440,23 @@ button:disabled {
     stroke: var(--danger);
 }
 
+/* 글 좋아요 별. 누르면 별빛으로 채워진다 */
+.ic-star {
+    display: block;
+}
+
+.ic-star path {
+    fill: none;
+    stroke: var(--hairline-strong);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+.liked .ic-star path {
+    fill: var(--starlight);
+    stroke: var(--starlight);
+}
+
 .ic-comment {
     display: block;
 }
@@ -450,12 +467,6 @@ button:disabled {
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
-}
-
-/* 하트가 말풍선보다 커 보이는 착시 보정 (하트 22 / 말풍선 24) */
-.post-actions .ic-heart {
-    width: 22px;
-    height: 22px;
 }
 
 .post-actions .ic-comment {
@@ -1015,9 +1026,12 @@ button:disabled {
     color: var(--ink);
 }
 
-/* 내가 좋아요 누른 게시글/댓글은 숫자도 빨간색 */
+/* 내가 좋아요 누른 글은 숫자도 별빛, 댓글은 빨간색 */
 .feed-like-btn.liked + .feed-like-count,
-.like-btn.liked + .pd-count,
+.like-btn.liked + .pd-count {
+    color: var(--starlight);
+}
+
 .comment-like-btn.liked + .comment-like-count {
     color: var(--danger);
 }
@@ -3253,4 +3267,174 @@ body:has(.chat-room-container) {
     border-radius: 1px;
     background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.85));
     transform-origin: 100% 50%;
+}
+
+/* 별자리 피드(메인 피드만. 프로필 격자는 같은 .post-summary를 쓰지만 이 규칙에 걸리지 않는다).
+ * 데스크톱: 2열에 카드마다 두 줄을 차지하고, 둘째 카드만 둘째 줄에서 시작해 이웃 카드가 세로로 반쯤 겹쳐 엇갈린다.
+ * 카드 높이를 가정하지 않아서(사진 없는 글은 짧다) 높이가 달라도 같은 쪽 카드끼리는 줄이 겹치지 않는다.
+ * 배치는 전부 CSS가 하고, JS(constellation.js)는 선만 그린다. */
+.constellation-wrap {
+    position: relative;
+    max-width: 800px;
+    margin: 0 auto;
+}
+
+/* 카드 뒤, 배경 별(.starfield, 문서 맨 앞에 붙는다)보다 앞 */
+.constellation-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    pointer-events: none;
+}
+
+.constellation-lines polyline {
+    fill: none;
+    stroke: var(--starlight);
+    stroke-opacity: 0.28;
+    stroke-width: 1;
+}
+
+/* 곁가지는 본선보다 흐리게 */
+.constellation-lines polyline.branch {
+    stroke-opacity: 0.14;
+}
+
+.constellation-lines circle {
+    fill: var(--starlight);
+    opacity: 0.4;
+}
+
+.constellation {
+    display: grid;
+    grid-template-columns: minmax(0, 320px) minmax(0, 320px);
+    justify-content: space-between;
+    /* 열 사이 빈 곳에 별이 앉는다. 좁은 창에서는 카드가 줄어도 이 폭은 남긴다 */
+    gap: 20px 96px;
+    max-width: none;
+    margin: 0;
+}
+
+.constellation > .post-summary {
+    position: relative;
+    grid-row: span 2;
+    align-self: start;
+}
+
+.constellation > .post-summary:nth-child(odd of .post-summary) {
+    grid-column: 1;
+}
+
+.constellation > .post-summary:nth-child(even of .post-summary) {
+    grid-column: 2;
+}
+
+.constellation > .post-summary:nth-child(2 of .post-summary) {
+    grid-row: 2 / span 2;
+}
+
+.constellation > .feed-empty {
+    grid-column: 1 / -1;
+}
+
+/* 카드마다 다는 별(constellation.js). 카드 안쪽(상대 열을 향한 쪽) 바깥 16~64px, 위에서 16px부터 카드 높이의 40%까지.
+ * --jx, --jy(0~1)는 글 id로 정해 JS가 적는다. 글마다 자리가 다르고 다시 그려도 같다.
+ * absolute라서 단계에 따라 크기가 달라져도 카드와 선은 움직이지 않는다.
+ * 바깥 .post-summary 안에 있어서 카드가 날아가도(cardStars.js) 제자리에 남는다 */
+.feed-star {
+    position: absolute;
+    top: calc(16px + var(--jy) * (40% - 16px));
+    translate: -50% -50%;
+    width: var(--star-size);
+    height: var(--star-size);
+    border-radius: 50%;
+    background: var(--starlight);
+    pointer-events: none;
+}
+
+.constellation > .post-summary:nth-child(odd of .post-summary) > .feed-star {
+    left: calc(100% + 16px + var(--jx) * 48px);
+}
+
+.constellation > .post-summary:nth-child(even of .post-summary) > .feed-star {
+    left: calc(-16px - var(--jx) * 48px);
+}
+
+/* 좋아요 수 단계(postCards.js의 data-star-level) → 별 모양. 단계가 오를수록 커지고 빛이 번진다 */
+.post-summary > .feed-star {
+    --star-size: 5px;
+    opacity: 0.35;
+}
+
+.post-summary[data-star-level="1"] > .feed-star {
+    --star-size: 7px;
+    opacity: 0.6;
+    box-shadow: 0 0 4px var(--starlight);
+}
+
+.post-summary[data-star-level="2"] > .feed-star {
+    --star-size: 10px;
+    opacity: 0.8;
+    box-shadow: 0 0 8px 1px var(--starlight);
+}
+
+.post-summary[data-star-level="3"] > .feed-star {
+    --star-size: 13px;
+    opacity: 1;
+    box-shadow: 0 0 14px 3px var(--starlight);
+}
+
+/* 4단계만 반짝인다 */
+.post-summary[data-star-level="4"] > .feed-star {
+    --star-size: 16px;
+    opacity: 1;
+    box-shadow: 0 0 22px 6px var(--starlight);
+    animation: feed-star-twinkle 2.8s ease-in-out infinite;
+}
+
+@keyframes feed-star-twinkle {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50%      { transform: scale(1.3); opacity: 0.75; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .post-summary[data-star-level="4"] > .feed-star {
+        animation: none;
+    }
+}
+
+/* 휴대폰: 카드 폭 85%에 왼쪽, 오른쪽을 번갈아 붙여 카드마다 한쪽에 빈 여백이 생긴다. 별은 그 여백에 둔다.
+ * 선이 카드를 가로지르지 않게 여백을 따라 내려가므로, 여백 폭(15%)은 카드 폭(85%) 기준으로 8.8%가 절반이다 */
+@media (max-width: 640px) {
+    .constellation {
+        display: flex;
+        flex-direction: column;
+        gap: 36px;
+    }
+
+    .constellation > .post-summary {
+        width: 85%;
+    }
+
+    .constellation > .post-summary:nth-child(odd of .post-summary) {
+        align-self: flex-start;
+    }
+
+    .constellation > .post-summary:nth-child(even of .post-summary) {
+        align-self: flex-end;
+    }
+
+    /* 여백 가운데에서 좌우 ±10px, 높이는 위에서 16px부터 카드 높이의 35%까지 */
+    .constellation > .post-summary > .feed-star {
+        top: calc(16px + var(--jy) * (35% - 16px));
+    }
+
+    .constellation > .post-summary:nth-child(odd of .post-summary) > .feed-star {
+        left: calc(100% + 8.8% + var(--jx) * 20px - 10px);
+    }
+
+    .constellation > .post-summary:nth-child(even of .post-summary) > .feed-star {
+        left: calc(-8.8% + var(--jx) * 20px - 10px);
+    }
 }
