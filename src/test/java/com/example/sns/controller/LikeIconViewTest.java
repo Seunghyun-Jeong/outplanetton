@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 좋아요 아이콘 테스트.
  *
  * 글 좋아요는 피드 카드와 상세 모달이 같은 동작이라 별 아이콘 조각(fragments/icons) 하나를 같이 쓴다.
- * 댓글 좋아요는 별이 아니라 하트로 남는다.
+ * 댓글 좋아요도 같은 별 조각을 쓰고, 하트는 어디에도 남지 않는다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -57,8 +57,8 @@ class LikeIconViewTest {
     }
 
     @Test
-    @DisplayName("상세 모달의 글 좋아요는 별이고, 댓글 좋아요는 하트로 남는다")
-    void 모달은_글은_별_댓글은_하트() throws Exception {
+    @DisplayName("상세 모달의 글 좋아요와 댓글 좋아요는 모두 별이고 하트가 없다")
+    void 모달은_글과_댓글_모두_별() throws Exception {
         User writer = testUsers.create("starmodal");
         Post post = savePost(writer);
         Comment comment = new Comment();
@@ -72,8 +72,8 @@ class LikeIconViewTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(count(modal, "ic-star")).isEqualTo(1);
-        assertThat(count(modal, "ic-heart")).isEqualTo(1);
+        assertThat(count(modal, "ic-star")).isEqualTo(2);
+        assertThat(count(modal, "ic-heart")).isZero();
     }
 
     private Post savePost(User writer) {

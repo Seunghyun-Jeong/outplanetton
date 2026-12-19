@@ -396,7 +396,7 @@ button:disabled {
     padding: 4px 14px 12px;
 }
 
-/* 인스타풍 아이콘 (하트 / 말풍선) */
+/* 좋아요 별, 댓글 말풍선 아이콘 */
 .icon-btn {
     background: none;
     border: none;
@@ -411,23 +411,7 @@ button:disabled {
     opacity: 0.65;
 }
 
-.ic-heart {
-    display: block;
-}
-
-.ic-heart path {
-    fill: none;
-    stroke: var(--hairline-strong);
-    stroke-width: 2;
-    stroke-linejoin: round;
-}
-
-.liked .ic-heart path {
-    fill: var(--danger);
-    stroke: var(--danger);
-}
-
-/* 글 좋아요 별. 누르면 별빛으로 채워진다 */
+/* 좋아요 별. 누르면 별빛으로 채워진다 */
 .ic-star {
     display: block;
 }
@@ -459,11 +443,6 @@ button:disabled {
 .post-actions .ic-comment {
     width: 24px;
     height: 24px;
-}
-
-.comment-like-btn .ic-heart {
-    width: 14px;
-    height: 14px;
 }
 
 .post-author-name {
@@ -998,7 +977,7 @@ button:disabled {
     padding-bottom: 14px;
 }
 
-/* 댓글 우측: 하트 + 숫자(세로) */
+/* 댓글 우측: 별 + 숫자(세로) */
 .pd-comment-like {
     display: flex;
     flex-direction: column;
@@ -1013,21 +992,18 @@ button:disabled {
     color: var(--ink);
 }
 
-/* 내가 좋아요 누른 글은 숫자도 별빛, 댓글은 빨간색 */
+/* 내가 좋아요 누른 글과 댓글은 숫자도 별빛 */
 .feed-like-btn.liked + .feed-like-count,
-.like-btn.liked + .pd-count {
-    color: var(--starlight);
-}
-
+.like-btn.liked + .pd-count,
 .comment-like-btn.liked + .comment-like-count {
-    color: var(--danger);
+    color: var(--starlight);
 }
 
 .comment .comment-suspended {
     padding: 8px 0;
 }
 
-/* 하단 액션바: (하트) N (말풍선) N */
+/* 하단 액션바: (별) N (말풍선) N */
 .pd-actions {
     display: flex;
     align-items: center;
@@ -1261,10 +1237,6 @@ button:disabled {
 
 .comment-like-btn:hover {
     transform: scale(1.2);
-}
-
-.comment-like-btn.liked {
-    color: var(--danger);
 }
 
 .hamburger-menu {
