@@ -18,9 +18,7 @@
   <a href="/" class="tag-feed-back">전체 피드로</a>
 </div>
 
-<!-- 별을 잇는 선은 컨테이너 안에 두면 탭 전환 때 카드와 함께 지워지므로 형제로 둔다(constellation.js) -->
 <div class="constellation-wrap">
-  <svg class="constellation-lines" id="constellationLines" aria-hidden="true"></svg>
   <div class="feed-container constellation" id="feedContainer" th:attr="data-tab=${tab}, data-tag=${tag}, data-has-next=${hasNext}">
     <div th:if="${tag != null and #lists.isEmpty(posts)}" class="feed-empty">
       이 해시태그가 달린 게시글이 없습니다.
@@ -53,9 +51,8 @@
 
 <script src="/js/postCards.js?v=1"></script>
 <script src="/js/feedList.js"></script>
-<script src="/js/cardStars.js?v=13"></script>
+<script src="/js/cardStars.js?v=20"></script>
 <script src="/js/postModal.js?v=4"></script>
-<script src="/js/constellation.js?v=2"></script>
 <script>
   // 무한 스크롤 페이지는 브라우저의 스크롤 복원을 끈다.
   // 새로고침 시 브라우저가 이전 위치로 되돌리려 하는데, 첫 페이지만 그려진 짧은 문서라
@@ -88,12 +85,9 @@
       params: feedParams
     });
 
-    // 헤더 밑으로 빠지는 카드를 위로 날려 보내면 유성이 되어 돌아와 배경 별로 앉는다.
-    // 프로필 격자에는 켜지 않는다(한 줄 세 장이 같이 날아가 어수선하다)
+    // 헤더 밑으로 빠지는 카드가 유성이 되어 날아가 별자리 하늘의 빈자리에 별로 앉는다.
+    // 휴대폰 폭에서는 켜지 않는다. 프로필 격자에는 켜지 않는다(한 줄 세 장이 같이 작아져 어수선하다)
     cardsToStars(container);
-
-    // 카드마다 별을 달고 이웃한 별을 선으로 잇는다. 프로필 격자에는 켜지 않는다
-    feedConstellation(container, document.getElementById('constellationLines'));
 
     // 피드를 첫 묶음으로 새로 받는다. 탭을 바꿀 때와 새 게시물 버튼을 눌렀을 때 같이 쓴다.
     function reloadFeed() {

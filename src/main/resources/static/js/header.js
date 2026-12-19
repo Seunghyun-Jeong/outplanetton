@@ -23,7 +23,7 @@
    */
   const PARALLAX_RATIO = 0.05;
 
-  // 스크롤로 하늘 띠를 위로 민 양(px, 0 이상 화면 높이 미만). bindParallax가 바꾸고 starfieldAddStar가 읽는다.
+  // 스크롤로 하늘 띠를 위로 민 양(px, 0 이상 화면 높이 미만). bindParallax가 바꾼다.
   let skyOffset = 0;
 
   /*
@@ -190,35 +190,6 @@
     layer.appendChild(strip);
     document.body.insertBefore(layer, document.body.firstChild);
     bindParallax(layer, strip);
-
-    window.starfieldAddStar = function (clientX, clientY) {
-      return addStarAt(layer, strip, clientX, clientY);
-    };
-  }
-
-  /*
-   * 화면 좌표에 별 하나를 켠다. 피드 카드가 날아가 별이 될 때 쓴다(cardStars.js).
-   * 하늘 띠 안에 넣으므로 다른 별과 같이 패럴랙스로 흘러가고, 그 장이 되감겨 새로 채워질 때 같이 사라진다.
-   * 카드 별은 별자리 별처럼 크고 밝게 둔다. 일반 별(최대 2.6px, 밝기 0.55)과 섞이면 알아볼 수 없다.
-   */
-  function addStarAt(layer, strip, clientX, clientY) {
-    const width = layer.clientWidth;
-    const cycle = layer.clientHeight;
-    if (width <= 0 || cycle <= 0) return null;
-
-    // 띠 위의 자리 = 화면 위치 + 민 양. 첫 장을 넘어가면 둘째 장에 놓는다
-    let top = clientY + skyOffset;
-    let sky = strip.firstElementChild;
-    if (top >= cycle) {
-      top -= cycle;
-      sky = strip.lastElementChild;
-    }
-
-    const star = makeStar(clientX / width * 100, top / cycle * 100, rand(2.4, 3), rand(0.75, 0.9));
-    star.classList.add('card-star');
-    setTwinkle(star, rand(4, 7), rand(1, 6));
-    sky.appendChild(star);
-    return star;
   }
 
   /*

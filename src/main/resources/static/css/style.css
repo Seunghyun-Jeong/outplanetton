@@ -69,6 +69,8 @@
 
     /* 헤더가 문서 흐름 안에서 차지하는 높이. 화면 높이에 맞춰야 하는 요소가 여기서 뺀다 */
     --header-gap: 20px;
+    /* 화면 좌우 여백. 메인 피드가 휴대폰에서 화면 끝까지 퍼질 때 이만큼 되돌려 쓴다 */
+    --page-gutter: 20px;
     --header-height: 60px;
     color-scheme: dark;
 }
@@ -81,7 +83,7 @@ body {
     background-color: var(--canvas);
     margin: 0;
     /* 하단에 고정된 피드 탭이 마지막 게시글을 가리지 않도록 여백을 둔다 */
-    padding: 0 20px 90px;
+    padding: 0 var(--page-gutter) 90px;
 }
 
 /* 헤더 래퍼: 상단 고정 + gap(padding-top)으로 마진 병합 방지 → 스크롤해도 안 움직임 */
@@ -90,21 +92,6 @@ body {
     top: 0;
     z-index: 100;
     padding-top: var(--header-gap);
-}
-
-/* 프로스트 레이어: pill 폭, 위쪽 틈~pill 중앙(50px)까지, backdrop-blur 반투명.
-   아래 경계는 불투명 pill이 덮어서 안 보임 */
-.header-frost {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 50px;
-    z-index: 1;
-    /* 배경과 같은 색의 반투명 — 뒤로 지나가는 내용만 흐려 보이고 띠 자체는 눈에 띄지 않는다 */
-    background: rgb(var(--page-bg) / 0.5);
-    backdrop-filter: blur(9px);
-    -webkit-backdrop-filter: blur(9px);
 }
 
 .header-bar {
@@ -3188,38 +3175,11 @@ body:has(.chat-room-container) {
     }
 }
 
-/* 피드 카드가 된 별(cardStars.js가 header.js의 starfieldAddStar로 켠다).
- * 별자리 별처럼 빛무리를 둘러 일반 별과 섞여도 알아보게 한다.
- * 켜질 때 한 번 크게 반짝이고, 그 뒤로는 다른 별처럼 가끔 반짝인다. 떠다니지는 않는다(내려앉은 자리에서 켜져야 한다).
- */
-.starfield i.card-star {
-    box-shadow: 0 0 5px rgba(255, 255, 255, 0.55);
-    animation: star-arrive 0.7s ease-out;
-}
-
-.starfield i.card-star.twinkle {
-    animation: star-arrive 0.7s ease-out,
-               star-twinkle var(--tt) ease-in-out calc(0.7s + var(--td)) infinite;
-}
-
-@keyframes star-arrive {
-    0%   { opacity: 0; transform: scale(0.3); }
-    35%  { opacity: 1; transform: scale(2.2); }
-    100% { opacity: var(--o); transform: scale(1); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .starfield i.card-star,
-    .starfield i.card-star.twinkle {
-        animation: none;
-    }
-}
-
-/* 메인 피드 카드를 위로 날려 보내면 유성이 되어 돌아와 배경 별로 앉는다(cardStars.js).
- * 움직임은 전부 cardStars.js가 Web Animations API로 transform과 opacity만 바꾼다. 여기에는 멈춰 있는 모습만 둔다.
+/* 메인 피드 카드가 헤더를 반쯤 넘어가면 별 크기로 작아져 유성이 되어 별자리 하늘의 빈자리로 날아가 별이 된다(cardStars.js).
+ * 움직임은 전부 cardStars.js가 Web Animations API로 바꾼다. 여기에는 멈춰 있는 모습만 둔다.
  */
 
-/* 날아가 화면 밖에 있는 카드. 자리(레이아웃)는 그대로 두어 다음 카드와 무한 스크롤 기준값이 흔들리지 않고,
+/* 별로 들어가 사라진 카드. 자리(레이아웃)는 그대로 두어 다음 카드와 무한 스크롤 기준값이 흔들리지 않고,
  * 안 보이는 카드가 눌리지 않게만 한다. 움직이고 사라지는 것은 안쪽 .post-card이고, 바깥 상자는 자리를 재는 데 쓴다 */
 .post-summary.thrown {
     pointer-events: none;
@@ -3229,13 +3189,15 @@ body:has(.chat-room-container) {
     opacity: 0;
 }
 
-/* 유성은 배경 별과 같은 층(-1)에 그린다. body 끝에 붙어 .starfield보다 뒤에 오므로 별 위, 카드 아래다.
- * 카드 위에 그리면 날아가는 동안 글과 사진을 가렸다. 카드에 가려지지 않게 길은 cardStars.js가 바깥 여백 안으로만 잡는다 */
+/* 유성은 화면 좌표로 날고(cardStars.js) 스크롤한 만큼 도착점을 맞춘다. 화면 위쪽 끝을 기준으로 한 높이 0짜리 고정 층이고,
+ * 카드 위(그래서 카드 위를 지나도 보인다), 헤더(100)와 모달 아래에 둔다 */
 .meteor-layer {
     position: fixed;
-    inset: 0;
-    z-index: -1;
-    overflow: hidden;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 0;
+    z-index: 5;
     pointer-events: none;
 }
 
@@ -3254,7 +3216,7 @@ body:has(.chat-room-container) {
     height: 3px;
     border-radius: 50%;
     background: var(--starlight);
-    box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.8);
+    box-shadow: 0 0 6px 1px var(--starlight);
 }
 
 /* 꼬리는 머리에서 뒤로 뻗는다. 머리(오른쪽 끝)를 축으로 진행 방향만큼 돌리고, 길이는 scaleX로 줄였다 늘인다 */
@@ -3265,128 +3227,93 @@ body:has(.chat-room-container) {
     width: 72px;
     height: 2px;
     border-radius: 1px;
-    background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.85));
+    background: linear-gradient(to right, transparent, var(--starlight));
     transform-origin: 100% 50%;
 }
 
 /* 별자리 피드(메인 피드만. 프로필 격자는 같은 .post-summary를 쓰지만 이 규칙에 걸리지 않는다).
- * 데스크톱: 2열에 카드마다 두 줄을 차지하고, 둘째 카드만 둘째 줄에서 시작해 이웃 카드가 세로로 반쯤 겹쳐 엇갈린다.
- * 카드 높이를 가정하지 않아서(사진 없는 글은 짧다) 높이가 달라도 같은 쪽 카드끼리는 줄이 겹치지 않는다.
- * 배치는 전부 CSS가 하고, JS(constellation.js)는 선만 그린다. */
+ * 데스크톱: 카드를 가운데 한 줄로 쌓고 별은 피드 양쪽 바깥 하늘에 흩뿌린다.
+ * 카드 폭(--card-width)이 피드 폭이다. 인스타그램 웹 피드 폭 정도로 잡았고, 하늘 폭 계산도 이 값 하나만 읽는다.
+ * 배치는 전부 CSS가 한다. 별은 카드가 날아가 앉을 때 cardStars.js가 별자리 하늘에 만든다. */
 .constellation-wrap {
+    --card-width: 470px;
     position: relative;
-    max-width: 800px;
+    max-width: var(--card-width);
     margin: 0 auto;
 }
 
-/* 카드 뒤, 배경 별(.starfield, 문서 맨 앞에 붙는다)보다 앞 */
-.constellation-lines {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    z-index: -1;
-    pointer-events: none;
-}
-
-.constellation-lines polyline {
-    fill: none;
-    stroke: var(--starlight);
-    stroke-opacity: 0.28;
-    stroke-width: 1;
-}
-
-/* 곁가지는 본선보다 흐리게 */
-.constellation-lines polyline.branch {
-    stroke-opacity: 0.14;
-}
-
-.constellation-lines circle {
-    fill: var(--starlight);
-    opacity: 0.4;
-}
-
+/* 카드 사이 40px: 카드가 한 줄이라 겹치거나 엇갈리지 않으니, 사진이 큰 카드끼리 붙어 보이지 않을 만큼만 벌린다 */
 .constellation {
-    display: grid;
-    grid-template-columns: minmax(0, 320px) minmax(0, 320px);
-    justify-content: space-between;
-    /* 열 사이 빈 곳에 별이 앉는다. 좁은 창에서는 카드가 줄어도 이 폭은 남긴다 */
-    gap: 20px 96px;
+    gap: 40px;
     max-width: none;
     margin: 0;
 }
 
-.constellation > .post-summary {
-    position: relative;
-    grid-row: span 2;
-    align-self: start;
+/* 별자리 하늘(cardStars.js). 화면에 고정한 높이 0짜리 층이고 JS가 스크롤한 양의 일부만큼 translateY로 올린다(시차 스크롤).
+ * 고정 층이라 별 빛이 번져도 가로 스크롤이 생기지 않는다. 별자리는 피드 바깥 좌우 하늘에만 놓으므로 카드와 겹치지 않는다.
+ * 별 자리는 전부 JS가 하늘 좌표(px)로 정한다. 선 SVG의 높이도 JS가 틀 아래끝에 맞춘다(높이 0이면 Chrome이 선을 안 칠함) */
+.constellation-sky {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 0;
+    pointer-events: none;
 }
 
-.constellation > .post-summary:nth-child(odd of .post-summary) {
-    grid-column: 1;
-}
-
-.constellation > .post-summary:nth-child(even of .post-summary) {
-    grid-column: 2;
-}
-
-.constellation > .post-summary:nth-child(2 of .post-summary) {
-    grid-row: 2 / span 2;
-}
-
-.constellation > .feed-empty {
-    grid-column: 1 / -1;
-}
-
-/* 카드마다 다는 별(constellation.js). 카드 안쪽(상대 열을 향한 쪽) 바깥 16~64px, 위에서 16px부터 카드 높이의 40%까지.
- * --jx, --jy(0~1)는 글 id로 정해 JS가 적는다. 글마다 자리가 다르고 다시 그려도 같다.
- * absolute라서 단계에 따라 크기가 달라져도 카드와 선은 움직이지 않는다.
- * 바깥 .post-summary 안에 있어서 카드가 날아가도(cardStars.js) 제자리에 남는다 */
-.feed-star {
+.constellation-sky svg {
     position: absolute;
-    top: calc(16px + var(--jy) * (40% - 16px));
+    top: 0;
+    left: 0;
+    width: 100%;
+    overflow: visible;
+}
+
+/* 이웃한 두 자리에 별이 모두 앉았을 때만 보인다(on). 숨겨 둘 뿐 지우지 않아 별이 빠지면 다시 숨긴다 */
+.sky-line {
+    stroke: var(--starlight);
+    stroke-opacity: 0.28;
+    stroke-width: 1;
+    visibility: hidden;
+}
+
+.sky-line.on {
+    visibility: visible;
+}
+
+/* 별자리 자리에 앉은 별. 좋아요 수 단계(postCards.js의 data-star-level, 앉을 때 카드에서 옮겨 적는다)가 모양을 정한다.
+ * 단계가 오를수록 커지고 빛이 번진다. absolute라서 단계에 따라 크기가 달라져도 다른 요소는 움직이지 않는다 */
+.feed-star {
+    --star-size: 5px;
+    position: absolute;
     translate: -50% -50%;
     width: var(--star-size);
     height: var(--star-size);
     border-radius: 50%;
     background: var(--starlight);
-    pointer-events: none;
-}
-
-.constellation > .post-summary:nth-child(odd of .post-summary) > .feed-star {
-    left: calc(100% + 16px + var(--jx) * 48px);
-}
-
-.constellation > .post-summary:nth-child(even of .post-summary) > .feed-star {
-    left: calc(-16px - var(--jx) * 48px);
-}
-
-/* 좋아요 수 단계(postCards.js의 data-star-level) → 별 모양. 단계가 오를수록 커지고 빛이 번진다 */
-.post-summary > .feed-star {
-    --star-size: 5px;
     opacity: 0.35;
 }
 
-.post-summary[data-star-level="1"] > .feed-star {
+.feed-star[data-star-level="1"] {
     --star-size: 7px;
     opacity: 0.6;
     box-shadow: 0 0 4px var(--starlight);
 }
 
-.post-summary[data-star-level="2"] > .feed-star {
+.feed-star[data-star-level="2"] {
     --star-size: 10px;
     opacity: 0.8;
     box-shadow: 0 0 8px 1px var(--starlight);
 }
 
-.post-summary[data-star-level="3"] > .feed-star {
+.feed-star[data-star-level="3"] {
     --star-size: 13px;
     opacity: 1;
     box-shadow: 0 0 14px 3px var(--starlight);
 }
 
 /* 4단계만 반짝인다 */
-.post-summary[data-star-level="4"] > .feed-star {
+.feed-star[data-star-level="4"] {
     --star-size: 16px;
     opacity: 1;
     box-shadow: 0 0 22px 6px var(--starlight);
@@ -3399,42 +3326,28 @@ body:has(.chat-room-container) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .post-summary[data-star-level="4"] > .feed-star {
+    .feed-star[data-star-level="4"] {
         animation: none;
     }
 }
 
-/* 휴대폰: 카드 폭 85%에 왼쪽, 오른쪽을 번갈아 붙여 카드마다 한쪽에 빈 여백이 생긴다. 별은 그 여백에 둔다.
- * 선이 카드를 가로지르지 않게 여백을 따라 내려가므로, 여백 폭(15%)은 카드 폭(85%) 기준으로 8.8%가 절반이다 */
+/* 휴대폰: 인스타그램과 X처럼 카드를 한 줄로 쌓고 별은 두지 않는다(별은 카드 안 좋아요 아이콘으로만 남는다).
+ * 옆 여백이 좁아 별자리를 놓을 자리가 없다(유저 결정).
+ * 사진이 화면 끝까지 오도록 피드를 감싼 상자의 좌우 여백(--page-gutter)을 되돌리고 카드 둥글기와 그림자를 뺀다.
+ * 글 사이는 구분선 없이 12px. 카드 바탕(--surface-1)과 화면 바탕(--canvas)의 색 차이가 경계가 되고,
+ * 375px에서 글 하나가 화면 대부분을 차지하므로 더 벌리면 스크롤 한 번에 글 반 개도 안 넘어가 보인다 */
 @media (max-width: 640px) {
+    .constellation-wrap {
+        max-width: none;
+        margin: 0 calc(-1 * var(--page-gutter));
+    }
+
     .constellation {
-        display: flex;
-        flex-direction: column;
-        gap: 36px;
+        gap: 12px;
     }
 
-    .constellation > .post-summary {
-        width: 85%;
-    }
-
-    .constellation > .post-summary:nth-child(odd of .post-summary) {
-        align-self: flex-start;
-    }
-
-    .constellation > .post-summary:nth-child(even of .post-summary) {
-        align-self: flex-end;
-    }
-
-    /* 여백 가운데에서 좌우 ±10px, 높이는 위에서 16px부터 카드 높이의 35%까지 */
-    .constellation > .post-summary > .feed-star {
-        top: calc(16px + var(--jy) * (35% - 16px));
-    }
-
-    .constellation > .post-summary:nth-child(odd of .post-summary) > .feed-star {
-        left: calc(100% + 8.8% + var(--jx) * 20px - 10px);
-    }
-
-    .constellation > .post-summary:nth-child(even of .post-summary) > .feed-star {
-        left: calc(-8.8% + var(--jx) * 20px - 10px);
+    .constellation > .post-summary > .post-card {
+        border-radius: 0;
+        box-shadow: none;
     }
 }
