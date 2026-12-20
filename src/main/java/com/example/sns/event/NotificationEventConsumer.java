@@ -3,6 +3,8 @@ package com.example.sns.event;
 import com.example.sns.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.support.KafkaHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
 /**
@@ -12,9 +14,9 @@ import org.springframework.stereotype.Component;
  * 서버가 여러 대면 같은 groupId의 소비자끼리 파티션을 나눠 맡는다. 릴레이와 달리 ShedLock이 필요 없다.
  *
  * 오프셋(어디까지 읽었는지)은 Spring이 반영을 마친 뒤에 커밋한다. 반영 도중 서버가 죽으면 그 메시지를 다시 받는다.
- * 그래서 같은 이벤트가 두 번 올 수 있고, eventId로 걸러 내는 일은 다음 단계에서 붙인다.
- * 반영이 실패하면 지금은 Spring 기본 동작대로 몇 번 다시 시도한 뒤 로그만 남기고 넘어간다.
- * 실패한 메시지를 따로 모으는 DLT도 다음 단계에서 붙인다.
+ * 그래서 같은 이벤트가 두 번 올 수 있고, NotificationService.apply가 eventId로 걸러 낸다.
+ *
+ * 반영이 실패했을 때의 재시도와 DLT는 config/NotificationConsumerConfig의 에러 핸들러가 맡는다. 이 클래스는 예외를 잡지 않는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -22,9 +24,13 @@ public class NotificationEventConsumer {
 
     private final NotificationService notificationService;
     private final NotificationEventJson eventJson;
+    private final NotificationDeliveryMetrics deliveryMetrics;
 
     @KafkaListener(topics = NotificationTopic.NAME, groupId = "sns-notification")
-    public void consume(String payload) {
+    public void consume(String payload, @Header(KafkaHeaders.DELIVERY_ATTEMPT) int deliveryAttempt) {
+        if (deliveryAttempt >= 2) {
+            deliveryMetrics.retried();
+        }
         notificationService.apply(eventJson.read(payload));
     }
 }

@@ -10,10 +10,15 @@ package com.example.sns.event;
  * 이벤트 종류(좋아요, 댓글, 팔로우)별로 토픽을 나누지 않는다. Kafka는 한 파티션 안에서만 순서를 지키는데,
  * 토픽이 다르면 같은 사람에게 가는 좋아요와 좋아요 취소가 따로 흘러 취소가 먼저 반영될 수 있다.
  * 토픽 하나에 받는 사람 id를 키로 보내면 그 사람의 이벤트는 늘 같은 파티션에 들어가 순서가 지켜진다.
+ *
+ * DLT는 재시도해도 반영하지 못한 메시지가 가는 곳이다. 원래 토픽과 같은 파티션 번호로 보내 키별 순서 정보를 잃지 않고,
+ * 파티션 수와 보관 기간(14일)은 NAME과 함께 docker-compose.yml이 만든다. 다시 보내기는 scripts/notification-dlt.sh.
  */
 public final class NotificationTopic {
 
     public static final String NAME = "notification-events";
+
+    public static final String DLT = NAME + ".DLT";
 
     private NotificationTopic() {
     }

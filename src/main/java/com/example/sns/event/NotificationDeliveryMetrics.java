@@ -1,5 +1,6 @@
 package com.example.sns.event;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
@@ -15,6 +16,9 @@ import org.springframework.stereotype.Component;
  * Outbox 줄의 createdAt도 같은 값이라 "발생"은 어디서 재든 같은 기준이다.
  *
  * 이름 하나에 stage 태그만 달리한다. 단계끼리 같은 그래프에 겹쳐 그리고, 단계 사이 차이로 어디서 늦는지 보려는 것이다.
+ *
+ * 소비자가 알림을 반영하지 않고 넘긴 건수(소비 결과), 재시도 횟수, DLT로 보낸 건수도 여기서 센다.
+ * DLT 건수가 0보다 크면 사람이 봐야 하는 메시지가 생겼다는 뜻이라 경보를 걸 대상이다.
  */
 @Component
 public class NotificationDeliveryMetrics {
@@ -32,7 +36,24 @@ public class NotificationDeliveryMetrics {
         }
     }
 
+    /** 소비자가 알림을 만들거나 지우지 않고 넘긴 이유 */
+    public enum ConsumeResult {
+        /** 이미 반영한 eventId */
+        DUPLICATE,
+        /** 같은 키의 더 늦은 행동이 이미 반영돼 있어 버린 오래된 이벤트 */
+        STALE,
+        /** 글, 댓글, 사용자가 이미 지워져 반영할 필요가 없어진 이벤트 */
+        SKIPPED;
+
+        String tag() {
+            return name().toLowerCase();
+        }
+    }
+
     static final String NAME = "notification.delivery.latency";
+    static final String RESULT_NAME = "notification.consume.result";
+    static final String RETRY_NAME = "notification.consume.retry";
+    static final String DLT_NAME = "notification.consume.dlt";
 
     /**
      * p95와 p99를 10ms 단위로 읽으려고 100ms까지는 10ms 간격으로 둔다. 평소 지연은 폴링 때문에 1초 안쪽이고
@@ -50,6 +71,9 @@ public class NotificationDeliveryMetrics {
             .toArray(Duration[]::new);
 
     private final Map<Stage, Timer> timers = new EnumMap<>(Stage.class);
+    private final Map<ConsumeResult, Counter> results = new EnumMap<>(ConsumeResult.class);
+    private final Counter retries;
+    private final Counter deadLetters;
 
     public NotificationDeliveryMetrics(MeterRegistry registry) {
         for (Stage stage : Stage.values()) {
@@ -59,9 +83,33 @@ public class NotificationDeliveryMetrics {
                     .serviceLevelObjectives(BUCKETS)
                     .register(registry));
         }
+        for (ConsumeResult result : ConsumeResult.values()) {
+            results.put(result, Counter.builder(RESULT_NAME)
+                    .tag("result", result.tag())
+                    .description("알림을 반영하지 않고 넘긴 이벤트 수")
+                    .register(registry));
+        }
+        retries = Counter.builder(RETRY_NAME)
+                .description("소비 중 오류로 같은 메시지를 다시 시도한 횟수")
+                .register(registry);
+        deadLetters = Counter.builder(DLT_NAME)
+                .description("끝내 반영하지 못해 DLT로 보낸 메시지 수")
+                .register(registry);
     }
 
     public void record(Stage stage, LocalDateTime occurredAt) {
         timers.get(stage).record(Duration.between(occurredAt, LocalDateTime.now()));
+    }
+
+    public void consumed(ConsumeResult result) {
+        results.get(result).increment();
+    }
+
+    public void retried() {
+        retries.increment();
+    }
+
+    public void deadLettered() {
+        deadLetters.increment();
     }
 }

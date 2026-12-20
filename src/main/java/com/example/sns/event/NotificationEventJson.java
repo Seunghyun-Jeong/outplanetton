@@ -28,7 +28,7 @@ public class NotificationEventJson {
         try {
             return objectMapper.readValue(json, NotificationEvent.class);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("알림 이벤트 JSON을 읽지 못했다", e);
+            throw new NotificationEventFormatException("알림 이벤트 JSON을 읽지 못했다", e);
         }
     }
 }

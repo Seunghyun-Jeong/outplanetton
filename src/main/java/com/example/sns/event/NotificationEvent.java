@@ -15,7 +15,8 @@ import java.util.UUID;
  * Outbox 테이블에 저장하고 Kafka로 보낼 때도 이 모양 그대로 직렬화한다.
  *
  * eventId는 Kafka가 같은 메시지를 두 번 이상 줄 수 있어서(at-least-once) 넣었다.
- * 소비자가 이 값으로 이미 처리한 이벤트를 걸러 낸다.
+ * 소비자(NotificationService.apply)가 이 값으로 이미 처리한 이벤트를 걸러 낸다.
+ * occurredAt은 지연 측정과, 순서가 바뀌어 온 좋아요와 팔로우를 걸러 내는 데 쓴다.
  */
 public record NotificationEvent(
         String eventId,

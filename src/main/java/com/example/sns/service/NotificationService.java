@@ -3,24 +3,32 @@ package com.example.sns.service;
 import com.example.sns.dto.NotificationDto;
 import com.example.sns.entity.Comment;
 import com.example.sns.entity.Notification;
+import com.example.sns.entity.NotificationLatestAction;
 import com.example.sns.entity.Post;
+import com.example.sns.entity.ProcessedNotificationEvent;
 import com.example.sns.entity.User;
 import com.example.sns.event.NotificationDeliveryMetrics;
+import com.example.sns.event.NotificationDeliveryMetrics.ConsumeResult;
 import com.example.sns.event.NotificationDeliveryMetrics.Stage;
 import com.example.sns.event.NotificationEvent;
 import com.example.sns.repository.CommentRepository;
+import com.example.sns.repository.NotificationLatestActionRepository;
 import com.example.sns.repository.NotificationRepository;
 import com.example.sns.repository.PostRepository;
+import com.example.sns.repository.ProcessedNotificationEventRepository;
 import com.example.sns.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
@@ -30,18 +38,44 @@ public class NotificationService {
     private final PostRepository postRepository;
     private final CommentRepository commentRepository;
     private final NotificationDeliveryMetrics deliveryMetrics;
+    private final ProcessedNotificationEventRepository processedEventRepository;
+    private final NotificationLatestActionRepository latestActionRepository;
 
     /** 드롭다운에 보여줄 최근 알림 개수 */
     private static final int RECENT_SIZE = 20;
 
     /**
-     * 알림 이벤트를 반영한다. 알림을 만들고 지우는 입구는 이것 하나다.
-     * 지금은 Outbox 릴레이가 부르고, Kafka를 붙이면 소비자가 같은 메서드를 부른다.
+     * 알림 이벤트를 반영한다. 알림을 만들고 지우는 입구는 이것 하나이고, Kafka 소비자가 부른다.
+     *
+     * 반영하지 않고 넘기는 경우가 셋 있다. 모두 예외가 아니라 정상 종료다(예외로 두면 재시도 뒤 DLT로 가기 때문).
+     * - 이미 반영한 eventId: Kafka는 같은 메시지를 두 번 줄 수 있다.
+     * - 대상이 이미 지워짐(글, 댓글, 사용자): 알림은 잃어도 돈이 틀어지지 않는 도메인이고, 지워진 대상의 알림은
+     *   의미가 없어진 이벤트다. DLT는 사람이 봐야 할 것만 모으는 곳이라 넣지 않는다. FK 위반 예외를 잡아서 처리하지 않고
+     *   미리 확인하는 이유는, 예외가 나면 트랜잭션이 rollback-only이 되고 PK 중복과도 DB별 오류 문구를 읽어야 구분되기 때문이다.
+     *   확인과 저장 사이에 지워지면 FK 위반 → 재시도 → 다음 시도에서 이 확인에 걸려 건너뛴다.
+     * - 오래된 좋아요와 팔로우 이벤트: NotificationLatestAction 참고.
+     *
+     * 취소는 대상을 확인하지 않는다. 지울 알림이 없으면 원래 아무것도 하지 않는다.
      *
      * id로 프록시만 만들고 엔티티를 읽지 않는다. 알림 저장과 중복 확인에는 id만 있으면 된다.
      */
     @Transactional
     public void apply(NotificationEvent event) {
+        if (processedEventRepository.existsById(event.eventId())) {
+            skip(ConsumeResult.DUPLICATE, event);
+            return;
+        }
+        processedEventRepository.save(new ProcessedNotificationEvent(event.eventId()));
+
+        if (event.action() == NotificationEvent.Action.CREATE && !targetsExist(event)) {
+            skip(ConsumeResult.SKIPPED, event);
+            return;
+        }
+        if (event.type().isCancellable() && !recordLatestAction(event)) {
+            skip(ConsumeResult.STALE, event);
+            return;
+        }
+
         User recipient = event.recipientId() != null ? userRepository.getReferenceById(event.recipientId()) : null;
         User actor = event.actorId() != null ? userRepository.getReferenceById(event.actorId()) : null;
         Post post = event.postId() != null ? postRepository.getReferenceById(event.postId()) : null;
@@ -52,6 +86,36 @@ public class NotificationService {
         } else {
             notify(recipient, actor, event.type(), post, comment, event.occurredAt());
         }
+    }
+
+    private void skip(ConsumeResult result, NotificationEvent event) {
+        deliveryMetrics.consumed(result);
+        log.info("알림 이벤트 {}를 반영하지 않고 넘긴다({}): {} {}", event.eventId(), result, event.type(), event.action());
+    }
+
+    private boolean targetsExist(NotificationEvent event) {
+        return existsOrAbsent(userRepository, event.recipientId())
+                && existsOrAbsent(userRepository, event.actorId())
+                && existsOrAbsent(postRepository, event.postId())
+                && existsOrAbsent(commentRepository, event.commentId());
+    }
+
+    private static boolean existsOrAbsent(JpaRepository<?, Long> repository, Long id) {
+        return id == null || repository.existsById(id);
+    }
+
+    /** 이 이벤트가 같은 키의 마지막 행동보다 새것이면 기록하고 true, 오래된 것이면 false */
+    private boolean recordLatestAction(NotificationEvent event) {
+        Optional<NotificationLatestAction> latest = latestActionRepository.findById(NotificationLatestAction.keyOf(event));
+        if (latest.isEmpty()) {
+            latestActionRepository.save(new NotificationLatestAction(event));
+            return true;
+        }
+        if (latest.get().isNewerThan(event)) {
+            return false;
+        }
+        latest.get().update(event);
+        return true;
     }
 
     /**
@@ -71,7 +135,7 @@ public class NotificationService {
             return;   // 내 행동으로 나에게 알림이 오지 않게
         }
 
-        if (dedupes(type) && findExisting(recipient, actor, type, post).isPresent()) {
+        if (type.isCancellable() && findExisting(recipient, actor, type, post).isPresent()) {
             return;
         }
 
@@ -134,20 +198,6 @@ public class NotificationService {
                 n.getCreatedAt().toString(),
                 n.isRead()
         );
-    }
-
-    /**
-     * 같은 알림을 다시 만들지 않을 종류인지.
-     *
-     * 팔로우와 좋아요는 껐다 켤 수 있어서 그대로 두면 알림이 계속 쌓인다.
-     * 댓글과 멘션은 같은 사람이 같은 게시글에 몇 번이든 남길 수 있고 매번 알려야 한다.
-     *
-     * 예전에는 "댓글만 빼고 전부 중복 제거"로 적혀 있었다. 그러면 새 종류가 생길 때마다
-     * 아무도 정하지 않았는데 중복 제거 쪽으로 들어가버려서, 실제로 멘션을 추가할 때
-     * 두번째 멘션 알림이 사라질 뻔했다. 그래서 어느 쪽인지를 여기에 적어두는 방식으로 바꿨다.
-     */
-    private boolean dedupes(Notification.Type type) {
-        return type == Notification.Type.FOLLOW || type == Notification.Type.POST_LIKE;
     }
 
     private String toMessage(Notification.Type type) {
