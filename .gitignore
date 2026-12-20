@@ -45,3 +45,6 @@ uploads/
 
 ### macOS ###
 .DS_Store
+
+# 알림 지연 측정이 819736f를 풀어 두는 작업 폴더 (perf/notification-latency/run.sh)
+perf/notification-latency/.work/

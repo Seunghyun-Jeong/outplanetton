@@ -1,0 +1,10 @@
+# 5초 간격으로 긁는다. 지연 구간이 수 초라 더 길면 몰릴 때의 변화를 놓친다.
+# 관리 포트 8093은 run.sh의 MANAGEMENT_PORT와 같은 값이다.
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: sns
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8093"]

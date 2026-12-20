@@ -1,7 +1,9 @@
 package com.example.sns.service;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -9,7 +11,10 @@ import static org.mockito.Mockito.when;
 import com.example.sns.entity.Notification;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
+import com.example.sns.event.NotificationDeliveryMetrics;
+import com.example.sns.event.NotificationDeliveryMetrics.Stage;
 import com.example.sns.repository.NotificationRepository;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,8 +37,13 @@ class NotificationServiceTest {
     @Mock
     private BadgeService badgeService;
 
+    @Mock
+    private NotificationDeliveryMetrics metrics;
+
     @InjectMocks
     private NotificationService notificationService;
+
+    private final LocalDateTime occurredAt = LocalDateTime.now().minusNanos(5_000_000);
 
     private User author;
     private User actor;
@@ -58,7 +68,7 @@ class NotificationServiceTest {
         when(notificationRepository.findByRecipientAndActorAndTypeAndPost(author, actor, Notification.Type.POST_LIKE, post))
                 .thenReturn(List.of());
 
-        notificationService.notify(author, actor, Notification.Type.POST_LIKE, post);
+        notificationService.notify(author, actor, Notification.Type.POST_LIKE, post, null, occurredAt);
 
         verify(notificationRepository).save(any(Notification.class));
     }
@@ -66,7 +76,7 @@ class NotificationServiceTest {
     @Test
     @DisplayName("내 행동으로 나에게는 알림이 오지 않는다")
     void 본인_행동은_알림이_없다() {
-        notificationService.notify(author, author, Notification.Type.POST_LIKE, post);
+        notificationService.notify(author, author, Notification.Type.POST_LIKE, post, null, occurredAt);
 
         verify(notificationRepository, never()).save(any(Notification.class));
     }
@@ -77,7 +87,7 @@ class NotificationServiceTest {
         when(notificationRepository.findByRecipientAndActorAndTypeAndPost(author, actor, Notification.Type.POST_LIKE, post))
                 .thenReturn(List.of(new Notification()));
 
-        notificationService.notify(author, actor, Notification.Type.POST_LIKE, post);
+        notificationService.notify(author, actor, Notification.Type.POST_LIKE, post, null, occurredAt);
 
         verify(notificationRepository, never()).save(any(Notification.class));
     }
@@ -85,8 +95,8 @@ class NotificationServiceTest {
     @Test
     @DisplayName("댓글은 이미 알림이 있어도 매번 새로 만든다")
     void 댓글_알림은_매번_만든다() {
-        notificationService.notify(author, actor, Notification.Type.COMMENT, post, null);
-        notificationService.notify(author, actor, Notification.Type.COMMENT, post, null);
+        notificationService.notify(author, actor, Notification.Type.COMMENT, post, null, occurredAt);
+        notificationService.notify(author, actor, Notification.Type.COMMENT, post, null, occurredAt);
 
         verify(notificationRepository, times(2)).save(any(Notification.class));
     }
@@ -97,7 +107,7 @@ class NotificationServiceTest {
         when(notificationRepository.findByRecipientAndActorAndTypeAndPost(author, actor, Notification.Type.POST_LIKE, post))
                 .thenReturn(List.of());
 
-        notificationService.notify(author, actor, Notification.Type.POST_LIKE, post);
+        notificationService.notify(author, actor, Notification.Type.POST_LIKE, post, null, occurredAt);
 
         verify(badgeService).pushNotificationBadge(1L);
     }
@@ -112,5 +122,57 @@ class NotificationServiceTest {
         notificationService.cancel(author, actor, Notification.Type.FOLLOW, null);
 
         verify(notificationRepository).delete(existing);
+    }
+
+    @Test
+    @DisplayName("알림을 저장하면 발생부터 저장까지를 기록하고, 받는 사람에게 푸시를 보냈으면 푸시까지 기록한다")
+    void 저장과_푸시를_차례로_기록한다() {
+        when(notificationRepository.findByRecipientAndActorAndTypeAndPost(author, actor, Notification.Type.POST_LIKE, post))
+                .thenReturn(List.of());
+        when(badgeService.pushNotificationBadge(1L)).thenReturn(true);
+
+        notificationService.notify(author, actor, Notification.Type.POST_LIKE, post, null, occurredAt);
+
+        var order = inOrder(notificationRepository, metrics, badgeService);
+        order.verify(notificationRepository).save(any(Notification.class));
+        order.verify(metrics).record(Stage.SAVED, occurredAt);
+        order.verify(badgeService).pushNotificationBadge(1L);
+        order.verify(metrics).record(Stage.PUSHED, occurredAt);
+    }
+
+    @Test
+    @DisplayName("받는 사람이 접속해 있지 않아 푸시를 보내지 않았으면 푸시는 기록하지 않는다")
+    void 푸시를_보내지_않았으면_푸시는_기록하지_않는다() {
+        when(notificationRepository.findByRecipientAndActorAndTypeAndPost(author, actor, Notification.Type.POST_LIKE, post))
+                .thenReturn(List.of());
+        when(badgeService.pushNotificationBadge(1L)).thenReturn(false);
+
+        notificationService.notify(author, actor, Notification.Type.POST_LIKE, post, null, occurredAt);
+
+        verify(metrics).record(Stage.SAVED, occurredAt);
+        verify(metrics, never()).record(Stage.PUSHED, occurredAt);
+    }
+
+    @Test
+    @DisplayName("중복이라 저장하지 않았거나 내 행동이면 아무것도 기록하지 않는다")
+    void 저장하지_않으면_기록하지_않는다() {
+        when(notificationRepository.findByRecipientAndActorAndTypeAndPost(author, actor, Notification.Type.POST_LIKE, post))
+                .thenReturn(List.of(new Notification()));
+
+        notificationService.notify(author, actor, Notification.Type.POST_LIKE, post, null, occurredAt);
+        notificationService.notify(author, author, Notification.Type.POST_LIKE, post, null, occurredAt);
+
+        verifyNoInteractions(metrics);
+    }
+
+    @Test
+    @DisplayName("취소는 알림을 지워도 지연을 기록하지 않는다")
+    void 취소는_기록하지_않는다() {
+        when(notificationRepository.findByRecipientAndActorAndTypeAndPostIsNull(author, actor, Notification.Type.FOLLOW))
+                .thenReturn(List.of(new Notification()));
+
+        notificationService.cancel(author, actor, Notification.Type.FOLLOW, null);
+
+        verifyNoInteractions(metrics);
     }
 }

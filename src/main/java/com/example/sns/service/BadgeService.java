@@ -33,9 +33,9 @@ public class BadgeService {
         return chatMessageRepository.countTotalUnread(userId);
     }
 
-    /** 접속 중이면 알림 배지 숫자를 밀어준다. 접속하지 않았으면 세지도 않는다 */
-    public void pushNotificationBadge(Long userId) {
-        pushSocketHandler.pushToUser(userId, () -> Map.of("type", "noti-badge", "count", unreadNotifications(userId)));
+    /** 접속 중이면 알림 배지 숫자를 밀어준다. 접속하지 않았으면 세지도 않는다. 실제로 보냈는지를 돌려준다 */
+    public boolean pushNotificationBadge(Long userId) {
+        return pushSocketHandler.pushToUser(userId, () -> Map.of("type", "noti-badge", "count", unreadNotifications(userId)));
     }
 
     /** 접속 중이면 DM 배지 숫자를 밀어준다. 접속하지 않았으면 세지도 않는다 */

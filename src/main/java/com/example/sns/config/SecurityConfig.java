@@ -32,6 +32,9 @@ public class SecurityConfig {
                         // 누구나 접근: 회원가입/로그인/로그아웃, 정적 리소스
                         .requestMatchers("/login", "/signup", "/css/**", "/js/**", "/uploads/**").permitAll()
                         .requestMatchers("/api/users/signup", "/api/users/login", "/api/users/logout").permitAll()
+                        // 관리 포트(management.server.port)의 메트릭. 로그인 쿠키가 없는 Prometheus가 긁는다.
+                        // 관리 포트는 같은 필터 체인을 타므로 여기서 열어 둔다. 서비스 포트에는 이 경로가 없다(404)
+                        .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                         // 비로그인도 배지를 0으로 받아야 하므로 열어둔다 (컨트롤러에서 0 반환)
                         .requestMatchers("/api/notifications/unread-count").permitAll()
                         // 관리자 전용

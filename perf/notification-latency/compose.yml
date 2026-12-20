@@ -1,0 +1,28 @@
+# 알림 지연 측정용 MySQL과 Prometheus. Kafka는 저장소 루트의 docker-compose.yml을 그대로 쓴다.
+# 실행: docker compose -p sns-perf -f compose.yml up -d --wait
+# 로컬 개발 DB(sns_db, 3306)와 시연 DB(3308)를 건드리지 않도록 포트와 프로젝트 이름을 따로 쓴다.
+name: sns-perf
+
+services:
+  mysql:
+    image: mysql:8.4
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: perf
+      MYSQL_DATABASE: sns_perf
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pperf"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports:
+      - "9099:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    # 앱은 호스트에서 돌고 Prometheus만 컨테이너라서 host.docker.internal로 호스트의 관리 포트를 긁는다
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

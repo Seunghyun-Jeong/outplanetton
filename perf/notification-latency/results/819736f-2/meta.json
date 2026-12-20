@@ -1,0 +1,23 @@
+{
+  "version": "819736f",
+  "round": 2,
+  "commit": "819736f",
+  "profile": "full",
+  "t0_epoch_ms": 1797755699719,
+  "like_start_seconds": 15,
+  "base_rps": 30,
+  "base_seconds": 300,
+  "spike_rps": 300,
+  "spike_start_seconds": 150,
+  "spike_seconds": 30,
+  "warmup_seconds": 30,
+  "likes_ok": 18001,
+  "pushes_received_by_k6": 18001,
+  "notifications": 18001,
+  "pending_outbox": 0,
+  "drained": true,
+  "drain_seconds": 0,
+  "prometheus_end_epoch_s": 1797756087,
+  "cpus": 8,
+  "machine": "macOS-27.2.1-arm64-arm-64bit"
+}

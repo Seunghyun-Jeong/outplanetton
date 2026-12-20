@@ -44,6 +44,9 @@ dependencies {
 	// 알림 이벤트를 Outbox에서 꺼내 Kafka로 보내고 받는다. 버전은 Spring Boot가 맞춘다
 	implementation 'org.springframework.kafka:spring-kafka'
 	testImplementation 'org.springframework.kafka:spring-kafka-test'
+	// 알림 지연을 Prometheus가 긁어 가도록 노출한다. 관리 포트를 따로 연다(application.properties)
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'io.micrometer:micrometer-registry-prometheus'
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.5'
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.5'

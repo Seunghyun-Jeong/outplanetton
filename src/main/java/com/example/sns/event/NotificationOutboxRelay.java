@@ -1,6 +1,7 @@
 package com.example.sns.event;
 
 import com.example.sns.entity.NotificationOutbox;
+import com.example.sns.event.NotificationDeliveryMetrics.Stage;
 import com.example.sns.repository.NotificationOutboxRepository;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -59,10 +60,13 @@ public class NotificationOutboxRelay {
     private final NotificationOutboxRepository outboxRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final TransactionTemplate transactionTemplate;
+    private final NotificationDeliveryMetrics deliveryMetrics;
 
     /** 처리 안 된 줄을 한 묶음 Kafka로 보내고, Kafka가 받은 줄 수를 돌려준다 */
     public int relayPending() {
         List<NotificationOutbox> pending = outboxRepository.findPending(Limit.of(BATCH_SIZE));
+        // Outbox 줄의 createdAt은 이벤트의 occurredAt과 같은 값이다. 취소 이벤트도 같은 대기를 거치므로 구분하지 않는다
+        pending.forEach(row -> deliveryMetrics.record(Stage.PICKED, row.getCreatedAt()));
         List<Sent> sent = send(pending);
 
         Set<Long> deferredRecipients = new HashSet<>();

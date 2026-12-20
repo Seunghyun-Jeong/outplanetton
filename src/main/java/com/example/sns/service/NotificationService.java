@@ -5,11 +5,14 @@ import com.example.sns.entity.Comment;
 import com.example.sns.entity.Notification;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
+import com.example.sns.event.NotificationDeliveryMetrics;
+import com.example.sns.event.NotificationDeliveryMetrics.Stage;
 import com.example.sns.event.NotificationEvent;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.NotificationRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -26,6 +29,7 @@ public class NotificationService {
     private final UserRepository userRepository;
     private final PostRepository postRepository;
     private final CommentRepository commentRepository;
+    private final NotificationDeliveryMetrics deliveryMetrics;
 
     /** 드롭다운에 보여줄 최근 알림 개수 */
     private static final int RECENT_SIZE = 20;
@@ -46,7 +50,7 @@ public class NotificationService {
         if (event.action() == NotificationEvent.Action.CANCEL) {
             cancel(recipient, actor, event.type(), post);
         } else {
-            notify(recipient, actor, event.type(), post, comment);
+            notify(recipient, actor, event.type(), post, comment, event.occurredAt());
         }
     }
 
@@ -54,13 +58,12 @@ public class NotificationService {
      * 알림을 만든다.
      * 본인이 자기 글에 한 행동은 알림을 만들지 않고,
      * 같은 알림이 이미 있으면 다시 만들지 않는다.
+     *
+     * occurredAt은 이벤트가 생긴 시각이다. 저장한 직후와 푸시를 보낸 직후에 지연을 기록한다.
+     * 만들지 않은 경우와 푸시를 못 보낸 경우(접속 안 함)는 기록하지 않는다.
+     * 댓글 알림처럼 어떤 댓글인지까지 함께 남겨야 하는 경우에는 comment도 넘긴다.
      */
-    void notify(User recipient, User actor, Notification.Type type, Post post) {
-        notify(recipient, actor, type, post, null);
-    }
-
-    /** 댓글 알림처럼 어떤 댓글인지까지 함께 남겨야 하는 경우 */
-    void notify(User recipient, User actor, Notification.Type type, Post post, Comment comment) {
+    void notify(User recipient, User actor, Notification.Type type, Post post, Comment comment, LocalDateTime occurredAt) {
         if (recipient == null || actor == null) {
             return;
         }
@@ -79,9 +82,12 @@ public class NotificationService {
         notification.setPost(post);
         notification.setComment(comment);
         notificationRepository.save(notification);
+        deliveryMetrics.record(Stage.SAVED, occurredAt);
 
         // 받는 사람이 접속 중이면 종 아이콘 배지가 바로 갱신되도록 밀어준다
-        badgeService.pushNotificationBadge(recipient.getId());
+        if (badgeService.pushNotificationBadge(recipient.getId())) {
+            deliveryMetrics.record(Stage.PUSHED, occurredAt);
+        }
     }
 
     /** 행동을 취소했을 때 (좋아요 취소, 언팔로우) 알림도 지운다 */

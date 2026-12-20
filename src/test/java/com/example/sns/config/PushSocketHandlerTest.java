@@ -48,6 +48,43 @@ class PushSocketHandlerTest {
         verify(session).sendMessage(any(TextMessage.class));
     }
 
+    @Test
+    @DisplayName("접속하지 않은 사람에게는 보내지 않았다고 알려 준다")
+    void 접속하지_않았으면_false를_돌려준다() {
+        assertThat(handler.pushToUser(1L, this::badge)).isFalse();
+    }
+
+    @Test
+    @DisplayName("접속한 사람에게 실제로 보냈으면 true를 돌려준다")
+    void 보냈으면_true를_돌려준다() throws Exception {
+        connect(openSession());
+
+        assertThat(handler.pushToUser(1L, this::badge)).isTrue();
+    }
+
+    @Test
+    @DisplayName("세션이 닫혀 있어 아무것도 보내지 못했으면 false를 돌려준다")
+    void 닫힌_세션만_있으면_false를_돌려준다() {
+        WebSocketSession closed = openSession();
+        when(closed.isOpen()).thenReturn(false);
+        connect(closed);
+
+        assertThat(handler.pushToUser(1L, this::badge)).isFalse();
+    }
+
+    private WebSocketSession openSession() {
+        WebSocketSession session = mock(WebSocketSession.class);
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put("userId", 1L);
+        when(session.getAttributes()).thenReturn(attributes);
+        when(session.isOpen()).thenReturn(true);
+        return session;
+    }
+
+    private void connect(WebSocketSession session) {
+        handler.afterConnectionEstablished(session);
+    }
+
     private Map<String, Object> badge() {
         made.incrementAndGet();
         return Map.of("type", "noti-badge", "count", 3);

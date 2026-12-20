@@ -1,0 +1,269 @@
+diff --git a/build.gradle b/build.gradle
+index 6517f18..1379319 100644
+--- a/build.gradle
++++ b/build.gradle
+@@ -41,6 +41,9 @@ dependencies {
+ 	// 알림 Outbox 릴레이를 서버 여러 대 중 한 대만 돌리기 위한 DB 잠금. 7.x는 Spring 7용이라 6.x를 쓴다
+ 	implementation 'net.javacrumbs.shedlock:shedlock-spring:6.10.0'
+ 	implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:6.10.0'
++	// 알림 지연을 Prometheus가 긁어 가도록 노출한다. 관리 포트를 따로 연다(application.properties)
++	implementation 'org.springframework.boot:spring-boot-starter-actuator'
++	implementation 'io.micrometer:micrometer-registry-prometheus'
+ 	implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
+ 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.5'
+ 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.5'
+diff --git a/src/main/java/com/example/sns/config/PushSocketHandler.java b/src/main/java/com/example/sns/config/PushSocketHandler.java
+index 38bc8fe..d809d8f 100644
+--- a/src/main/java/com/example/sns/config/PushSocketHandler.java
++++ b/src/main/java/com/example/sns/config/PushSocketHandler.java
+@@ -121,31 +121,35 @@ public class PushSocketHandler extends TextWebSocketHandler {
+ 
+     /**
+      * 접속 중이면 밀어주고, 아니면 조용히 넘어간다 (데이터는 DB에 있으니 다음 접속 때 보인다).
++     * 한 세션이라도 실제로 보냈으면 true를 돌려준다. 알림 푸시 지연을 잴 때 받은 사람만 세려고 알린다.
+      *
+      * 보낼 내용은 만드는 방법(payload)으로 받아서 접속 중일 때만 만든다. 배지 숫자처럼 만드는 데
+      * 쿼리가 드는 내용을 값으로 받으면, 받을 사람이 없어도 호출하기 전에 이미 계산돼 버린다.
+      */
+-    public void pushToUser(Long userId, Supplier<?> payload) {
++    public boolean pushToUser(Long userId, Supplier<?> payload) {
+         Set<WebSocketSession> userSessions = sessions.get(userId);
+         if (userSessions == null || userSessions.isEmpty()) {
+-            return;
++            return false;
+         }
+ 
+         String json;
+         try {
+             json = objectMapper.writeValueAsString(payload.get());
+         } catch (IOException e) {
+-            return;
++            return false;
+         }
+ 
++        boolean sent = false;
+         for (WebSocketSession session : userSessions) {
+             try {
+                 if (session.isOpen()) {
+                     session.sendMessage(new TextMessage(json));
++                    sent = true;
+                 }
+             } catch (IOException e) {
+                 // 이 세션만 실패한 것이므로 나머지 세션 전송은 계속한다
+             }
+         }
++        return sent;
+     }
+ }
+diff --git a/src/main/java/com/example/sns/config/SecurityConfig.java b/src/main/java/com/example/sns/config/SecurityConfig.java
+index 44c4953..f52c2fc 100644
+--- a/src/main/java/com/example/sns/config/SecurityConfig.java
++++ b/src/main/java/com/example/sns/config/SecurityConfig.java
+@@ -32,6 +32,9 @@ public class SecurityConfig {
+                         // 누구나 접근: 회원가입/로그인/로그아웃, 정적 리소스
+                         .requestMatchers("/login", "/signup", "/css/**", "/js/**", "/uploads/**").permitAll()
+                         .requestMatchers("/api/users/signup", "/api/users/login", "/api/users/logout").permitAll()
++                        // 관리 포트(management.server.port)의 메트릭. 로그인 쿠키가 없는 Prometheus가 긁는다.
++                        // 관리 포트는 같은 필터 체인을 타므로 여기서 열어 둔다. 서비스 포트에는 이 경로가 없다(404)
++                        .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
+                         // 비로그인도 배지를 0으로 받아야 하므로 열어둔다 (컨트롤러에서 0 반환)
+                         .requestMatchers("/api/notifications/unread-count").permitAll()
+                         // 관리자 전용
+diff --git a/src/main/java/com/example/sns/event/NotificationDeliveryMetrics.java b/src/main/java/com/example/sns/event/NotificationDeliveryMetrics.java
+new file mode 100644
+index 0000000..3d302d0
+--- /dev/null
++++ b/src/main/java/com/example/sns/event/NotificationDeliveryMetrics.java
+@@ -0,0 +1,67 @@
++package com.example.sns.event;
++
++import io.micrometer.core.instrument.MeterRegistry;
++import io.micrometer.core.instrument.Timer;
++import java.time.Duration;
++import java.time.LocalDateTime;
++import java.util.EnumMap;
++import java.util.Map;
++import java.util.stream.LongStream;
++import java.util.stream.Stream;
++import org.springframework.stereotype.Component;
++
++/**
++ * 알림이 생긴 순간(NotificationEvent.occurredAt)부터 각 단계까지 걸린 시간을 잰다.
++ * Outbox 줄의 createdAt도 같은 값이라 "발생"은 어디서 재든 같은 기준이다.
++ *
++ * 이름 하나에 stage 태그만 달리한다. 단계끼리 같은 그래프에 겹쳐 그리고, 단계 사이 차이로 어디서 늦는지 보려는 것이다.
++ */
++@Component
++public class NotificationDeliveryMetrics {
++
++    public enum Stage {
++        /** 릴레이가 Outbox 줄을 꺼낸 시점. 폴링 간격만큼의 대기가 여기 든다 */
++        PICKED,
++        /** 알림을 DB에 저장한 직후 */
++        SAVED,
++        /** 접속 중인 받는 사람에게 푸시를 실제로 보낸 직후 */
++        PUSHED;
++
++        String tag() {
++            return name().toLowerCase();
++        }
++    }
++
++    static final String NAME = "notification.delivery.latency";
++
++    /**
++     * p95와 p99를 10ms 단위로 읽으려고 100ms까지는 10ms 간격으로 둔다. 평소 지연은 폴링 때문에 1초 안쪽이고
++     * 몰릴 때는 수 초까지 늘어나므로 그 뒤는 간격을 벌려 구간 수를 줄인다.
++     * publishPercentileHistogram은 구간을 2의 거듭제곱 비율로 잡아 10ms 단위가 안 나와서 쓰지 않는다.
++     */
++    private static final Duration[] BUCKETS = Stream.of(
++                    LongStream.of(1, 5),
++                    LongStream.rangeClosed(1, 10).map(i -> i * 10),
++                    LongStream.rangeClosed(3, 20).map(i -> i * 50),
++                    LongStream.rangeClosed(5, 12).map(i -> i * 250),
++                    LongStream.of(4000, 5000, 7500, 10000, 15000, 20000, 30000))
++            .flatMapToLong(s -> s)
++            .mapToObj(Duration::ofMillis)
++            .toArray(Duration[]::new);
++
++    private final Map<Stage, Timer> timers = new EnumMap<>(Stage.class);
++
++    public NotificationDeliveryMetrics(MeterRegistry registry) {
++        for (Stage stage : Stage.values()) {
++            timers.put(stage, Timer.builder(NAME)
++                    .tag("stage", stage.tag())
++                    .description("알림이 생긴 시점부터 각 단계까지 걸린 시간")
++                    .serviceLevelObjectives(BUCKETS)
++                    .register(registry));
++        }
++    }
++
++    public void record(Stage stage, LocalDateTime occurredAt) {
++        timers.get(stage).record(Duration.between(occurredAt, LocalDateTime.now()));
++    }
++}
+diff --git a/src/main/java/com/example/sns/event/NotificationOutboxRelay.java b/src/main/java/com/example/sns/event/NotificationOutboxRelay.java
+index 8bc117e..2dddead 100644
+--- a/src/main/java/com/example/sns/event/NotificationOutboxRelay.java
++++ b/src/main/java/com/example/sns/event/NotificationOutboxRelay.java
+@@ -1,6 +1,7 @@
+ package com.example.sns.event;
+ 
+ import com.example.sns.entity.NotificationOutbox;
++import com.example.sns.event.NotificationDeliveryMetrics.Stage;
+ import com.example.sns.repository.NotificationOutboxRepository;
+ import com.example.sns.service.NotificationService;
+ import java.time.LocalDateTime;
+@@ -49,10 +50,13 @@ public class NotificationOutboxRelay {
+     private final NotificationService notificationService;
+     private final NotificationEventJson eventJson;
+     private final TransactionTemplate transactionTemplate;
++    private final NotificationDeliveryMetrics deliveryMetrics;
+ 
+     /** 처리 안 된 줄을 한 묶음 반영하고, 반영한 줄 수를 돌려준다 */
+     public int relayPending() {
+         List<NotificationOutbox> pending = outboxRepository.findPending(Limit.of(BATCH_SIZE));
++        // Outbox 줄의 createdAt은 이벤트의 occurredAt과 같은 값이다. 취소 이벤트도 같은 대기를 거치므로 구분하지 않는다
++        pending.forEach(row -> deliveryMetrics.record(Stage.PICKED, row.getCreatedAt()));
+         Set<Long> deferredRecipients = new HashSet<>();
+         int processed = 0;
+ 
+diff --git a/src/main/java/com/example/sns/service/BadgeService.java b/src/main/java/com/example/sns/service/BadgeService.java
+index 4b02203..2717f56 100644
+--- a/src/main/java/com/example/sns/service/BadgeService.java
++++ b/src/main/java/com/example/sns/service/BadgeService.java
+@@ -33,9 +33,9 @@ public class BadgeService {
+         return chatMessageRepository.countTotalUnread(userId);
+     }
+ 
+-    /** 접속 중이면 알림 배지 숫자를 밀어준다. 접속하지 않았으면 세지도 않는다 */
+-    public void pushNotificationBadge(Long userId) {
+-        pushSocketHandler.pushToUser(userId, () -> Map.of("type", "noti-badge", "count", unreadNotifications(userId)));
++    /** 접속 중이면 알림 배지 숫자를 밀어준다. 접속하지 않았으면 세지도 않는다. 실제로 보냈는지를 돌려준다 */
++    public boolean pushNotificationBadge(Long userId) {
++        return pushSocketHandler.pushToUser(userId, () -> Map.of("type", "noti-badge", "count", unreadNotifications(userId)));
+     }
+ 
+     /** 접속 중이면 DM 배지 숫자를 밀어준다. 접속하지 않았으면 세지도 않는다 */
+diff --git a/src/main/java/com/example/sns/service/NotificationService.java b/src/main/java/com/example/sns/service/NotificationService.java
+index b5a58bc..3c0be3d 100644
+--- a/src/main/java/com/example/sns/service/NotificationService.java
++++ b/src/main/java/com/example/sns/service/NotificationService.java
+@@ -5,11 +5,14 @@ import com.example.sns.entity.Comment;
+ import com.example.sns.entity.Notification;
+ import com.example.sns.entity.Post;
+ import com.example.sns.entity.User;
++import com.example.sns.event.NotificationDeliveryMetrics;
++import com.example.sns.event.NotificationDeliveryMetrics.Stage;
+ import com.example.sns.event.NotificationEvent;
+ import com.example.sns.repository.CommentRepository;
+ import com.example.sns.repository.NotificationRepository;
+ import com.example.sns.repository.PostRepository;
+ import com.example.sns.repository.UserRepository;
++import java.time.LocalDateTime;
+ import java.util.List;
+ import java.util.Optional;
+ import java.util.stream.Collectors;
+@@ -26,6 +29,7 @@ public class NotificationService {
+     private final UserRepository userRepository;
+     private final PostRepository postRepository;
+     private final CommentRepository commentRepository;
++    private final NotificationDeliveryMetrics deliveryMetrics;
+ 
+     /** 드롭다운에 보여줄 최근 알림 개수 */
+     private static final int RECENT_SIZE = 20;
+@@ -46,7 +50,7 @@ public class NotificationService {
+         if (event.action() == NotificationEvent.Action.CANCEL) {
+             cancel(recipient, actor, event.type(), post);
+         } else {
+-            notify(recipient, actor, event.type(), post, comment);
++            notify(recipient, actor, event.type(), post, comment, event.occurredAt());
+         }
+     }
+ 
+@@ -54,13 +58,12 @@ public class NotificationService {
+      * 알림을 만든다.
+      * 본인이 자기 글에 한 행동은 알림을 만들지 않고,
+      * 같은 알림이 이미 있으면 다시 만들지 않는다.
++     *
++     * occurredAt은 이벤트가 생긴 시각이다. 저장한 직후와 푸시를 보낸 직후에 지연을 기록한다.
++     * 만들지 않은 경우와 푸시를 못 보낸 경우(접속 안 함)는 기록하지 않는다.
++     * 댓글 알림처럼 어떤 댓글인지까지 함께 남겨야 하는 경우에는 comment도 넘긴다.
+      */
+-    void notify(User recipient, User actor, Notification.Type type, Post post) {
+-        notify(recipient, actor, type, post, null);
+-    }
+-
+-    /** 댓글 알림처럼 어떤 댓글인지까지 함께 남겨야 하는 경우 */
+-    void notify(User recipient, User actor, Notification.Type type, Post post, Comment comment) {
++    void notify(User recipient, User actor, Notification.Type type, Post post, Comment comment, LocalDateTime occurredAt) {
+         if (recipient == null || actor == null) {
+             return;
+         }
+@@ -79,9 +82,12 @@ public class NotificationService {
+         notification.setPost(post);
+         notification.setComment(comment);
+         notificationRepository.save(notification);
++        deliveryMetrics.record(Stage.SAVED, occurredAt);
+ 
+         // 받는 사람이 접속 중이면 종 아이콘 배지가 바로 갱신되도록 밀어준다
+-        badgeService.pushNotificationBadge(recipient.getId());
++        if (badgeService.pushNotificationBadge(recipient.getId())) {
++            deliveryMetrics.record(Stage.PUSHED, occurredAt);
++        }
+     }
+ 
+     /** 행동을 취소했을 때 (좋아요 취소, 언팔로우) 알림도 지운다 */
+diff --git a/src/main/resources/application.properties b/src/main/resources/application.properties
+index 3ce5cb3..dc7afa7 100644
+--- a/src/main/resources/application.properties
++++ b/src/main/resources/application.properties
+@@ -23,3 +23,8 @@ file.upload-dir=uploads
+ # 업로드 파일 크기 제한
+ spring.servlet.multipart.max-file-size=5MB
+ spring.servlet.multipart.max-request-size=5MB
++
++# 메트릭은 서비스 포트와 분리한 관리 포트로만 연다. 서비스 주소로 들어온 누구나 내부 수치를 보지 못하게 하고,
++# 운영에서는 이 포트를 내부망에서만 열어 Prometheus가 긁는다. 노출은 health와 prometheus뿐이다
++management.server.port=${MANAGEMENT_PORT:8089}
++management.endpoints.web.exposure.include=health,prometheus

@@ -121,31 +121,35 @@ public class PushSocketHandler extends TextWebSocketHandler {
 
     /**
      * 접속 중이면 밀어주고, 아니면 조용히 넘어간다 (데이터는 DB에 있으니 다음 접속 때 보인다).
+     * 한 세션이라도 실제로 보냈으면 true를 돌려준다. 알림 푸시 지연을 잴 때 실제로 받은 사람만 세려는 것이다.
      *
      * 보낼 내용은 만드는 방법(payload)으로 받아서 접속 중일 때만 만든다. 배지 숫자처럼 만드는 데
      * 쿼리가 드는 내용을 값으로 받으면, 받을 사람이 없어도 호출하기 전에 이미 계산돼 버린다.
      */
-    public void pushToUser(Long userId, Supplier<?> payload) {
+    public boolean pushToUser(Long userId, Supplier<?> payload) {
         Set<WebSocketSession> userSessions = sessions.get(userId);
         if (userSessions == null || userSessions.isEmpty()) {
-            return;
+            return false;
         }
 
         String json;
         try {
             json = objectMapper.writeValueAsString(payload.get());
         } catch (IOException e) {
-            return;
+            return false;
         }
 
+        boolean sent = false;
         for (WebSocketSession session : userSessions) {
             try {
                 if (session.isOpen()) {
                     session.sendMessage(new TextMessage(json));
+                    sent = true;
                 }
             } catch (IOException e) {
                 // 이 세션만 실패한 것이므로 나머지 세션 전송은 계속한다
             }
         }
+        return sent;
     }
 }
