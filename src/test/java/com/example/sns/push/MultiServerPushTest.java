@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.example.sns.SnsApplication;
-import com.example.sns.config.PushSocketHandler;
 import com.example.sns.entity.Notification;
 import com.example.sns.entity.User;
 import com.example.sns.event.NotificationEvent;

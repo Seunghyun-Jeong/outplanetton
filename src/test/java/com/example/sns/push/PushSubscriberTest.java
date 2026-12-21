@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.example.sns.config.PushSocketHandler;
 import com.example.sns.event.NotificationDeliveryMetrics;
 import com.example.sns.event.NotificationDeliveryMetrics.Stage;
 import com.example.sns.service.BadgeService;

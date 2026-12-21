@@ -1,6 +1,5 @@
 package com.example.sns.push;
 
-import com.example.sns.config.PushSocketHandler;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;

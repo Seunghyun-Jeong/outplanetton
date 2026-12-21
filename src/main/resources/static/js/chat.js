@@ -18,7 +18,6 @@
     return div.innerHTML;
   }
 
-  // ---------- 헤더 배지 ----------
   const badge = document.getElementById('chatBadge');
 
   function setBadgeCount(count) {
@@ -42,7 +41,6 @@
     } catch (e) { /* 배지는 실패해도 조용히 넘어간다 */ }
   }
 
-  // ---------- WebSocket ----------
   // 배지 요소가 있다 = 로그인 상태다. 어느 페이지에 있든 연결해서
   // 배지와 (채팅 페이지라면) 화면을 실시간으로 갱신한다.
   let socket = null;
@@ -141,7 +139,6 @@
 
   function initPage() {
 
-  // ---------- 목록 페이지 ----------
   const roomList = document.getElementById('chatRoomList');
 
   async function loadRooms() {
@@ -193,7 +190,6 @@
     handleResync = () => loadRooms();        // 재연결 시에도 목록을 다시 맞춘다
   }
 
-  // ---------- 대화방 페이지 ----------
   const messagesEl = document.getElementById('chatMessages');
   if (!messagesEl) return;
 
@@ -375,7 +371,6 @@
   // 재연결 시에도 끊긴 동안의 변경을 따라잡는다
   handleResync = resyncMessages;
 
-  // ---------- 우클릭 메뉴 (수정·삭제) ----------
   const menu = document.getElementById('chatMsgMenu');
   const editModal = document.getElementById('chatEditModal');
   const editInput = document.getElementById('chatEditInput');

@@ -15,14 +15,14 @@ import lombok.NoArgsConstructor;
  * 아직 반영하지 않은 알림 이벤트를 적어 두는 표(Outbox).
  *
  * 좋아요와 같은 트랜잭션에서 한 줄을 넣는다. 그래서 좋아요가 커밋되면 이 줄도 반드시 남고,
- * 롤백되면 이 줄도 없다. 반영은 릴레이가 나중에 따로 한다. 커밋 직후 서버가 죽어도
- * 줄이 남아 있으니 다시 살아난 뒤(또는 다른 서버가) 이어서 반영한다.
+ * 롤백되면 이 줄도 없다. Kafka로 보내는 일은 릴레이가 나중에 따로 한다. 커밋 직후 서버가 죽어도
+ * 줄이 남아 있으니 다시 살아난 뒤(또는 다른 서버가) 이어서 보낸다.
  *
  * 처리한 줄을 바로 지우지 않고 processedAt을 남기는 이유: "알림이 안 왔다"는 문의에서
  * 이벤트가 안 생긴 건지, 릴레이가 막힌 건지, 반영 뒤의 문제인지를 나눠 볼 수 있고,
- * processedAt - createdAt이 곧 알림 지연이라 잴 수 있다. 오래된 줄은 릴레이가 끊어서 지운다.
+ * processedAt - createdAt이 곧 Kafka가 받기까지의 지연이라 잴 수 있다. 오래된 줄은 릴레이가 끊어서 지운다.
  *
- * id 순서가 곧 발생 순서다. 릴레이가 id 순으로 반영해야 좋아요 뒤의 취소가 먼저 반영되는 일이 없다.
+ * id 순서가 곧 발생 순서다. 릴레이가 id 순으로 Kafka에 보내야 좋아요 뒤의 취소가 먼저 반영되는 일이 없다.
  */
 @Entity
 @Getter
@@ -46,7 +46,7 @@ public class NotificationOutbox {
     /** 실패한 받는 사람의 뒤 줄만 미루려고 본문과 따로 둔다 */
     private Long recipientId;
 
-    /** NotificationEvent를 JSON으로 적은 것. 다음 단계에서 Kafka로 보낼 때도 이 모양 그대로다 */
+    /** NotificationEvent를 JSON으로 적은 것. 릴레이가 이 JSON을 그대로 Kafka 메시지 값으로 보낸다 */
     @Column(nullable = false, length = 2000)
     private String payload;
 

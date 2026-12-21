@@ -288,14 +288,14 @@ button:disabled {
     width: 100%;
     background-color: var(--primary);
     border-color: transparent;
-    color: #fff;
+    color: var(--ink);
 }
 
 #loginSubmit:hover,
 #signupSubmit:hover,
 .post-upload-btn:hover {
     background-color: var(--primary-hover);
-    color: #fff;
+    color: var(--ink);
 }
 
 .logo-link {
@@ -1045,7 +1045,8 @@ button:disabled {
     border-radius: var(--radius-xl);
     font-weight: bold;
     cursor: pointer;
-    box-shadow: 0 2px 8px rgba(255, 0, 0, 0.5);
+    /* 투명도만 다른 색을 :root 변수 하나에서 뽑으려고 color-mix를 쓴다 */
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--danger) 50%, transparent);
     transition: background-color 0.2s ease;
 }
 
@@ -1488,13 +1489,13 @@ button:disabled {
     letter-spacing: 0.03em;
     cursor: pointer;
     white-space: nowrap;
-    box-shadow: 0 2px 6px rgba(237, 73, 86, 0.5);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--danger) 50%, transparent);
     transition: background-color 0.25s ease, box-shadow 0.25s ease;
 }
 
 .unsuspend-btn:hover {
     background-color: var(--danger-strong);
-    box-shadow: 0 4px 10px rgba(196, 47, 68, 0.7);
+    box-shadow: 0 4px 10px color-mix(in srgb, var(--danger-strong) 70%, transparent);
 }
 
 .toast-container {
@@ -1615,7 +1616,7 @@ button:disabled {
 }
 
 @keyframes flashSuccess {
-    0% { background-color: rgba(47, 158, 96, 0.28); }
+    0% { background-color: color-mix(in srgb, var(--success) 28%, transparent); }
     100% { background-color: transparent; }
 }
 
@@ -2299,7 +2300,6 @@ button:disabled {
     border-bottom: 1px solid var(--hairline);
 }
 
-/* --- 목록 --- */
 .chat-room-list {
     min-height: 200px;
 }
@@ -2392,7 +2392,6 @@ button:disabled {
     flex-shrink: 0;
 }
 
-/* --- 대화방 --- */
 .chat-room-container {
     /* 우클릭 메뉴(absolute)의 기준점 */
     position: relative;
@@ -2778,7 +2777,7 @@ body:has(.chat-room-container) {
     right: auto;
 }
 
-/* --- 신고 모달 (댓글 수정 모달의 .ce-* 를 확장) --- */
+/* 신고 모달. 댓글 수정 모달의 .ce-*를 확장한다 */
 .ce-label {
     display: block;
     font-size: 13px;
@@ -2809,7 +2808,6 @@ body:has(.chat-room-container) {
     border-color: var(--primary);
 }
 
-/* --- 관리자 신고 목록 --- */
 .report-group {
     text-decoration: none;
     color: inherit;
@@ -2869,7 +2867,6 @@ body:has(.chat-room-container) {
     vertical-align: middle;
 }
 
-/* --- 관리자 신고 상세 --- */
 .report-actions-bar {
     justify-content: space-between;
 }
@@ -3000,7 +2997,7 @@ body:has(.chat-room-container) {
 
 /* 처리가 끝난 건은 조치할 것이 없으므로 숫자를 눌러둔다 */
 .report-count.handled {
-    background: rgba(255, 255, 255, 0.12);
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
     color: var(--ink-muted);
 }
 
@@ -3132,7 +3129,7 @@ body:has(.chat-room-container) {
 /* 상위의 별 드리프트를 끈다 (특이도 0-2-1 > 0-1-1) */
 .starfield .cst i {
     animation: none;
-    box-shadow: 0 0 4px rgba(255, 255, 255, 0.45);
+    box-shadow: 0 0 4px color-mix(in srgb, var(--starlight) 45%, transparent);
 }
 
 /* 반짝임만 남긴다 (0-3-1 > 0-2-1) */

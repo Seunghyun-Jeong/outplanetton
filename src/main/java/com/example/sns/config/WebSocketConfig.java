@@ -1,5 +1,6 @@
 package com.example.sns.config;
 
+import com.example.sns.push.PushSocketHandler;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;

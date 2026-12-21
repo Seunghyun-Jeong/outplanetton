@@ -63,7 +63,7 @@
     return list[Math.floor(Math.random() * list.length)];
   }
 
-  // 별 한 개. 배경 별, 별자리 별, 피드 카드가 된 별이 모두 이것으로 만든다. x, y는 놓일 상자 안의 %.
+  // 별 한 개. 배경 별과 배경 별자리 별을 이것으로 만든다. 피드 카드가 된 별은 밝기 단계가 있어 cardStars.js의 light가 .feed-star로 따로 만든다. x, y는 놓일 상자 안의 %.
   function makeStar(x, y, size, opacity) {
     const star = document.createElement('i');
     star.style.setProperty('--x', x.toFixed(2) + '%');

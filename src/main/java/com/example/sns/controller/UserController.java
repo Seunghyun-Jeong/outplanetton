@@ -10,10 +10,10 @@ import com.example.sns.exception.NotFoundException;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.RefreshTokenService;
 import com.example.sns.service.UserService;
+import com.example.sns.util.DateTimeDisplay;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -65,9 +65,8 @@ public class UserController {
         User user = userOpt.get();
 
         if (user.isSuspended()) {
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
             return  ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "로그인 하려는 계정은 현재 정지되었습니다. \n이용 정지 종료: " + user.getSuspendedUntil().format(formatter)));
+                    .body(Map.of("message", "로그인 하려는 계정은 현재 정지되었습니다. \n이용 정지 종료: " + DateTimeDisplay.minutes(user.getSuspendedUntil())));
         }
 
         authTokenIssuer.issueLogin(user, response);
