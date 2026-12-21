@@ -109,7 +109,7 @@ class NotificationServiceTest {
 
         notificationService.notify(author, actor, Notification.Type.POST_LIKE, post, null, occurredAt);
 
-        verify(badgeService).pushNotificationBadge(1L);
+        verify(badgeService).pushNotificationBadge(1L, occurredAt);
     }
 
     @Test
@@ -125,32 +125,18 @@ class NotificationServiceTest {
     }
 
     @Test
-    @DisplayName("알림을 저장하면 발생부터 저장까지를 기록하고, 받는 사람에게 푸시를 보냈으면 푸시까지 기록한다")
-    void 저장과_푸시를_차례로_기록한다() {
+    @DisplayName("알림을 저장하면 발생부터 저장까지를 기록하고, 푸시 신호에 알림이 생긴 시각을 실어 보낸다")
+    void 저장을_기록하고_푸시_신호를_보낸다() {
         when(notificationRepository.findByRecipientAndActorAndTypeAndPost(author, actor, Notification.Type.POST_LIKE, post))
                 .thenReturn(List.of());
-        when(badgeService.pushNotificationBadge(1L)).thenReturn(true);
 
         notificationService.notify(author, actor, Notification.Type.POST_LIKE, post, null, occurredAt);
 
         var order = inOrder(notificationRepository, metrics, badgeService);
         order.verify(notificationRepository).save(any(Notification.class));
         order.verify(metrics).record(Stage.SAVED, occurredAt);
-        order.verify(badgeService).pushNotificationBadge(1L);
-        order.verify(metrics).record(Stage.PUSHED, occurredAt);
-    }
-
-    @Test
-    @DisplayName("받는 사람이 접속해 있지 않아 푸시를 보내지 않았으면 푸시는 기록하지 않는다")
-    void 푸시를_보내지_않았으면_푸시는_기록하지_않는다() {
-        when(notificationRepository.findByRecipientAndActorAndTypeAndPost(author, actor, Notification.Type.POST_LIKE, post))
-                .thenReturn(List.of());
-        when(badgeService.pushNotificationBadge(1L)).thenReturn(false);
-
-        notificationService.notify(author, actor, Notification.Type.POST_LIKE, post, null, occurredAt);
-
-        verify(metrics).record(Stage.SAVED, occurredAt);
-        verify(metrics, never()).record(Stage.PUSHED, occurredAt);
+        order.verify(badgeService).pushNotificationBadge(1L, occurredAt);
+        verify(metrics, never()).record(Stage.PUSHED, occurredAt);   // 푸시 지연은 세션이 있는 서버가 기록한다
     }
 
     @Test
@@ -174,5 +160,6 @@ class NotificationServiceTest {
         notificationService.cancel(author, actor, Notification.Type.FOLLOW, null);
 
         verifyNoInteractions(metrics);
+        verify(badgeService).pushNotificationBadge(1L, null);   // 줄어든 배지는 알려야 한다
     }
 }

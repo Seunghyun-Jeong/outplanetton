@@ -18,6 +18,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 /**
  * 서버 푸시 WebSocket 핸들러.
  * 새 채팅 메시지나 알림처럼 "생겼다"는 사실을 접속 중인 유저에게 밀어준다.
+ * 세션은 이 서버의 메모리에만 있다. 서비스 코드는 이것을 직접 부르지 않고 PushPublisher로 발행한다.
  * 클라이언트가 서버로 보내는 것은 하트비트 응답(pong)뿐이고, 쓰기는 REST 그대로다.
  *
  * 같은 유저가 탭을 여러 개 열 수 있으므로 유저당 세션을 Set으로 들고 있는다.
@@ -119,14 +120,20 @@ public class PushSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    /** 이 서버에 접속한 소켓 세션 수 */
+    public int sessionCount() {
+        return lastSeen.size();
+    }
+
     /**
-     * 접속 중이면 밀어주고, 아니면 조용히 넘어간다 (데이터는 DB에 있으니 다음 접속 때 보인다).
+     * 이 서버에 접속 중이면 밀어주고, 아니면 조용히 넘어간다 (데이터는 DB에 있으니 다음 접속 때 보인다).
+     * 다른 서버에 접속한 사람에게는 가지 않으므로 Redis에서 받은 PushSubscriber만 부른다.
      * 한 세션이라도 실제로 보냈으면 true를 돌려준다. 알림 푸시 지연을 잴 때 실제로 받은 사람만 세려는 것이다.
      *
      * 보낼 내용은 만드는 방법(payload)으로 받아서 접속 중일 때만 만든다. 배지 숫자처럼 만드는 데
      * 쿼리가 드는 내용을 값으로 받으면, 받을 사람이 없어도 호출하기 전에 이미 계산돼 버린다.
      */
-    public boolean pushToUser(Long userId, Supplier<?> payload) {
+    public boolean deliverLocal(Long userId, Supplier<?> payload) {
         Set<WebSocketSession> userSessions = sessions.get(userId);
         if (userSessions == null || userSessions.isEmpty()) {
             return false;

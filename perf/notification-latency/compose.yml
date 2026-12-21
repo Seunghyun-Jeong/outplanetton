@@ -26,3 +26,19 @@ services:
     # 앱은 호스트에서 돌고 Prometheus만 컨테이너라서 host.docker.internal로 호스트의 관리 포트를 긁는다
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  # 시연용. 앱 두 대 앞에서 요청을 번갈아 보낸다. 측정에는 쓰지 않는다(어느 서버로 갈지 정해야 해서 k6가 앱에 직접 보낸다).
+  # 기본 up에는 뜨지 않는다. 실행: docker compose -p sns-perf -f compose.yml --profile demo up -d nginx
+  # 앱은 호스트에서 돌므로 host.docker.internal로 간다. 앱 포트는 환경 변수로 바꾼다(기본은 시연 앱 8095, 8097).
+  nginx:
+    profiles: ["demo"]
+    image: nginx:1.27-alpine
+    ports:
+      - "8100:80"
+    environment:
+      APP_A_PORT: ${APP_A_PORT:-8095}
+      APP_B_PORT: ${APP_B_PORT:-8097}
+    volumes:
+      - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

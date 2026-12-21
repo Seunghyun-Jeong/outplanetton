@@ -1,0 +1,50 @@
+밀린 알림 = 저장 지연이 2000ms를 넘는 알림(평소 최대가 1.3초 안쪽이라 그 위는 몰림의 영향으로 본다).
+정의: 구간은 첫 좋아요를 0초로 한 이벤트 발생 시각 기준(평소/몰림/몰림 뒤). 밀린 알림이 다 빠진 시각 = 밀린 알림 중 마지막
+      notification.createdAt - (첫 좋아요 + 몰림 끝), 저장 속도 = 몰림 시작부터 그 시각까지 저장된 알림 수 / 걸린 초.
+      Prometheus 표는 스크레이프 5초 간격 근사다. 분위수가 가장 큰 버킷(30초)을 넘으면 '30초 초과'로 적는다.
+
+실행 목록
+  main 회차 1: 코드 d9b9bf7, 서버 1대, full, 좋아요 18002건, 알림 18002건, k6가 받은 푸시 18002건, 미처리 0건, 정리 완료 True
+  main 회차 2: 코드 d9b9bf7, 서버 1대, full, 좋아요 18002건, 알림 18002건, k6가 받은 푸시 18002건, 미처리 0건, 정리 완료 True
+  main 회차 3: 코드 d9b9bf7, 서버 1대, full, 좋아요 18002건, 알림 18002건, k6가 받은 푸시 18002건, 미처리 0건, 정리 완료 True
+
+알림 저장까지 지연, DB 원자료 (notification.createdAt - outbox.createdAt, ms, 워밍업 제외)
+판     회차  구간    건수     p50      p95      p99      최대     
+---------------------------------------------------------
+main  1   평소    3611   621.9    1068.7   1263.0   2041.5 
+main  1   몰림    9890   21078.3  33274.8  35038.7  35267.5
+main  1   몰림 뒤  3599   846.2    27656.4  32592.1  34720.9
+main  2   평소    3625   622.1    1042.6   1115.6   1523.2 
+main  2   몰림    9876   24712.5  42428.6  43690.9  43902.8
+main  2   몰림 뒤  3598   953.1    37252.0  42229.0  44069.5
+main  3   평소    3611   610.0    1025.3   1084.7   1274.1 
+main  3   몰림    9890   28828.1  55777.5  60769.3  60950.7
+main  3   몰림 뒤  3599   7741.6   51849.0  57268.8  60648.3
+main  전체  평소    10847  618.6    1044.0   1139.4   2041.5 
+main  전체  몰림    29656  23515.4  50310.5  57891.4  60950.7
+main  전체  몰림 뒤  10796  995.9    41435.0  53594.6  60648.3
+
+단계별 지연, Prometheus histogram (ms, 회차 합산, 워밍업 제외, 기록된 시각 기준, 5초 간격 근사)
+판     단계      구간    건수     p50    p95     p99   
+------------------------------------------------
+main  picked  평소    10778  515    980     1177  
+main  picked  몰림    16187  5973   13321   14664 
+main  picked  몰림 뒤  24557  12542  24022   28804 
+main  saved   평소    10778  620    1121    1233  
+main  saved   몰림    9541   10403  18962   19896 
+main  saved   몰림 뒤  31203  25913  30초 초과  30초 초과
+main  pushed  평소    10778  621    1122    1233  
+main  pushed  몰림    9540   10404  18962   19896 
+main  pushed  몰림 뒤  31204  25913  30초 초과  30초 초과
+
+밀린 알림이 다 빠진 시각(몰림 끝 기준 초)과 그동안 저장 속도(건/s)
+  main 회차 1: 39.5초, 159.1건/s
+  main 회차 2: 50.5초, 141.6건/s
+  main 회차 3: 69.7초, 119.9건/s
+  main 전체: 평균 53.2초 (범위 39.5~69.7), 평균 140.2건/s (범위 119.9~159.1)
+
+main 회차 1: 소비자 lag 최대 641건 (시리즈 10개: ['kafka_consumer_fetch_manager_records_lag', 'kafka_consumer_fetch_manager_records_lag_avg', 'kafka_consumer_fetch_manager_records_lag_max'])
+
+main 회차 2: 소비자 lag 최대 789건 (시리즈 10개: ['kafka_consumer_fetch_manager_records_lag', 'kafka_consumer_fetch_manager_records_lag_avg', 'kafka_consumer_fetch_manager_records_lag_max'])
+
+main 회차 3: 소비자 lag 최대 863건 (시리즈 10개: ['kafka_consumer_fetch_manager_records_lag', 'kafka_consumer_fetch_manager_records_lag_avg', 'kafka_consumer_fetch_manager_records_lag_max'])

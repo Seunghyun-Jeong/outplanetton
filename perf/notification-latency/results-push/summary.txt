@@ -1,0 +1,156 @@
+밀린 알림 = 저장 지연이 2000ms를 넘는 알림(평소 최대가 1.3초 안쪽이라 그 위는 몰림의 영향으로 본다).
+정의: 구간은 첫 좋아요를 0초로 한 이벤트 발생 시각 기준(평소/몰림/몰림 뒤). 밀린 알림이 다 빠진 시각 = 밀린 알림 중 마지막
+      notification.createdAt - (첫 좋아요 + 몰림 끝), 저장 속도 = 몰림 시작부터 그 시각까지 저장된 알림 수 / 걸린 초.
+      Prometheus 표는 스크레이프 5초 간격 근사다. 분위수가 가장 큰 버킷(30초)을 넘으면 '30초 초과'로 적는다.
+
+실행 목록
+  main 회차 1: 코드 d9b9bf7+uncommitted, 서버 1대, full, 좋아요 18000건, 알림 18000건, k6가 받은 푸시 18000건, 미처리 0건, 정리 완료 True
+  main 회차 2: 코드 d9b9bf7+uncommitted, 서버 1대, full, 좋아요 17984건, 알림 17984건, k6가 받은 푸시 17984건, 미처리 0건, 정리 완료 True
+  main 회차 3: 코드 d9b9bf7+uncommitted, 서버 1대, full, 좋아요 17959건, 알림 17959건, k6가 받은 푸시 17959건, 미처리 0건, 정리 완료 True
+  multi 회차 1: 코드 d9b9bf7+uncommitted, 서버 2대, full, 좋아요 17899건, 알림 17899건, k6가 받은 푸시 17899건, 미처리 0건, 정리 완료 True
+  multi 회차 2: 코드 d9b9bf7+uncommitted, 서버 2대, full, 좋아요 17881건, 알림 17881건, k6가 받은 푸시 17881건, 미처리 0건, 정리 완료 True
+  multi 회차 3: 코드 d9b9bf7+uncommitted, 서버 2대, full, 좋아요 17862건, 알림 17862건, k6가 받은 푸시 17862건, 미처리 0건, 정리 완료 True
+
+알림 저장까지 지연, DB 원자료 (notification.createdAt - outbox.createdAt, ms, 워밍업 제외)
+판      회차  구간    건수     p50      p95      p99      최대     
+----------------------------------------------------------
+main   1   평소    3618   641.2    1060.3   1150.6   2758.9 
+main   1   몰림    9880   30762.0  44671.1  48661.1  49262.5
+main   1   몰림 뒤  3599   1054.7   39966.9  44309.2  47723.2
+main   2   평소    3622   649.3    1075.9   1176.6   2811.1 
+main   2   몰림    9862   29344.6  43157.0  46853.3  47465.9
+main   2   몰림 뒤  3597   1010.2   39228.6  43243.7  45651.7
+main   3   평소    3621   649.3    1090.7   1270.3   1937.2 
+main   3   몰림    9838   30106.0  44405.1  48193.9  48649.1
+main   3   몰림 뒤  3598   1022.7   40208.5  43762.4  47359.3
+main   전체  평소    10861  647.1    1076.1   1200.0   2811.1 
+main   전체  몰림    29580  30162.7  43839.0  48116.8  49262.5
+main   전체  몰림 뒤  10794  1028.0   39705.9  43664.9  47723.2
+multi  1   평소    3648   634.2    1042.7   1674.2   5247.4 
+multi  1   몰림    9750   24225.3  36546.2  39096.2  39723.9
+multi  1   몰림 뒤  3594   782.8    30162.3  36476.6  38324.4
+multi  2   평소    3659   633.3    1040.0   1182.4   1677.9 
+multi  2   몰림    9721   18330.8  38887.3  39392.4  39510.6
+multi  2   몰림 뒤  3595   704.7    29675.7  35595.4  37799.0
+multi  3   평소    3663   630.2    1047.6   1178.5   1496.8 
+multi  3   몰림    9701   28039.8  42797.3  44694.1  44956.5
+multi  3   몰림 뒤  3595   493.0    30687.6  38336.5  41826.6
+multi  전체  평소    10970  632.4    1043.5   1228.6   5247.4 
+multi  전체  몰림    29172  24153.3  38894.7  43473.3  44956.5
+multi  전체  몰림 뒤  10784  663.8    30284.4  36380.1  41826.6
+
+단계별 지연, Prometheus histogram (ms, 회차 합산, 워밍업 제외, 기록된 시각 기준, 5초 간격 근사)
+판      단계      구간    건수     p50    p95     p99   
+-------------------------------------------------
+main   picked  평소    10783  528    994     1194  
+main   picked  몰림    15488  6433   13662   14732 
+main   picked  몰림 뒤  25210  13690  26700   29340 
+main   saved   평소    10800  645    1148    1235  
+main   saved   몰림    7318   10604  19920   27835 
+main   saved   몰림 뒤  33380  29945  30초 초과  30초 초과
+main   pushed  평소    10801  648    1152    1237  
+main   pushed  몰림    7317   10605  19923   27842 
+main   pushed  몰림 뒤  33381  29952  30초 초과  30초 초과
+multi  picked  평소    10791  513    980     1171  
+multi  picked  몰림    28193  951    1788    2191  
+multi  picked  몰림 뒤  12068  405    1013    1434  
+multi  saved   평소    10832  631    1110    1229  
+multi  saved   몰림    8473   10095  19318   26908 
+multi  saved   몰림 뒤  31784  20758  30초 초과  30초 초과
+multi  pushed  평소    10836  636    1119    1231  
+multi  pushed  몰림    8382   10026  19105   26356 
+multi  pushed  몰림 뒤  31879  20746  30초 초과  30초 초과
+
+밀린 알림이 다 빠진 시각(몰림 끝 기준 초)과 그동안 저장 속도(건/s)
+  main 회차 1: 55.8초, 134.5건/s
+  main 회차 2: 53.9초, 136.7건/s
+  main 회차 3: 55.4초, 134.6건/s
+  main 전체: 평균 55.0초 (범위 53.9~55.8), 평균 135.3건/s (범위 134.5~136.7)
+  multi 회차 1: 44.2초, 149.6건/s
+  multi 회차 2: 43.9초, 149.9건/s
+  multi 회차 3: 47.4초, 144.3건/s
+  multi 전체: 평균 45.2초 (범위 43.9~47.4), 평균 147.9건/s (범위 144.3~149.9)
+
+main 회차 1: 푸시 메트릭 (서버별, 앱 기동 뒤 누적)
+  host.docker.internal:8093 push_publish_total{result=failed} = 0
+  host.docker.internal:8093 push_publish_total{result=ok} = 18000
+  host.docker.internal:8093 push_receive_total{result=no_session} = 0
+  host.docker.internal:8093 push_receive_total{result=sent} = 18000
+  host.docker.internal:8093 push_sessions = 0
+  host.docker.internal:8093 push_subscribed = 1
+  발행부터 소켓 전송까지(서버 합산, 18000건): p50 3ms, p95 8ms, p99 16ms
+
+main 회차 2: 푸시 메트릭 (서버별, 앱 기동 뒤 누적)
+  host.docker.internal:8093 push_publish_total{result=failed} = 0
+  host.docker.internal:8093 push_publish_total{result=ok} = 17984
+  host.docker.internal:8093 push_receive_total{result=no_session} = 0
+  host.docker.internal:8093 push_receive_total{result=sent} = 17984
+  host.docker.internal:8093 push_sessions = 0
+  host.docker.internal:8093 push_subscribed = 1
+  발행부터 소켓 전송까지(서버 합산, 17984건): p50 3ms, p95 7ms, p99 14ms
+
+main 회차 3: 푸시 메트릭 (서버별, 앱 기동 뒤 누적)
+  host.docker.internal:8093 push_publish_total{result=failed} = 0
+  host.docker.internal:8093 push_publish_total{result=ok} = 17959
+  host.docker.internal:8093 push_receive_total{result=no_session} = 0
+  host.docker.internal:8093 push_receive_total{result=sent} = 17959
+  host.docker.internal:8093 push_sessions = 0
+  host.docker.internal:8093 push_subscribed = 1
+  발행부터 소켓 전송까지(서버 합산, 17959건): p50 3ms, p95 8ms, p99 16ms
+
+multi 회차 1: 푸시 메트릭 (서버별, 앱 기동 뒤 누적)
+  host.docker.internal:8093 push_publish_total{result=failed} = 0
+  host.docker.internal:8093 push_publish_total{result=ok} = 5649
+  host.docker.internal:8093 push_receive_total{result=no_session} = 0
+  host.docker.internal:8093 push_receive_total{result=sent} = 17899
+  host.docker.internal:8093 push_sessions = 0
+  host.docker.internal:8093 push_subscribed = 1
+  host.docker.internal:8103 push_publish_total{result=failed} = 0
+  host.docker.internal:8103 push_publish_total{result=ok} = 12250
+  host.docker.internal:8103 push_receive_total{result=no_session} = 17899
+  host.docker.internal:8103 push_receive_total{result=sent} = 0
+  host.docker.internal:8103 push_sessions = 0
+  host.docker.internal:8103 push_subscribed = 1
+  발행부터 소켓 전송까지(서버 합산, 17899건): p50 4ms, p95 10ms, p99 24ms
+
+multi 회차 2: 푸시 메트릭 (서버별, 앱 기동 뒤 누적)
+  host.docker.internal:8093 push_publish_total{result=failed} = 0
+  host.docker.internal:8093 push_publish_total{result=ok} = 12235
+  host.docker.internal:8093 push_receive_total{result=no_session} = 0
+  host.docker.internal:8093 push_receive_total{result=sent} = 17881
+  host.docker.internal:8093 push_sessions = 0
+  host.docker.internal:8093 push_subscribed = 1
+  host.docker.internal:8103 push_publish_total{result=failed} = 0
+  host.docker.internal:8103 push_publish_total{result=ok} = 5646
+  host.docker.internal:8103 push_receive_total{result=no_session} = 17881
+  host.docker.internal:8103 push_receive_total{result=sent} = 0
+  host.docker.internal:8103 push_sessions = 0
+  host.docker.internal:8103 push_subscribed = 1
+  발행부터 소켓 전송까지(서버 합산, 17881건): p50 4ms, p95 10ms, p99 24ms
+
+multi 회차 3: 푸시 메트릭 (서버별, 앱 기동 뒤 누적)
+  host.docker.internal:8093 push_publish_total{result=failed} = 0
+  host.docker.internal:8093 push_publish_total{result=ok} = 12227
+  host.docker.internal:8093 push_receive_total{result=no_session} = 0
+  host.docker.internal:8093 push_receive_total{result=sent} = 17862
+  host.docker.internal:8093 push_sessions = 0
+  host.docker.internal:8093 push_subscribed = 1
+  host.docker.internal:8103 push_publish_total{result=failed} = 0
+  host.docker.internal:8103 push_publish_total{result=ok} = 5635
+  host.docker.internal:8103 push_receive_total{result=no_session} = 17862
+  host.docker.internal:8103 push_receive_total{result=sent} = 0
+  host.docker.internal:8103 push_sessions = 0
+  host.docker.internal:8103 push_subscribed = 1
+  발행부터 소켓 전송까지(서버 합산, 17862건): p50 4ms, p95 11ms, p99 24ms
+
+main 회차 1: 소비자 lag 최대 998건 (시리즈 10개: ['kafka_consumer_fetch_manager_records_lag', 'kafka_consumer_fetch_manager_records_lag_avg', 'kafka_consumer_fetch_manager_records_lag_max'])
+
+main 회차 2: 소비자 lag 최대 1207건 (시리즈 10개: ['kafka_consumer_fetch_manager_records_lag', 'kafka_consumer_fetch_manager_records_lag_avg', 'kafka_consumer_fetch_manager_records_lag_max'])
+
+main 회차 3: 소비자 lag 최대 879건 (시리즈 10개: ['kafka_consumer_fetch_manager_records_lag', 'kafka_consumer_fetch_manager_records_lag_avg', 'kafka_consumer_fetch_manager_records_lag_max'])
+
+multi 회차 1: 소비자 lag 최대 1666건 (시리즈 11개: ['kafka_consumer_fetch_manager_records_lag', 'kafka_consumer_fetch_manager_records_lag_avg', 'kafka_consumer_fetch_manager_records_lag_max'])
+
+multi 회차 2: 소비자 lag 최대 1762건 (시리즈 11개: ['kafka_consumer_fetch_manager_records_lag', 'kafka_consumer_fetch_manager_records_lag_avg', 'kafka_consumer_fetch_manager_records_lag_max'])
+
+multi 회차 3: 소비자 lag 최대 2517건 (시리즈 11개: ['kafka_consumer_fetch_manager_records_lag', 'kafka_consumer_fetch_manager_records_lag_avg', 'kafka_consumer_fetch_manager_records_lag_max'])

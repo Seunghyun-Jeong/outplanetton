@@ -1,0 +1,38 @@
+*************************** 1. row ***************************
+       Table: notification
+Create Table: CREATE TABLE `notification` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `created_at` datetime(6) DEFAULT NULL,
+  `is_read` bit(1) NOT NULL,
+  `type` varchar(20) DEFAULT NULL,
+  `actor_id` bigint NOT NULL,
+  `comment_id` bigint DEFAULT NULL,
+  `post_id` bigint DEFAULT NULL,
+  `recipient_id` bigint NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_notification_recipient_read` (`recipient_id`,`is_read`),
+  KEY `idx_notification_recipient_created` (`recipient_id`,`created_at`),
+  KEY `FK2hjoyk3ygad7h3aehjx7pcecl` (`actor_id`),
+  KEY `FKgmcypgrcb3oo4ujbbk7cyaro2` (`comment_id`),
+  KEY `FKn1l10g2mvj4r1qs93k952fshe` (`post_id`),
+  CONSTRAINT `FK2hjoyk3ygad7h3aehjx7pcecl` FOREIGN KEY (`actor_id`) REFERENCES `user` (`id`),
+  CONSTRAINT `FKgmcypgrcb3oo4ujbbk7cyaro2` FOREIGN KEY (`comment_id`) REFERENCES `comment` (`id`),
+  CONSTRAINT `FKn1l10g2mvj4r1qs93k952fshe` FOREIGN KEY (`post_id`) REFERENCES `post` (`id`),
+  CONSTRAINT `FKqnduwq6ix2pxx1add03905i1i` FOREIGN KEY (`recipient_id`) REFERENCES `user` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+*************************** 1. row ***************************
+       Table: notification_outbox
+Create Table: CREATE TABLE `notification_outbox` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `attempts` int NOT NULL,
+  `created_at` datetime(6) NOT NULL,
+  `event_id` varchar(36) NOT NULL,
+  `failed_at` datetime(6) DEFAULT NULL,
+  `last_error` varchar(500) DEFAULT NULL,
+  `payload` varchar(2000) NOT NULL,
+  `processed_at` datetime(6) DEFAULT NULL,
+  `recipient_id` bigint DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `UKap3971w84ytketpdmt8yxrcht` (`event_id`),
+  KEY `idx_outbox_pending` (`processed_at`,`failed_at`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci

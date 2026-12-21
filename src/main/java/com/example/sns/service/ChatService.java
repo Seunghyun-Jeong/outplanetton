@@ -1,6 +1,5 @@
 package com.example.sns.service;
 
-import com.example.sns.config.PushSocketHandler;
 import com.example.sns.dto.ChatMessageDto;
 import com.example.sns.dto.ChatMessagePageDto;
 import com.example.sns.dto.ChatRoomDto;
@@ -9,6 +8,7 @@ import com.example.sns.entity.ChatRoom;
 import com.example.sns.entity.User;
 import com.example.sns.exception.ForbiddenException;
 import com.example.sns.exception.NotFoundException;
+import com.example.sns.push.PushPublisher;
 import com.example.sns.repository.ChatMessageRepository;
 import com.example.sns.repository.ChatRoomRepository;
 import com.example.sns.repository.UserRepository;
@@ -30,7 +30,7 @@ public class ChatService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final UserRepository userRepository;
-    private final PushSocketHandler pushSocketHandler;
+    private final PushPublisher pushPublisher;
     private final BadgeService badgeService;
 
     /** 메시지 최대 길이 (컬럼 길이와 맞춘다) */
@@ -154,10 +154,10 @@ public class ChatService {
 
         room.setLastMessageAt(message.getCreatedAt());
 
-        // 상대가 접속 중이면 새 메시지와 갱신된 안읽음 수를 바로 밀어준다
+        // 상대가 접속 중인 서버가 새 메시지와 갱신된 안읽음 수를 바로 밀어준다
         ChatMessageDto dto = toDto(message);
         User partner = room.getPartnerOf(myId);
-        pushSocketHandler.pushToUser(partner.getId(), () -> Map.of("type", "chat-message", "message", dto));
+        pushPublisher.content(partner.getId(), Map.of("type", "chat-message", "message", dto));
         badgeService.pushChatBadge(partner.getId());
 
         return dto;
@@ -220,7 +220,7 @@ public class ChatService {
     /** 수정·삭제 결과를 상대 화면에도 반영시킨다 */
     private void pushToPartner(ChatMessage message, Long myId, ChatMessageDto dto) {
         Long partnerId = message.getRoom().getPartnerOf(myId).getId();
-        pushSocketHandler.pushToUser(partnerId, () -> Map.of("type", "chat-message-updated", "message", dto));
+        pushPublisher.content(partnerId, Map.of("type", "chat-message-updated", "message", dto));
     }
 
     /** 방에 들어왔을 때 상대가 보낸 메시지를 읽음 처리 */
@@ -233,8 +233,8 @@ public class ChatService {
         badgeService.pushChatBadge(myId);
         // 실제로 읽은 게 있으면, 보낸 사람 화면의 읽음 표시가 바로 켜지도록 알린다
         if (updated > 0) {
-            pushSocketHandler.pushToUser(room.getPartnerOf(myId).getId(),
-                    () -> Map.of("type", "chat-read", "roomId", room.getId()));
+            pushPublisher.content(room.getPartnerOf(myId).getId(),
+                    Map.of("type", "chat-read", "roomId", room.getId()));
         }
     }
 

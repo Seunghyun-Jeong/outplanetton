@@ -175,6 +175,36 @@ def print_table(title, header, rows):
         print("  ".join(str(c).ljust(w) for c, w in zip(row, widths)))
 
 
+def push_report(run_dir, meta):
+    """서버(instance)별 푸시 건수와, 서버를 합친 발행부터 소켓 전송까지의 지연. 푸시 메트릭이 없는 옛 결과는 건너뛴다.
+    값은 앱을 새로 띄운 뒤의 누적(워밍업 포함)이라 위의 구간 표와 건수가 다르다"""
+    path = run_dir / "prom-push.json"
+    if not path.exists():
+        return
+    result = json.loads(path.read_text())["data"]["result"]
+    last = lambda item: float(item["values"][-1][1])
+    counts = {}
+    buckets = {}
+    for item in result:
+        name, labels = item["metric"]["__name__"], item["metric"]
+        if name in ("push_receive_total", "push_publish_total", "push_sessions", "push_subscribed"):
+            key = (name, labels.get("result", ""), labels["instance"])
+            counts[key] = last(item)
+        elif name == "push_delivery_latency_seconds_bucket":
+            bound = math.inf if labels["le"] == "+Inf" else float(labels["le"])
+            buckets[bound] = buckets.get(bound, 0.0) + last(item)
+    if not counts:
+        return
+    print(f"\n{meta['version']} 회차 {meta['round']}: 푸시 메트릭 (서버별, 앱 기동 뒤 누적)")
+    for (name, res, instance), value in sorted(counts.items(), key=lambda kv: (kv[0][2], kv[0][0], kv[0][1])):
+        print(f"  {instance} {name}{'{result=' + res + '}' if res else ''} = {value:.0f}")
+    merged = sorted(buckets.items())
+    if merged and merged[-1][1] > 0:
+        print(f"  발행부터 소켓 전송까지(서버 합산, {int(merged[-1][1])}건): "
+              f"p50 {ms(histogram_quantile(0.5, merged))}ms, p95 {ms(histogram_quantile(0.95, merged))}ms, "
+              f"p99 {ms(histogram_quantile(0.99, merged))}ms")
+
+
 def main():
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parent / "results"
     runs = load_runs(root)
@@ -192,7 +222,7 @@ def main():
     print("\n실행 목록")
     for version, items in by_version.items():
         for _, meta in items:
-            print(f"  {version} 회차 {meta['round']}: 코드 {meta['commit']}, {meta['profile']}, 좋아요 {meta['likes_ok']}건, "
+            print(f"  {version} 회차 {meta['round']}: 코드 {meta['commit']}, 서버 {meta.get('servers', 1)}대, {meta['profile']}, 좋아요 {meta['likes_ok']}건, "
                   f"알림 {meta['notifications']}건, k6가 받은 푸시 {meta['pushes_received_by_k6']}건, 미처리 {meta['pending_outbox']}건, 정리 완료 {meta['drained']}")
 
     # 알림 저장까지(DB 원자료). 회차별과 판별 합산
@@ -245,6 +275,9 @@ def main():
             print(f"  {version} 회차 {meta['round']}: {finish:.1f}초, {'-' if rate is None else f'{rate:.1f}'}건/s")
         rate_text = f"{sum(rates) / len(rates):.1f}건/s (범위 {min(rates):.1f}~{max(rates):.1f})" if rates else "-"
         print(f"  {version} 전체: 평균 {sum(finishes) / len(finishes):.1f}초 (범위 {min(finishes):.1f}~{max(finishes):.1f}), 평균 {rate_text}")
+
+    for run_dir, meta in runs:
+        push_report(run_dir, meta)
 
     # Kafka 소비자 lag
     for run_dir, meta in runs:

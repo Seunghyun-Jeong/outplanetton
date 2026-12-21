@@ -23,6 +23,9 @@ repositories {
 	mavenCentral()
 }
 
+// Boot 3.4.5가 정한 Testcontainers 1.20.6은 Docker 29가 받지 않는 오래된 API 버전(1.32)으로 요청해 컨테이너를 못 띄운다
+ext['testcontainers.version'] = '1.21.4'
+
 dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -47,6 +50,11 @@ dependencies {
 	// 알림 지연을 Prometheus가 긁어 가도록 노출한다. 관리 포트를 따로 연다(application.properties)
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	implementation 'io.micrometer:micrometer-registry-prometheus'
+	// 푸시를 서버 여러 대에 퍼뜨리는 Redis pub/sub. 받는 사람의 소켓이 있는 서버만 보낸다(push 패키지)
+	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+	// 테스트 전체가 Redis 하나를 컨테이너로 띄워 나눠 쓴다(RedisTestContainer). 버전은 Spring Boot가 맞춘다
+	testImplementation 'org.testcontainers:testcontainers'
+	testImplementation 'org.testcontainers:junit-jupiter'
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.5'
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.5'

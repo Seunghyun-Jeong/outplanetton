@@ -1,0 +1,27 @@
+# 시연용 앞단. 두 앱에 요청을 번갈아 보낸다(기본 라운드 로빈). 이미지가 시작할 때 ${APP_A_PORT}, ${APP_B_PORT}를 채운다.
+upstream sns_apps {
+    server host.docker.internal:${APP_A_PORT};
+    server host.docker.internal:${APP_B_PORT};
+}
+
+# WebSocket 업그레이드 요청에만 Connection: upgrade를 붙인다
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 80;
+
+    location / {
+        proxy_pass http://sns_apps;
+        proxy_http_version 1.1;
+        # $host는 포트를 떼어 낸다. 앱의 WebSocket 같은 출처 검사가 브라우저의 Origin(포트 포함)과 Host를 비교하므로 포트까지 넘긴다
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        # 푸시 소켓은 오래 열려 있다. 앱이 30초마다 ping을 보내므로 그보다 길게 잡는다
+        proxy_read_timeout 120s;
+    }
+}

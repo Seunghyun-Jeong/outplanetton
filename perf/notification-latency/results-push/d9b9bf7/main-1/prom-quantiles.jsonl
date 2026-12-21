@@ -1,0 +1,3 @@
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"stage":"picked"},"value":[1797835897,"3.7258687258687244"]},{"metric":{"stage":"pushed"},"value":[1797835897,"9.504504504504503"]},{"metric":{"stage":"saved"},"value":[1797835897,"9.504504504504503"]}]}}
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"stage":"picked"},"value":[1797835897,"19.492280972597452"]},{"metric":{"stage":"pushed"},"value":[1797835897,"30"]},{"metric":{"stage":"saved"},"value":[1797835897,"30"]}]}}
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"stage":"picked"},"value":[1797835897,"27.173940345368916"]},{"metric":{"stage":"pushed"},"value":[1797835897,"30"]},{"metric":{"stage":"saved"},"value":[1797835897,"30"]}]}}

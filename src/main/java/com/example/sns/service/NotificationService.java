@@ -123,8 +123,8 @@ public class NotificationService {
      * 본인이 자기 글에 한 행동은 알림을 만들지 않고,
      * 같은 알림이 이미 있으면 다시 만들지 않는다.
      *
-     * occurredAt은 이벤트가 생긴 시각이다. 저장한 직후와 푸시를 보낸 직후에 지연을 기록한다.
-     * 만들지 않은 경우와 푸시를 못 보낸 경우(접속 안 함)는 기록하지 않는다.
+     * occurredAt은 이벤트가 생긴 시각이다. 저장한 직후에 지연을 기록하고, 푸시 신호에 실어 보낸다.
+     * 푸시를 실제로 보낸 지연은 받는 사람의 세션이 있는 서버가 기록한다(PushSubscriber). 만들지 않은 경우는 기록하지 않는다.
      * 댓글 알림처럼 어떤 댓글인지까지 함께 남겨야 하는 경우에는 comment도 넘긴다.
      */
     void notify(User recipient, User actor, Notification.Type type, Post post, Comment comment, LocalDateTime occurredAt) {
@@ -149,9 +149,7 @@ public class NotificationService {
         deliveryMetrics.record(Stage.SAVED, occurredAt);
 
         // 받는 사람이 접속 중이면 종 아이콘 배지가 바로 갱신되도록 밀어준다
-        if (badgeService.pushNotificationBadge(recipient.getId())) {
-            deliveryMetrics.record(Stage.PUSHED, occurredAt);
-        }
+        badgeService.pushNotificationBadge(recipient.getId(), occurredAt);
     }
 
     /** 행동을 취소했을 때 (좋아요 취소, 언팔로우) 알림도 지운다 */
@@ -161,7 +159,7 @@ public class NotificationService {
         }
         findExisting(recipient, actor, type, post).ifPresent(n -> {
             notificationRepository.delete(n);
-            badgeService.pushNotificationBadge(recipient.getId());   // 취소로 줄어든 배지도 바로 반영
+            badgeService.pushNotificationBadge(recipient.getId(), null);   // 취소로 줄어든 배지도 바로 반영
         });
     }
 

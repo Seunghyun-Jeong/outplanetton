@@ -16,7 +16,7 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 /**
- * 실시간 푸시는 보낼 내용을 받을 사람이 접속해 있을 때만 만든다.
+ * 이 서버의 소켓 세션으로 보내는 일. 보낼 내용은 받을 사람이 이 서버에 접속해 있을 때만 만든다.
  * 배지 숫자처럼 만드는 데 쿼리가 드는 내용이 아무도 받지 않는데 계산되면 안 된다.
  */
 class PushSocketHandlerTest {
@@ -27,7 +27,7 @@ class PushSocketHandlerTest {
     @Test
     @DisplayName("받을 사람이 접속해 있지 않으면 보낼 내용을 만들지도 않는다")
     void 접속하지_않았으면_만들지_않는다() {
-        handler.pushToUser(1L, this::badge);
+        handler.deliverLocal(1L, this::badge);
 
         assertThat(made.get()).isZero();
     }
@@ -42,7 +42,7 @@ class PushSocketHandlerTest {
         when(session.isOpen()).thenReturn(true);
         handler.afterConnectionEstablished(session);
 
-        handler.pushToUser(1L, this::badge);
+        handler.deliverLocal(1L, this::badge);
 
         assertThat(made.get()).isEqualTo(1);
         verify(session).sendMessage(any(TextMessage.class));
@@ -51,7 +51,7 @@ class PushSocketHandlerTest {
     @Test
     @DisplayName("접속하지 않은 사람에게는 보내지 않았다고 알려 준다")
     void 접속하지_않았으면_false를_돌려준다() {
-        assertThat(handler.pushToUser(1L, this::badge)).isFalse();
+        assertThat(handler.deliverLocal(1L, this::badge)).isFalse();
     }
 
     @Test
@@ -59,7 +59,7 @@ class PushSocketHandlerTest {
     void 보냈으면_true를_돌려준다() throws Exception {
         connect(openSession());
 
-        assertThat(handler.pushToUser(1L, this::badge)).isTrue();
+        assertThat(handler.deliverLocal(1L, this::badge)).isTrue();
     }
 
     @Test
@@ -69,7 +69,20 @@ class PushSocketHandlerTest {
         when(closed.isOpen()).thenReturn(false);
         connect(closed);
 
-        assertThat(handler.pushToUser(1L, this::badge)).isFalse();
+        assertThat(handler.deliverLocal(1L, this::badge)).isFalse();
+    }
+
+    @Test
+    @DisplayName("접속한 세션 수를 센다")
+    void 세션_수를_센다() {
+        WebSocketSession first = openSession();
+        connect(first);
+        connect(openSession());
+        assertThat(handler.sessionCount()).isEqualTo(2);
+
+        handler.afterConnectionClosed(first, org.springframework.web.socket.CloseStatus.NORMAL);
+
+        assertThat(handler.sessionCount()).isEqualTo(1);
     }
 
     private WebSocketSession openSession() {

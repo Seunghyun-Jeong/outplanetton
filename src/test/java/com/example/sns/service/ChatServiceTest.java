@@ -7,11 +7,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.example.sns.config.PushSocketHandler;
 import com.example.sns.entity.ChatMessage;
 import com.example.sns.entity.ChatRoom;
 import com.example.sns.entity.User;
 import com.example.sns.exception.ForbiddenException;
+import com.example.sns.push.PushPublisher;
 import com.example.sns.repository.ChatMessageRepository;
 import com.example.sns.repository.ChatRoomRepository;
 import com.example.sns.repository.UserRepository;
@@ -38,7 +38,7 @@ class ChatServiceTest {
     private UserRepository userRepository;
 
     @Mock
-    private PushSocketHandler pushSocketHandler;
+    private PushPublisher pushPublisher;
 
     @Mock
     private BadgeService badgeService;
@@ -156,7 +156,7 @@ class ChatServiceTest {
 
         chatService.markAsRead(2L, 10L);   // other(2L)가 읽는다
 
-        verify(pushSocketHandler).pushToUser(org.mockito.ArgumentMatchers.eq(1L), any());   // me(1L)에게 알림
+        verify(pushPublisher).content(org.mockito.ArgumentMatchers.eq(1L), any());   // me(1L)에게 알림
     }
 
     @Test
@@ -172,7 +172,7 @@ class ChatServiceTest {
 
         chatService.markAsRead(2L, 10L);
 
-        verify(pushSocketHandler, never()).pushToUser(org.mockito.ArgumentMatchers.eq(1L), any());
+        verify(pushPublisher, never()).content(org.mockito.ArgumentMatchers.eq(1L), any());
     }
 
     @Test
