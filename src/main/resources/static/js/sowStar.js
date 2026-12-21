@@ -50,9 +50,7 @@
     }
 
     // 피드의 별과 같은 모양(.feed-star). 마지막 키프레임에 opacity를 적지 않아 단계 1의 원래 밝기로 남는다
-    const star = document.createElement('div');
-    star.className = 'feed-star';
-    star.dataset.starLevel = '1';
+    const star = window.makeFeedStar('1');
     star.style.left = targetX + 'px';
     star.style.top = targetY + 'px';
     layer.appendChild(star);

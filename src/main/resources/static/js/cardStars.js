@@ -438,15 +438,13 @@
     }
 
     // 유성이 자리에 닿았다. 별이 생겨 한 번 반짝이고 그대로 남는다. 별 모양은 이 카드의 좋아요 단계를 지금 옮겨 적는다.
-    // 4단계 별은 CSS 반짝임이 transform을 쓰고 있어서, 여기서는 따로 쓰는 scale 속성과 opacity, box-shadow만 바꾼다.
+    // CSS 반짝임은 빛무리(::before)만 움직이므로, 여기서는 별 본체의 scale 속성과 opacity, box-shadow를 바꿔도 겹치지 않는다.
     // 앞뒤 키프레임을 비워 두면 별마다 다른 지금 모습(밝기 단계)에서 시작해 거기로 돌아온다
     function light(card, c) {
       c.meteor = null;
       const level = card.dataset.starLevel;
       if (level === undefined) throw new Error('.post-summary에 data-star-level이 없습니다(postCards.js가 정한다)');
-      const star = document.createElement('i');
-      star.className = 'feed-star';
-      star.dataset.starLevel = level;
+      const star = window.makeFeedStar(level);
       skyLayer().appendChild(star);
       c.slot.star = star;
       layoutFrame(c.slot.frame);

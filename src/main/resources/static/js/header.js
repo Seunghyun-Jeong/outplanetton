@@ -66,7 +66,7 @@
     return list[Math.floor(Math.random() * list.length)];
   }
 
-  // 별 한 개. 배경 별과 배경 별자리 별을 이것으로 만든다. 피드 카드가 된 별은 밝기 단계가 있어 cardStars.js의 light가 .feed-star로 따로 만든다. x, y는 놓일 상자 안의 %.
+  // 별 한 개. 배경 별과 배경 별자리 별을 이것으로 만든다. 피드 카드가 된 별(.feed-star)은 밝기 단계가 있어 아래 makeFeedStar가 만든다. x, y는 놓일 상자 안의 %.
   function makeStar(x, y, size, opacity) {
     const star = document.createElement('i');
     star.style.setProperty('--x', x.toFixed(2) + '%');
@@ -82,6 +82,19 @@
     star.style.setProperty('--tt', period.toFixed(1) + 's');
     star.style.setProperty('--td', delay.toFixed(1) + 's');
   }
+
+  // 피드 카드가 앉은 별(.feed-star) 한 개. 모양은 data-star-level이 정하고, 빛무리 반짝임의 주기와 시작 시점은 별마다 무작위로 붙인다.
+  // 시작은 음수 animation-delay라 처음부터 박자가 어긋난다. 배경 별의 --tt, --td와 이름이 달라야 규칙이 섞이지 않는다
+  window.makeFeedStar = function (level) {
+    if (level === undefined || level === null || level === '') throw new Error('makeFeedStar에 밝기 단계(level)가 없습니다');
+    const star = document.createElement('i');
+    star.className = 'feed-star';
+    star.dataset.starLevel = level;
+    const period = rand(2.4, 4.8);
+    star.style.setProperty('--ft', period.toFixed(2) + 's');
+    star.style.setProperty('--fd', (-Math.random() * period).toFixed(2) + 's');
+    return star;
+  };
 
   /*
    * 별자리는 묶음 단위로 떠다닌다.

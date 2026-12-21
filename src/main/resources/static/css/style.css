@@ -3273,51 +3273,75 @@ body:has(.chat-room-container) {
 }
 
 /* 별자리 자리에 앉은 별. 좋아요 수 단계(postCards.js의 data-star-level, 앉을 때 카드에서 옮겨 적는다)가 모양을 정한다.
- * 단계가 오를수록 커지고 빛이 번진다. absolute라서 단계에 따라 크기가 달라져도 다른 요소는 움직이지 않는다 */
+ * 아주 작은 중심 점 하나에 둥근 빛무리(::before)가 붙는다. 단계가 오를수록 점이 굵고 빛무리가 크다.
+ * absolute라서 단계에 따라 크기가 달라져도 다른 요소는 움직이지 않는다.
+ * 반짝임은 빛무리만 움직인다. 점(별 본체)의 scale, opacity, box-shadow는 도착 반짝임(cardStars.js light)이 쓰기 때문.
+ * 주기(--ft)와 시작 시점(--fd)은 makeFeedStar(header.js)가 별마다 무작위로 붙인다. 0단계는 기본값이다 */
 .feed-star {
-    --star-size: 5px;
+    --dot: 1.2px;
+    --halo: 5px;
+    --twinkle-scale: 0.9;
     position: absolute;
     translate: -50% -50%;
-    width: var(--star-size);
-    height: var(--star-size);
+    width: var(--dot);
+    height: var(--dot);
     border-radius: 50%;
     background: var(--starlight);
     opacity: 0.35;
 }
 
+.feed-star::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: var(--halo);
+    height: var(--halo);
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--starlight) 55%, transparent), transparent 70%);
+    animation: feed-star-twinkle var(--ft) ease-in-out var(--fd) infinite;
+}
+
 .feed-star[data-star-level="1"] {
-    --star-size: 7px;
+    --dot: 1.5px;
+    --halo: 8px;
+    --twinkle-scale: 0.85;
     opacity: 0.6;
-    box-shadow: 0 0 4px var(--starlight);
+    box-shadow: 0 0 2px var(--starlight);
 }
 
 .feed-star[data-star-level="2"] {
-    --star-size: 10px;
+    --dot: 1.8px;
+    --halo: 11px;
+    --twinkle-scale: 0.75;
     opacity: 0.8;
-    box-shadow: 0 0 8px 1px var(--starlight);
+    box-shadow: 0 0 3px var(--starlight);
 }
 
 .feed-star[data-star-level="3"] {
-    --star-size: 13px;
+    --dot: 2.1px;
+    --halo: 14px;
+    --twinkle-scale: 0.68;
     opacity: 1;
-    box-shadow: 0 0 14px 3px var(--starlight);
+    box-shadow: 0 0 4px var(--starlight);
 }
 
-/* 4단계만 반짝인다 */
 .feed-star[data-star-level="4"] {
-    --star-size: 16px;
+    --dot: 2.5px;
+    --halo: 18px;
+    --twinkle-scale: 0.6;
     opacity: 1;
-    box-shadow: 0 0 22px 6px var(--starlight);
-    animation: feed-star-twinkle 2.8s ease-in-out infinite;
+    box-shadow: 0 0 5px 1px var(--starlight);
 }
 
 @keyframes feed-star-twinkle {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50%      { transform: scale(1.3); opacity: 0.75; }
+    0%, 100% { scale: var(--twinkle-scale); opacity: 0.45; }
+    50%      { scale: 1.15; opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .feed-star[data-star-level="4"] {
+    .feed-star::before {
         animation: none;
     }
 }
