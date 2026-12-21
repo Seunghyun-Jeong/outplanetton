@@ -3,18 +3,189 @@
   // 고치는 일이 생겨서, 모달과 댓글과 좋아요를 다루는 부분은 여기로 모았다.
   // 카드를 클릭할 때 부르는 openPostModal만 밖에서 쓰므로 window에 올린다.
 
-  async function openPostModal(postId) {
+  // 769px 이상에서만 움직인다. style.css에서 상세 모달이 화면을 다 덮는 기준(max-width: 768px)의 반대편이라 두 값은 짝이다
+  const WIDE_MODAL = window.matchMedia('(min-width: 769px)');
+  const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  // 카드가 별이 되는 단계가 보여야 "별에서 모달이 뜬다"는 느낌이 난다(유저 요청). 열기는 카드가 별로 작아지고 모달이 그 별에서 펼쳐지며,
+  // 닫기는 거꾸로 모달이 별로 접히고 별이 카드로 펴진다. 시간은 여기 한 곳에 모은다
+  const CARD_SHRINK_MS = 200;
+  const OPEN_BOX_MS = 350;
+  const CLOSE_BOX_MS = 250;
+  const CARD_EXPAND_MS = 250;
+  const CARD_SMALL = 0.02;
+
+  // 누른 카드(바깥 .post-summary). 없으면 화면 가운데가 기준점이고 카드 단계는 건너뛴다
+  let anchorEl = null;
+  let closing = false;
+  // 모달이 보이기 전까지(글을 받는 중, 카드가 있으면 카드가 작아지는 중 포함)
+  let opening = false;
+  // 열기와 닫기를 시작할 때마다 올린다. 끼어든 동작의 늦은 콜백이 상태를 건드리지 못하게 한다
+  let motionToken = 0;
+  // 모달 상자와 별의 움직임. 카드의 움직임(cardRun)은 모달이 열려 있는 동안에도 작아진 채 남아야 해서 따로 둔다
+  let motionRuns = [];
+  let cardRun = null;
+  let sparkEl = null;
+
+  function modalBox() {
+    return document.getElementById('postDetailBox');
+  }
+
+  function canAnimate() {
+    return WIDE_MODAL.matches && !REDUCED_MOTION.matches;
+  }
+
+  function viewportCenter() {
+    return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  }
+
+  // 카드가 지워졌거나 유성으로 날아갔거나 화면과 겹치는 곳이 없으면 기준점으로 쓸 수 없다.
+  // 카드가 화면에 일부만 보여도 사용자가 누른 것이므로, 기준점은 보이는 부분의 가운데로 잡는다
+  function cardCenter(el) {
+    if (!el || !el.isConnected || el.closest('.thrown')) return null;
+    const r = el.getBoundingClientRect();
+    const left = Math.max(r.left, 0);
+    const right = Math.min(r.right, window.innerWidth);
+    const top = Math.max(r.top, 0);
+    const bottom = Math.min(r.bottom, window.innerHeight);
+    if (right <= left || bottom <= top) return null;
+    return { x: (left + right) / 2, y: (top + bottom) / 2 };
+  }
+
+  // 별 밝기 단계. 카드가 있으면 카드의 것이고, 없으면 모달에 계산해 둔 것이다
+  function sparkLevel() {
+    return anchorEl && anchorEl.dataset.starLevel !== undefined ? anchorEl.dataset.starLevel : modalBox().dataset.starLevel;
+  }
+
+  function clearMotion() {
+    motionToken++;
+    motionRuns.forEach(a => a.cancel());
+    motionRuns = [];
+    if (sparkEl) sparkEl.remove();
+    sparkEl = null;
+    const box = modalBox();
+    if (box) box.style.transformOrigin = '';
+  }
+
+  function restoreCard() {
+    if (cardRun) cardRun.cancel();
+    cardRun = null;
+  }
+
+  // 열기와 닫기가 중간에 끊겨도 카드가 작아진 채 남지 않게, 이것으로 모두 되돌린다
+  function resetMotion() {
+    clearMotion();
+    restoreCard();
+    opening = false;
+  }
+
+  // 기준점의 별 하나를 from에서 to로 투명도만 바꾼다. 없으면 만든다. 모양은 피드 별(.feed-star)을 그대로 쓰고 쓰고 나면 지운다
+  function fadeSpark(point, level, from, to, ms) {
+    if (!sparkEl) {
+      sparkEl = window.makeFeedStar(level);
+      sparkEl.classList.add('post-modal-spark');
+      sparkEl.style.left = point.x + 'px';
+      sparkEl.style.top = point.y + 'px';
+      document.body.appendChild(sparkEl);
+    }
+    const run = sparkEl.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+    motionRuns.push(run);
+    return run;
+  }
+
+  // 모달 상자를 기준점에서 펼치거나 기준점으로 접는다. 별은 펼칠 때 사라지고 접을 때 또렷해진다.
+  // 끝까지 갔으면 true, 도중에 취소됐으면 false
+  function playBox(point, opening, level) {
+    const box = modalBox();
+    const rect = box.getBoundingClientRect();
+    const small = { transform: 'scale(0.02)', opacity: 0 };
+    const full = { transform: 'scale(1)', opacity: 1 };
+    const ms = opening ? OPEN_BOX_MS : CLOSE_BOX_MS;
+
+    box.style.transformOrigin = (point.x - rect.left) + 'px ' + (point.y - rect.top) + 'px';
+    const boxRun = box.animate(opening ? [small, full] : [full, small], {
+      duration: ms,
+      easing: opening ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'cubic-bezier(0.64, 0, 0.78, 0)',
+      fill: 'forwards'
+    });
+    motionRuns.push(boxRun);
+    fadeSpark(point, level, opening ? 1 : 0, opening ? 0 : 1, ms);
+    return boxRun.finished.then(() => true, () => false);
+  }
+
+  function hideModal() {
+    const modal = document.getElementById('postDetailModal');
+    if (modal) modal.style.display = 'none';
+    document.body.classList.remove('post-modal-open');
+    document.body.style.overflow = 'auto';
+  }
+
+  function finishClose() {
+    resetMotion();
+    closing = false;
+    anchorEl = null;
+    hideModal();
+  }
+
+  // 좋아요 수로 사진 둘레 빛 단계를 정한다(프로필 카드와 같은 규칙, 주인은 postCards.js의 starLevel)
+  function applyStarLevel() {
+    const countEl = document.querySelector('#modalContent .like-count');
+    modalBox().dataset.starLevel = window.starLevel(parseInt(countEl.textContent) || 0);
+  }
+
+  async function openPostModal(postId, sourceEl) {
+    const token = ++motionToken;
+    const backdrop = document.getElementById('postDetailModal');
+    const wasOpen = backdrop.style.display === 'flex' && !closing;
+    if (closing) finishClose();
+    else if (!wasOpen) resetMotion();
+    motionToken = token;   // 위 정리가 올린 값을 되돌려, 이 호출이 가장 최근 동작이 되게 한다
+
+    // 카드 단계를 쓸 수 있는 경우만 카드와 기준점을 잡는다. 열린 채 내용만 다시 받는 경우(wasOpen)에는 움직이지 않는다
+    const point = !wasOpen && canAnimate() ? cardCenter(sourceEl) : null;
+    const cardBody = point ? sourceEl.querySelector(':scope > .post-card') : null;
+
+    // 글을 받는 동안은 카드 단계가 없는 경로도 Esc로 취소할 수 있어야 한다
+    if (!wasOpen) opening = true;
+
     try {
-      const response = await fetch('/posts/' + postId + '/modal', {
-        credentials: 'include'
-      });
-      if (!response.ok) throw new Error('Failed to fetch post detail');
+      const fetching = fetch('/posts/' + postId + '/modal', { credentials: 'include' })
+        .then(response => {
+          if (!response.ok) throw new Error('Failed to fetch post detail');
+          return response.text();
+        });
 
-      const html = await response.text();
+      // 글을 받는 동안 카드가 별로 작아진다. 기다리는 시간과 겹치게 하려고 요청을 먼저 보낸다
+      let html;
+      if (cardBody) {
+        anchorEl = sourceEl;
+        cardRun = cardBody.animate([{ scale: 1, opacity: 1 }, { scale: CARD_SMALL, opacity: 0 }],
+          { duration: CARD_SHRINK_MS, easing: 'ease-in', fill: 'forwards' });
+        const shrinking = cardRun.finished.catch(() => {});
+        fadeSpark(point, sparkLevel(), 0, 1, CARD_SHRINK_MS);
+        [html] = await Promise.all([fetching, shrinking]);
+      } else {
+        html = await fetching;
+      }
+      if (token !== motionToken) return;   // 기다리는 사이 다른 게시글이 열렸거나 Esc로 취소됐다
+      opening = false;
+
       document.getElementById('modalContent').innerHTML = html;
+      applyStarLevel();
 
-      document.getElementById('postDetailModal').style.display = 'flex';
+      backdrop.style.display = 'flex';
       document.body.style.overflow = 'hidden';
+      document.body.classList.add('post-modal-open');
+
+      if (sourceEl) anchorEl = sourceEl;
+      else if (!wasOpen) anchorEl = null;
+      if (!wasOpen && canAnimate()) {
+        const from = point || cardCenter(anchorEl) || viewportCenter();
+        playBox(from, true, sparkLevel()).then(done => {
+          // 별만 치운다. 카드는 모달이 닫힐 때까지 작아진 채 둔다
+          if (done && token === motionToken) clearMotion();
+        });
+      }
 
       decorate(document.getElementById('modalContent'));
 
@@ -31,6 +202,7 @@
       }
 
     } catch (error) {
+      if (token === motionToken) resetMotion();   // 작아진 카드를 되돌린다
       showToast('게시글 상세 정보를 불러오는데 실패했습니다.', 'error');
       console.error(error);
     }
@@ -97,7 +269,7 @@
 
           if (response.ok) {
             toastAfterReload('게시글이 삭제되었습니다.');
-            closePostModal();
+            closePostModal({ deleted: true });
             location.reload();
           } else {
             await alertError(response, '게시글 삭제에 실패했습니다.');
@@ -168,15 +340,46 @@
     showToast(message, 'error');
   }
 
-  function closePostModal() {
+  // deleted: 글을 지워서 닫는 경우. 카드가 목록에서 빠지므로 카드를 펴지 않고 별만 사라지게 한다
+  async function closePostModal(options) {
     if (commentEnd) commentEnd.stop();
-    const modal = document.getElementById('postDetailModal');
-    if (modal) modal.style.display = 'none';
-    document.body.style.overflow = 'auto';
     // URL 해시 정리 (닫은 뒤엔 뒤로가기로 모달이 다시 뜨지 않도록)
     if (location.hash.indexOf('#post-') === 0) {
       history.replaceState(null, '', location.pathname + location.search);
     }
+    // 카드가 작아지는 중이거나 글을 받는 중이면 취소하고 카드를 되돌린다
+    if (opening) { resetMotion(); return; }
+    const modal = document.getElementById('postDetailModal');
+    if (!modal || modal.style.display !== 'flex' || closing) return;   // 접히는 중에 Esc를 또 눌러도 한 번만
+
+    if (!canAnimate()) { finishClose(); return; }
+    closing = true;
+    clearMotion();
+    const token = motionToken;
+    const deleted = !!(options && options.deleted);
+    const point = cardCenter(anchorEl);
+    const from = point || viewportCenter();
+    const level = sparkLevel();
+
+    if (!await playBox(from, false, level) || token !== motionToken) return;
+
+    // 모달을 감추면 피드가 다시 보인다. 카드는 아직 작아진 채라 깜빡이지 않는다
+    hideModal();
+    // 카드를 작게 만든 적이 없으면(해시로 열린 경우 등) 펴지 않는다
+    const expand = point && cardRun && !deleted;
+    const fade = fadeSpark(from, level, 1, 0, CARD_EXPAND_MS);
+    let ended = fade.finished;
+    if (expand) {
+      cardRun.cancel();
+      cardRun = anchorEl.querySelector(':scope > .post-card').animate(
+        [{ scale: CARD_SMALL, opacity: 0 }, { scale: 1, opacity: 1 }],
+        { duration: CARD_EXPAND_MS, easing: 'ease-out', fill: 'forwards' });
+      ended = cardRun.finished;
+    }
+    try { await ended; } catch (e) { return; }   // 취소됐다면 끼어든 동작이 정리한다
+    if (token !== motionToken) return;
+    if (deleted && anchorEl) anchorEl.remove();
+    finishClose();
   }
 
   // 모달 바깥(어두운 백드롭)이나 닫기 버튼(좁은 화면에서만 보임)을 누르면 닫기
@@ -313,6 +516,8 @@
                 btn.classList.remove('liked');
               }
             }
+
+            applyStarLevel();
 
             // 모달에서의 좋아요/취소를 피드 카드에도 실시간 반영
             syncFeedLike(postId, result.liked);

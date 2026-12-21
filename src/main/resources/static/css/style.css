@@ -59,6 +59,13 @@
     --success-tint: rgba(39, 166, 68, 0.16);
     /* 배경 별과 유성 머리. 판(surface)이 아니라 빛이라 따로 둔다. 판 색을 바꿔도 별은 그대로여야 한다 */
     --starlight: #fff;
+    /* 좋아요 단계(1~4)별 사진 둘레 빛. 프로필 카드와 상세 모달 사진 틀이 같이 쓴다. 0단계는 빛 없음 */
+    --star-glow-1: 0 0 14px 1px color-mix(in srgb, var(--starlight) 10%, transparent);
+    --star-glow-2: 0 0 20px 3px color-mix(in srgb, var(--starlight) 18%, transparent);
+    --star-glow-3: 0 0 28px 5px color-mix(in srgb, var(--starlight) 28%, transparent);
+    --star-glow-4:
+        0 0 0 1px color-mix(in srgb, var(--starlight) 45%, transparent),
+        0 0 36px 8px color-mix(in srgb, var(--starlight) 42%, transparent);
 
     --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
     --radius-sm: 6px;
@@ -72,6 +79,7 @@
     /* 화면 좌우 여백. 메인 피드가 휴대폰에서 화면 끝까지 퍼질 때 이만큼 되돌려 쓴다 */
     --page-gutter: 20px;
     --header-height: 60px;
+    --header-bottom: calc(var(--header-gap) + var(--header-height));
     color-scheme: dark;
 }
 
@@ -792,6 +800,92 @@ button:disabled {
         color: var(--ink);
         cursor: pointer;
     }
+}
+
+/* 769px 이상 상세 모달: 상자와 검은 막을 걷고 배경 하늘에 사진 틀과 댓글 패널만 띄운다(768px 이하는 위의 화면 가득 모습 그대로).
+ * 하늘(.starfield), 헤더, 모달, 토스트, 확인창만 남기고 피드는 숨긴다(헤더는 남긴다: 유저 결정). visibility라 자리가 남아 스크롤 위치가 바뀌지 않는다.
+ * 백드롭(z-index 2000)이 화면 전체를 덮어 헤더 클릭을 가로채므로, 열려 있는 동안 헤더만 백드롭 위(2500, 댓글 수정창 3000 아래)로 올린다.
+ * 사진 틀은 피드 카드 사진과 같은 1:1 정사각형이고, 사진은 잘리지 않게 contain으로 담는다(빈칸은 틀 바탕). 사진 비율이 달라도 틀 크기와 위치가 같다(유저 결정).
+ * 사진 틀과 댓글 패널은 같은 높이이고, 좋아요 단계 빛(프로필 카드와 같은 --star-glow-N)은 틀 둘레에 번진다.
+ * 모달은 세로 가운데에 놓이므로 헤더 아래 끝(--header-bottom) + 여백 16px를 위아래로 빼, 화면이 낮아도 헤더와 겹치지 않게 한다.
+ * 모달 높이 = 틀 한 변: 틀 + 간격 24px + 패널 360px이 화면 폭 92vw 안에 들어가게 92vw - 384px로 줄인다(769px에서도 323px이라 넘치지 않는다).
+ * 정지된 글은 댓글 패널이 없어 모달 폭을 틀 하나로 줄인다 */
+@media (min-width: 769px) {
+    body.post-modal-open > :not(.starfield, .header-wrap, #postDetailModal, #commentEditModal, #toastContainer, #confirmModal) {
+        visibility: hidden;
+    }
+
+    body.post-modal-open .header-wrap {
+        z-index: 2500;
+    }
+
+    .modal-backdrop {
+        background: none;
+    }
+
+    .modal {
+        --modal-h: min(80vh, calc(100vh - 2 * (var(--header-bottom) + 16px)), calc(92vw - 384px));
+        width: calc(var(--modal-h) + 384px);
+        height: var(--modal-h);
+        max-width: none;
+        max-height: none;
+        background: none;
+        box-shadow: none;
+        border-radius: 0;
+        overflow: visible;
+    }
+
+    .modal:not(:has(.post-detail-side)) {
+        width: var(--modal-h);
+    }
+
+    .modal-content {
+        gap: 24px;
+    }
+
+    .post-detail-media {
+        width: var(--modal-h);
+        height: 100%;
+        flex: none;
+        background: var(--surface-1);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+    }
+
+    .modal[data-star-level="1"] .post-detail-media {
+        box-shadow: var(--star-glow-1);
+    }
+
+    .modal[data-star-level="2"] .post-detail-media {
+        box-shadow: var(--star-glow-2);
+    }
+
+    .modal[data-star-level="3"] .post-detail-media {
+        box-shadow: var(--star-glow-3);
+    }
+
+    .modal[data-star-level="4"] .post-detail-media {
+        box-shadow: var(--star-glow-4);
+    }
+
+    .post-detail-side {
+        width: 360px;
+        min-width: 0;
+        flex: none;
+        height: 100%;
+        background: color-mix(in srgb, var(--surface-1) 85%, transparent);
+        border: 1px solid var(--hairline);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+    }
+}
+
+/* 별에서 펼쳐지고 접힐 때 기준점에 잠깐 뜨는 빛 점(postModal.js). 모양은 .feed-star 그대로, 위치만 화면 기준으로 잡는다 */
+.post-modal-spark {
+    position: fixed;
+    z-index: 2001;
+    transform: scale(3);
+    pointer-events: none;
 }
 
 /* 헤더 */
@@ -3391,21 +3485,19 @@ body:has(.chat-room-container) {
 
     /* 카드 둘레 빛은 좋아요 단계(data-star-level 0~4, postCards.js가 채움)만큼. 0단계는 빛 없음 */
     .profile-posts .post-summary[data-star-level="1"] > .post-card {
-        box-shadow: 0 0 14px 1px color-mix(in srgb, var(--starlight) 10%, transparent);
+        box-shadow: var(--star-glow-1);
     }
 
     .profile-posts .post-summary[data-star-level="2"] > .post-card {
-        box-shadow: 0 0 20px 3px color-mix(in srgb, var(--starlight) 18%, transparent);
+        box-shadow: var(--star-glow-2);
     }
 
     .profile-posts .post-summary[data-star-level="3"] > .post-card {
-        box-shadow: 0 0 28px 5px color-mix(in srgb, var(--starlight) 28%, transparent);
+        box-shadow: var(--star-glow-3);
     }
 
     .profile-posts .post-summary[data-star-level="4"] > .post-card {
-        box-shadow:
-            0 0 0 1px color-mix(in srgb, var(--starlight) 45%, transparent),
-            0 0 36px 8px color-mix(in srgb, var(--starlight) 42%, transparent);
+        box-shadow: var(--star-glow-4);
     }
 }
 

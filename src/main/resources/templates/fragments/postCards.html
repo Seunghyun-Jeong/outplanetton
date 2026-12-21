@@ -29,7 +29,7 @@
 <!-- 카드 한 장 -->
 <div th:fragment="card(post)" class="post-summary"
      th:attr="data-post-id=${post.id}, data-created-at=${post.createdAt}"
-     th:onclick="'openPostModal(' + ${post.id} + ')'"
+     th:onclick="'openPostModal(' + ${post.id} + ', this)'"
      style="cursor:pointer;">
   <!--
     바깥 상자(.post-summary)는 목록 안의 자리만 잡고, 카드 모양은 안쪽 .post-card가 갖는다.

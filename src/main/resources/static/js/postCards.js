@@ -66,6 +66,7 @@
     if (window.linkifyMentions) window.linkifyMentions(root);
   }
 
+  window.starLevel = starLevel;
   window.initPostCards = initPostCards;
   window.setCardLiked = setCardLiked;
 })();
