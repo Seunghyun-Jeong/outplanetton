@@ -27,6 +27,7 @@
     <button type="button" id="submitPostBtn" class="btn login-btn post-upload-btn">업로드</button>
 </div>
 
+<script src="/js/sowStar.js?v=1"></script>
 <script>
     const fileInput = document.getElementById('postImageInput');
     const selectArea = document.getElementById('imageSelectArea');
@@ -69,6 +70,16 @@
 
         // 올리는 동안 다시 누르면 같은 글이 두 번 올라간다. 실패했을 때만 다시 누를 수 있게 한다
         submitBtn.disabled = true;
+        // 효과는 업로드와 같이 시작해 기다림이 늘지 않는다. 효과를 켜지 않는 환경이면 null
+        const sow = sowStar(preview);
+
+        // 실패하면 효과를 거꾸로 되돌려 사진이 다시 보인 뒤에 오류를 알린다
+        const fail = async message => {
+            if (sow) await sow.reverse();
+            showToast(message, 'error');
+            submitBtn.disabled = false;
+        };
+
         try {
             const response = await fetch('/api/posts', {
                 method: 'POST',
@@ -84,16 +95,15 @@
 
             const data = await response.json();
             if (response.ok) {
+                if (sow) await sow.done;
                 toastAfterReload('게시글이 등록되었습니다.');
                 window.location.href = '/';
             } else {
-                showToast(data.message || '게시글 등록에 실패했습니다.', 'error');
-                submitBtn.disabled = false;
+                await fail(data.message || '게시글 등록에 실패했습니다.');
             }
         } catch (error) {
             console.error('게시글 등록 실패:', error);
-            showToast('서버 오류로 게시글 등록에 실패했습니다.', 'error');
-            submitBtn.disabled = false;
+            await fail('서버 오류로 게시글 등록에 실패했습니다.');
         }
     });
 

@@ -4,6 +4,9 @@
 (function () {
   'use strict';
 
+  // 휴대폰 폭 기준. style.css 미디어 쿼리와 같은 값이고, 스크립트 쪽 주인은 모든 화면에 실리는 여기다
+  window.PHONE_MAX = 640;
+
   /*
    * 배경 별.
    * 순수 CSS(다중 box-shadow)로 만들면 마크업이 필요 없지만 한 레이어의 별이

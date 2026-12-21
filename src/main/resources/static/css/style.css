@@ -564,6 +564,28 @@ button:disabled {
     font-size: 15px;
 }
 
+/* 올리는 순간 효과(sowStar.js)의 가루와 별을 얹는 층. 화면에 고정이라 레이아웃을 건드리지 않고, 눌러지지도 않게 둔다 */
+.sow-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.sow-dust {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 4px;
+    margin: -2px 0 0 -2px;
+    border-radius: 50%;
+    background: var(--starlight);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--starlight) 80%, transparent);
+    opacity: 0;
+}
+
 /* 올리는 중. 채운 버튼이라 흐리게 해서 누를 수 없음을 보인다 */
 .post-upload-btn:disabled,
 .post-upload-btn:disabled:hover {

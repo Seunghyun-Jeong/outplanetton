@@ -24,8 +24,11 @@
 (function () {
   'use strict';
 
-  // 휴대폰: 카드를 한 줄로 쌓고 별도 카드 효과도 없다. style.css의 화면 폭 기준과 같은 값이다
-  const PHONE_MAX = 640;
+  // 휴대폰: 카드를 한 줄로 쌓고 별도 카드 효과도 없다. 폭 기준은 header.js의 window.PHONE_MAX
+  const PHONE_MAX = window.PHONE_MAX;
+  if (typeof PHONE_MAX !== 'number') {
+    throw new Error('window.PHONE_MAX가 없습니다. header.js가 먼저 실려야 합니다.');
+  }
 
   // 별자리 틀. 점은 [가로, 세로]를 틀 상자 안 0~1로 정규화한 좌표이고, 선은 점 번호 쌍이다. aspect는 상자의 가로/세로 비율.
   // 실제 별자리를 알아볼 만큼만 단순하게 옮긴 모양이다(밝은 별 위주로 별 수를 줄이고 위치는 눈대중으로 맞춤. 천문 좌표가 아니다).
