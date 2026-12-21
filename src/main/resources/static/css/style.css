@@ -1417,15 +1417,6 @@ button:disabled {
         font-size: 22px;
     }
 
-    .profile-stats {
-        flex-wrap: wrap;
-        gap: 6px 14px;
-    }
-
-    .profile-stats > span {
-        white-space: nowrap;
-    }
-
     .profile-posts {
         grid-template-columns: repeat(2, 1fr);
         gap: 10px;
@@ -1774,6 +1765,20 @@ button:disabled {
 
 .profile-stats b {
     font-weight: 600;
+}
+
+/* 좁은 화면 통계. 위의 640px 미디어 쿼리에 두면 안 된다: 그 미디어 쿼리는 이 파일의 기본 .profile-stats(gap 26px)보다 앞에 있어
+ * 같은 우선순위에서 뒤의 기본 규칙이 이겨, 줄인 간격 14px이 적용되지 않았다.
+ * 그 결과 375px에서 세 항목이 227px 칸(화면 - 헤더 좌우 40 - 사진 88 - 사진 오른쪽 20)에 안 들어가 "팔로잉"만 다음 줄로 떨어졌다 */
+@media (max-width: 640px) {
+    .profile-stats {
+        flex-wrap: wrap;
+        gap: 6px 14px;
+    }
+
+    .profile-stats > span {
+        white-space: nowrap;
+    }
 }
 
 .follow-btn {
@@ -3343,6 +3348,64 @@ body:has(.chat-room-container) {
 @media (prefers-reduced-motion: reduce) {
     .feed-star::before {
         animation: none;
+    }
+}
+
+/* 데스크톱 프로필: 헤더 상자를 걷고 사진을 하늘에 뜬 행성처럼 가운데에 둔다(휴대폰은 위 640px 미디어 쿼리 모습 그대로).
+ * 사진 둘레 빛은 가는 테두리 + 넓게 번지는 빛무리 두 겹이고, 색은 --starlight를 옅게 섞어 쓴다 */
+@media (min-width: 641px) {
+    .profile-header {
+        flex-direction: column;
+        background: none;
+        box-shadow: none;
+        padding: 28px 0 8px;
+    }
+
+    .profile-img {
+        margin-right: 0;
+        margin-bottom: 28px;
+        box-shadow:
+            0 0 0 2px color-mix(in srgb, var(--starlight) 22%, transparent),
+            0 0 40px 8px color-mix(in srgb, var(--starlight) 16%, transparent);
+    }
+
+    .profile-info {
+        text-align: center;
+    }
+
+    .profile-stats,
+    .profile-actions {
+        justify-content: center;
+    }
+
+    /* 가운데 정렬된 이름 아래 가운데에 뜬다(기본은 왼쪽 끝 기준) */
+    #profileSuspendMenu {
+        left: 50%;
+        translate: -50% 0;
+    }
+
+    /* 카드 사이로 배경 별이 보일 만큼 넓힌다 */
+    .profile-posts {
+        gap: 28px;
+    }
+
+    /* 카드 둘레 빛은 좋아요 단계(data-star-level 0~4, postCards.js가 채움)만큼. 0단계는 빛 없음 */
+    .profile-posts .post-summary[data-star-level="1"] > .post-card {
+        box-shadow: 0 0 14px 1px color-mix(in srgb, var(--starlight) 10%, transparent);
+    }
+
+    .profile-posts .post-summary[data-star-level="2"] > .post-card {
+        box-shadow: 0 0 20px 3px color-mix(in srgb, var(--starlight) 18%, transparent);
+    }
+
+    .profile-posts .post-summary[data-star-level="3"] > .post-card {
+        box-shadow: 0 0 28px 5px color-mix(in srgb, var(--starlight) 28%, transparent);
+    }
+
+    .profile-posts .post-summary[data-star-level="4"] > .post-card {
+        box-shadow:
+            0 0 0 1px color-mix(in srgb, var(--starlight) 45%, transparent),
+            0 0 36px 8px color-mix(in srgb, var(--starlight) 42%, transparent);
     }
 }
 
