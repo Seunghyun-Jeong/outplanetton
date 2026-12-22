@@ -2,7 +2,6 @@ package com.example.sns.repository;
 
 import com.example.sns.entity.ChatMessage;
 import com.example.sns.entity.ChatRoom;
-import com.example.sns.entity.User;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -41,10 +40,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     /** 방 목록용: 방별로 상대가 보냈고 내가 안 읽은 메시지 수 */
     @Query("SELECT m.room.id, COUNT(m) FROM ChatMessage m "
-            + "WHERE m.room.id IN :roomIds AND m.sender <> :me AND m.isRead = false "
+            + "WHERE m.room.id IN :roomIds AND m.senderId <> :meId AND m.isRead = false "
             + "GROUP BY m.room.id")
     List<Object[]> countUnreadByRoomIds(@Param("roomIds") Collection<Long> roomIds,
-                                        @Param("me") User me);
+                                        @Param("meId") Long meId);
 
     /**
      * 방에 들어왔을 때 상대가 보낸 메시지를 전부 읽음 처리.
@@ -53,12 +52,18 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE ChatMessage m SET m.isRead = true "
-            + "WHERE m.room = :room AND m.sender <> :me AND m.isRead = false")
-    int markAllAsRead(@Param("room") ChatRoom room, @Param("me") User me);
+            + "WHERE m.room = :room AND m.senderId <> :meId AND m.isRead = false")
+    int markAllAsRead(@Param("room") ChatRoom room, @Param("meId") Long meId);
 
     /** 헤더 배지용: 내가 안 읽은 메시지 전체 수 */
     @Query("SELECT COUNT(m) FROM ChatMessage m "
-            + "WHERE (m.room.user1.id = :meId OR m.room.user2.id = :meId) "
-            + "AND m.sender.id <> :meId AND m.isRead = false")
+            + "WHERE (m.room.user1Id = :meId OR m.room.user2Id = :meId) "
+            + "AND m.senderId <> :meId AND m.isRead = false")
     long countTotalUnread(@Param("meId") Long meId);
+
+    /** 회원 탈퇴용. 회원이 참여한 방의 메시지를 상대가 보낸 것까지 지운다 */
+    @Modifying
+    @Query("DELETE FROM ChatMessage m WHERE m.room.id IN "
+            + "(SELECT r.id FROM ChatRoom r WHERE r.user1Id = :userId OR r.user2Id = :userId)")
+    void deleteAllByRoomParticipant(@Param("userId") Long userId);
 }

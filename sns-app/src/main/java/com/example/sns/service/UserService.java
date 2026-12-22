@@ -33,6 +33,7 @@ public class UserService {
     private final CommentRepository commentRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
+    private final ChatService chatService;
 
     public void signup(UserSignUpRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -59,6 +60,8 @@ public class UserService {
         List<Long> postIds = postRepository.findIdsByAuthorId(userId);
         List<Long> replyIds = commentRepository.findOthersReplyIdsByParentAuthorId(userId);
 
+        // 회원보다 먼저 지운다. 기존 DB의 chat_room, chat_message에는 예전에 만든 외래 키가 남아 있어 순서가 바뀌면 탈퇴가 실패한다
+        chatService.deleteAllOf(userId);
         userRepository.delete(user);
 
         publishDeleted(DeletedTarget.Kind.USER, userId);

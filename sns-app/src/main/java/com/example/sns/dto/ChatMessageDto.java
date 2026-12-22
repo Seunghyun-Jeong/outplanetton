@@ -10,7 +10,6 @@ public class ChatMessageDto {
     private Long id;
     private Long roomId;
     private Long senderId;
-    private String senderUsername;
     private String content;
     private String createdAt;
     /** 상대가 읽었는지 (내가 보낸 메시지의 읽음 표시에 사용) */

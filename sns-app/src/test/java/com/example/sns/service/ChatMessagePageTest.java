@@ -89,7 +89,7 @@ class ChatMessagePageTest {
         for (int i = 0; i < 70; i++) {
             ChatMessage message = new ChatMessage();
             message.setRoom(room);
-            message.setSender(i % 2 == 0 ? alice : bob);
+            message.setSenderId(i % 2 == 0 ? alice.getId() : bob.getId());
             message.setContent("m" + i);
             message.setCreatedAt(sameTime);
             sent.add(chatMessageRepository.save(message).getId());

@@ -8,9 +8,6 @@ import com.example.sns.dto.PostDetailDto;
 import com.example.sns.dto.ReportDetailDto;
 import com.example.sns.dto.UserProfileDto;
 import com.example.sns.entity.Report;
-import com.example.sns.exception.ForbiddenException;
-import com.example.sns.exception.NotFoundException;
-import com.example.sns.service.ChatService;
 import com.example.sns.service.CommentService;
 import com.example.sns.service.FollowService;
 import com.example.sns.service.PostService;
@@ -38,7 +35,6 @@ public class ViewController {
     private final PostService postService;
     private final UserService userService;
     private final CommentService commentService;
-    private final ChatService chatService;
     private final FollowService followService;
     private final ReportService reportService;
 
@@ -274,13 +270,8 @@ public class ViewController {
         if (user == null) {
             return "redirect:/login";
         }
-        try {
-            model.addAttribute("room", chatService.getRoom(user.getUserId(), roomId));
-        } catch (NotFoundException | ForbiddenException e) {
-            // 없는 방이거나 내 방이 아니면 목록으로 돌려보낸다.
-            // 화면 요청이라 JSON을 줄 수 없으니 여기서만 직접 잡는다.
-            return "redirect:/chat";
-        }
+        // 화면은 틀만 그린다. 상대와 메시지는 브라우저가 받고, 볼 수 없는 방이면 그때 목록으로 보낸다
+        model.addAttribute("roomId", roomId);
         return "chatRoom";
     }
 }

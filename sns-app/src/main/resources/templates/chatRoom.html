@@ -5,7 +5,7 @@
 
 <div th:replace="~{fragments/header :: header}"></div>
 
-<input type="hidden" id="chatRoomId" th:value="${room.roomId}" />
+<input type="hidden" id="chatRoomId" th:value="${roomId}" />
 <input type="hidden" id="chatMyId" th:value="${userId}" />
 
 <div class="chat-container chat-room-container">
@@ -15,11 +15,10 @@
                 <polyline points="15 18 9 12 15 6"/>
             </svg>
         </a>
-        <a th:href="@{'/profile/' + ${room.partnerId}}" class="chat-partner">
-            <img class="chat-avatar"
-                 th:src="${room.partnerProfileImageUrl != null} ? ${room.partnerProfileImageUrl} : '/images/default-profile.svg'"
-                 alt="프로필" />
-            <span class="chat-partner-name" th:text="${room.partnerUsername}"></span>
+        <!-- 상대는 chat.js가 채운다. 그동안 자리는 잡아 둬야 채워질 때 다른 요소가 움직이지 않는다 -->
+        <a id="chatPartner" class="chat-partner" style="visibility:hidden;">
+            <img class="chat-avatar" alt="프로필" />
+            <span class="chat-partner-name"></span>
         </a>
     </div>
 

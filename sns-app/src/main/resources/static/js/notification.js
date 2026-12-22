@@ -5,27 +5,7 @@
   const list = document.getElementById('notiList');
   if (!btn || !panel || !list) return;   // 비로그인 상태에는 알림 영역이 없다
 
-  let badgeVersion = 0;   // 배지를 바꾼 횟수. 늦게 온 조회 응답이 그 사이의 새 값을 덮지 않게 본다
-
-  // 페이지를 연 뒤와, 실시간 연결이 끊겼다 다시 이어졌을 때(놓친 숫자 맞추기) 부른다
-  async function loadUnreadCount() {
-    const version = badgeVersion;
-    try {
-      const res = await fetch('/api/notifications/unread-count', { credentials: 'include' });
-      const count = res.ok ? (await res.json()).count : 0;   // 세지 못하면 배지를 숨긴다
-      if (version === badgeVersion) setBadge(count);
-    } catch (e) { /* 배지는 실패해도 조용히 넘어간다 */ }
-  }
-
-  function setBadge(count) {
-    badgeVersion++;
-    if (count > 0) {
-      badge.textContent = count > 99 ? '99+' : count;
-      badge.style.display = 'flex';
-    } else {
-      badge.style.display = 'none';
-    }
-  }
+  const unread = createBadge(badge, '/api/notifications/unread-count');
 
   // 목록을 보여줬으면 true(빈 목록 포함). 못 불러왔으면 false
   async function loadNotifications() {
@@ -121,16 +101,17 @@
       // 열어서 확인했으므로 읽음 처리하고 배지를 지운다
       try {
         const res = await fetch('/api/notifications/read', { method: 'POST', credentials: 'include' });
-        if (res.ok) setBadge(0);   // 읽음 처리가 안 됐으면 배지를 남긴다
+        if (res.ok) unread.set(0);   // 읽음 처리가 안 됐으면 배지를 남긴다
       } catch (err) { /* 무시 */ }
     }
   });
 
   // 웹소켓 푸시(chat.js가 전달)로 배지를 실시간 갱신한다
   document.addEventListener('noti-badge', (e) => {
-    setBadge(e.detail.count);
+    unread.set(e.detail.count);
   });
-  document.addEventListener('socket-reconnected', loadUnreadCount);
+  // 끊겨 있는 동안 놓친 숫자를 맞춘다
+  document.addEventListener('socket-reconnected', unread.load);
 
-  loadUnreadCount();
+  unread.load();
 })();

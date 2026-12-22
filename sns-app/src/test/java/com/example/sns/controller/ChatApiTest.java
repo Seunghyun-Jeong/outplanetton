@@ -1,5 +1,6 @@
 package com.example.sns.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -131,7 +132,7 @@ class ChatApiTest {
         mockMvc.perform(get("/api/chats/{roomId}/messages", roomId).cookie(otherCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.messages[0].content").value("안녕하세요"))
-                .andExpect(jsonPath("$.messages[0].senderUsername").value("tester1"));
+                .andExpect(jsonPath("$.messages[0].senderId").value(me.getId()));
     }
 
     @Test
@@ -143,6 +144,37 @@ class ChatApiTest {
         mockMvc.perform(get("/api/chats/{roomId}/messages", roomId).cookie(testUsers.cookie(stranger)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("참여 중인 채팅방이 아닙니다."));
+    }
+
+    @Test
+    @DisplayName("방의 상대 정보는 보는 사람 기준으로 준다")
+    void 상대_정보() throws Exception {
+        Long roomId = openRoom();
+
+        mockMvc.perform(get("/api/chats/{roomId}", roomId).cookie(myCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.partnerId").value(other.getId()))
+                .andExpect(jsonPath("$.partnerUsername").value("tester2"))
+                .andExpect(jsonPath("$.partnerProfileImageUrl").value(nullValue()));
+        mockMvc.perform(get("/api/chats/{roomId}", roomId).cookie(otherCookie))
+                .andExpect(jsonPath("$.partnerId").value(me.getId()))
+                .andExpect(jsonPath("$.partnerUsername").value("tester1"));
+    }
+
+    @Test
+    @DisplayName("상대 정보는 참여자가 아니면 403, 없는 방은 404, 비로그인은 401")
+    void 상대_정보_접근_제한() throws Exception {
+        Long roomId = openRoom();
+        User stranger = testUsers.create("tester3");
+
+        mockMvc.perform(get("/api/chats/{roomId}", roomId).cookie(testUsers.cookie(stranger)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("참여 중인 채팅방이 아닙니다."));
+        mockMvc.perform(get("/api/chats/{roomId}", roomId + 1000).cookie(myCookie))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("채팅방을 찾을 수 없습니다."));
+        mockMvc.perform(get("/api/chats/{roomId}", roomId))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -1,31 +1,34 @@
 package com.example.sns.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.sns.client.NotificationClient;
 import com.example.sns.entity.User;
+import com.example.sns.service.BadgeService;
 import com.example.sns.service.ChatService;
 import com.example.sns.support.TestUsers;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 헤더 배지 숫자 테스트.
  *
- * DM 배지 숫자는 페이지를 그릴 때 헤더에 같이 넣고, 화면은 따로 요청하지 않는다. 알림 수는 알림 앱이 세므로
- * 페이지를 그리면서 부르지 않고 화면이 나중에 묻는다.
- * 헤더가 없는 부분 요청(무한 스크롤 조각)에는 배지가 없어야 숫자를 세지 않는다.
+ * DM과 알림은 다른 앱이 셀 것이라(알림은 이미 알림 앱) 그 앱이 느리거나 멈춰도 페이지가 영향받지 않게,
+ * 페이지를 그리면서 세지 않고 화면이 나중에 묻는다.
+ * 헤더가 없는 부분 요청(무한 스크롤 조각)에는 배지가 없다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -38,6 +41,9 @@ class HeaderBadgeTest {
     @MockitoBean
     private NotificationClient notificationClient;
 
+    @MockitoSpyBean
+    private BadgeService badgeService;
+
     @Autowired
     private ChatService chatService;
 
@@ -45,8 +51,8 @@ class HeaderBadgeTest {
     private TestUsers testUsers;
 
     @Test
-    @DisplayName("페이지를 그릴 때 헤더에 DM 수는 들어가고, 알림 수는 알림 앱을 부르지 않고 비워 둔다")
-    void 헤더에_배지_숫자가_들어간다() throws Exception {
+    @DisplayName("페이지를 그릴 때 DM 수와 알림 수를 세지 않고 배지를 비워 둔다")
+    void 헤더는_배지_숫자를_세지_않는다() throws Exception {
         User me = testUsers.create("me");
         User other = testUsers.create("other");
         Long roomId = chatService.openRoom(other.getId(), me.getId());
@@ -58,19 +64,9 @@ class HeaderBadgeTest {
         String fragment = mockMvc.perform(get("/feed").cookie(testUsers.cookie(me)))
                 .andReturn().getResponse().getContentAsString();
 
-        // 알림 수는 알림 앱이 느릴 때 페이지가 늦어지지 않게 서버가 세지 않는다
-        assertThat(page).contains("id=\"notiBadge\"").doesNotContainPattern("id=\"notiBadge\"[^>]*data-count");
-        assertThat(countOf(page, "chatBadge")).isEqualTo("1");
+        assertThat(page).contains("id=\"chatBadge\"", "id=\"notiBadge\"").doesNotContain("data-count");
+        verify(badgeService, never()).unreadChats(anyLong());
         verifyNoInteractions(notificationClient);
         assertThat(fragment).doesNotContain("notiBadge").doesNotContain("chatBadge");
-    }
-
-    /** id가 badgeId인 배지 태그의 data-count 값 */
-    private String countOf(String html, String badgeId) {
-        Matcher tag = Pattern.compile("<span[^>]*id=\"" + badgeId + "\"[^>]*>").matcher(html);
-        assertThat(tag.find()).as("%s 배지가 없다", badgeId).isTrue();
-        Matcher count = Pattern.compile("data-count=\"(\\d+)\"").matcher(tag.group());
-        assertThat(count.find()).as("%s 배지에 숫자가 없다", badgeId).isTrue();
-        return count.group(1);
     }
 }

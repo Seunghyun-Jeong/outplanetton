@@ -1,0 +1,158 @@
+package com.example.sns.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.example.sns.dto.ChatRoomDto;
+import com.example.sns.entity.ChatRoom;
+import com.example.sns.entity.User;
+import com.example.sns.repository.ChatMessageRepository;
+import com.example.sns.repository.ChatRoomRepository;
+import com.example.sns.support.TestUsers;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 방 목록과 회원 탈퇴의 DM 쿼리 테스트.
+ *
+ * 채팅 엔티티는 회원을 id로만 가져서, 상대 정보를 방마다 읽거나 메시지를 한 건씩 지우면
+ * 방과 메시지 수만큼 쿼리가 늘어난다. 대상이 적을 때와 많을 때 쿼리 수가 같은지로 확인한다.
+ */
+@SpringBootTest(properties = {
+        "spring.jpa.properties.hibernate.generate_statistics=true",
+        "logging.level.org.hibernate.engine.internal.StatisticalLoggingSessionEventListener=WARN"
+})
+@Transactional
+class ChatQueryCountTest {
+
+    @Autowired
+    private ChatService chatService;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private ChatRoomRepository chatRoomRepository;
+
+    @Autowired
+    private ChatMessageRepository chatMessageRepository;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private TestUsers testUsers;
+
+    @Test
+    @DisplayName("방 목록은 방이 늘어도 쿼리 수가 같다")
+    void 방이_늘어도_쿼리_수가_같다() {
+        long few = countRoomListQueries("a", 2);
+        long many = countRoomListQueries("b", 15);
+
+        assertThat(many)
+                .as("방 2개일 때 %d회, 15개일 때 %d회", few, many)
+                .isEqualTo(few);
+    }
+
+    @Test
+    @DisplayName("탈퇴하면 참여한 방과 메시지가 지워지고, 남들끼리의 방과 메시지는 남는다")
+    void 탈퇴하면_참여한_방과_메시지만_지워진다() {
+        User earlier = testUsers.create("earlier");
+        User leaver = testUsers.create("leaver");
+        User friend = testUsers.create("friend");
+        User third = testUsers.create("third");
+        // 탈퇴하는 사람이 id가 작은 쪽인 방과 큰 쪽인 방 모두
+        Long withFriend = talk(leaver, friend, 3);
+        Long withEarlier = talk(leaver, earlier, 2);
+        assertThat(chatRoomRepository.findById(withFriend).orElseThrow().getUser1Id()).isEqualTo(leaver.getId());
+        assertThat(chatRoomRepository.findById(withEarlier).orElseThrow().getUser2Id()).isEqualTo(leaver.getId());
+        Long others = talk(friend, third, 2);
+        flushAndClear();
+
+        userService.deleteUser(leaver.getUsername());
+        flushAndClear();
+
+        assertThat(chatRoomRepository.findById(withFriend)).isEmpty();
+        assertThat(chatRoomRepository.findById(withEarlier)).isEmpty();
+        assertThat(chatRoomRepository.findById(others)).isPresent();
+        assertThat(chatMessageRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("탈퇴 쿼리 수는 메시지가 늘어도 같다")
+    void 메시지가_늘어도_탈퇴_쿼리_수가_같다() {
+        long few = countWithdrawalQueries("c", 2);
+        long many = countWithdrawalQueries("d", 30);
+
+        assertThat(many)
+                .as("메시지 2개일 때 %d회, 30개일 때 %d회", few, many)
+                .isEqualTo(few);
+    }
+
+    @Test
+    @DisplayName("상대 회원이 없는 방은 목록에서 빠진다")
+    void 상대가_없는_방은_목록에서_빠진다() {
+        User me = testUsers.create("me");
+        Long roomId = talk(me, testUsers.create("stay"), 1);
+        ChatRoom orphan = new ChatRoom();
+        orphan.setUser1Id(me.getId());
+        orphan.setUser2Id(me.getId() + 1000);
+        chatRoomRepository.save(orphan);
+        flushAndClear();
+
+        assertThat(chatService.getRooms(me.getId())).extracting(ChatRoomDto::getRoomId).containsExactly(roomId);
+    }
+
+    private long countRoomListQueries(String prefix, int roomCount) {
+        User me = testUsers.create(prefix + "me");
+        for (int i = 0; i < roomCount; i++) {
+            talk(testUsers.create(prefix + i), me, 1);
+        }
+        flushAndClear();
+
+        Statistics statistics = statistics();
+        assertThat(chatService.getRooms(me.getId())).hasSize(roomCount);
+        return statistics.getPrepareStatementCount();
+    }
+
+    private long countWithdrawalQueries(String prefix, int messageCount) {
+        User leaver = testUsers.create(prefix + "out");
+        talk(leaver, testUsers.create(prefix + "stay"), messageCount);
+        flushAndClear();
+
+        Statistics statistics = statistics();
+        userService.deleteUser(leaver.getUsername());
+        entityManager.flush();
+        return statistics.getPrepareStatementCount();
+    }
+
+    /** 두 사람의 방을 열고 번갈아 messageCount개를 보낸다 */
+    private Long talk(User first, User second, int messageCount) {
+        Long roomId = chatService.openRoom(first.getId(), second.getId());
+        for (int i = 0; i < messageCount; i++) {
+            chatService.sendMessage(i % 2 == 0 ? first.getId() : second.getId(), roomId, "m" + i);
+        }
+        return roomId;
+    }
+
+    // 저장한 엔티티가 영속성 컨텍스트에 남아 있으면 조회 쿼리가 나가지 않으므로 비운다
+    private void flushAndClear() {
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    private Statistics statistics() {
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        return statistics;
+    }
+}

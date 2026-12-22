@@ -2,6 +2,7 @@ package com.example.sns.service;
 
 import com.example.sns.dto.ChatMessageDto;
 import com.example.sns.dto.ChatMessagePageDto;
+import com.example.sns.dto.ChatPartnerDto;
 import com.example.sns.dto.ChatRoomDto;
 import com.example.sns.entity.ChatMessage;
 import com.example.sns.entity.ChatRoom;
@@ -33,8 +34,6 @@ public class ChatService {
     private final PushPublisher pushPublisher;
     private final BadgeService badgeService;
 
-    /** 메시지 최대 길이 (컬럼 길이와 맞춘다) */
-
     /**
      * 상대와의 방을 연다. 이미 있으면 그 방을, 없으면 새로 만들어 돌려준다.
      * 어느 쪽이 먼저 열어도 같은 방이 되도록 id가 작은 쪽을 user1로 저장한다.
@@ -44,20 +43,18 @@ public class ChatService {
         if (myId.equals(partnerId)) {
             throw new IllegalArgumentException("자기 자신과는 대화할 수 없습니다.");
         }
-        User me = findUser(myId);
-        User partner = findUser(partnerId);
-        if (partner.isSuspended()) {
+        if (findUser(partnerId).isSuspended()) {
             throw new IllegalArgumentException("정지된 유저와는 대화할 수 없습니다.");
         }
 
-        User user1 = me.getId() < partner.getId() ? me : partner;
-        User user2 = me.getId() < partner.getId() ? partner : me;
+        Long user1Id = Math.min(myId, partnerId);
+        Long user2Id = Math.max(myId, partnerId);
 
-        return chatRoomRepository.findByUser1AndUser2(user1, user2)
+        return chatRoomRepository.findByUser1IdAndUser2Id(user1Id, user2Id)
                 .orElseGet(() -> {
                     ChatRoom room = new ChatRoom();
-                    room.setUser1(user1);
-                    room.setUser2(user2);
+                    room.setUser1Id(user1Id);
+                    room.setUser2Id(user2Id);
                     return chatRoomRepository.save(room);
                 })
                 .getId();
@@ -65,8 +62,7 @@ public class ChatService {
 
     /** 내 채팅방 목록 (최근 대화 순, 마지막 메시지와 안읽은 수 포함) */
     public List<ChatRoomDto> getRooms(Long myId) {
-        User me = findUser(myId);
-        List<ChatRoom> rooms = chatRoomRepository.findAllByParticipant(me);
+        List<ChatRoom> rooms = chatRoomRepository.findAllByParticipant(myId);
         if (rooms.isEmpty()) {
             return List.of();
         }
@@ -80,13 +76,21 @@ public class ChatService {
         }
 
         Map<Long, Long> unreadCounts = new HashMap<>();
-        for (Object[] row : chatMessageRepository.countUnreadByRoomIds(roomIds, me)) {
+        for (Object[] row : chatMessageRepository.countUnreadByRoomIds(roomIds, myId)) {
             unreadCounts.put((Long) row[0], (Long) row[1]);
         }
 
+        // 상대도 방마다 읽지 않고 한 번에 가져온다
+        Map<Long, User> partners = userRepository
+                .findAllById(rooms.stream().map(room -> room.getPartnerIdOf(myId)).toList())
+                .stream()
+                .collect(Collectors.toMap(User::getId, user -> user));
+
         return rooms.stream()
+                // 탈퇴와 방 열기가 동시에 일어나면 상대가 없는 방이 남을 수 있다
+                .filter(room -> partners.containsKey(room.getPartnerIdOf(myId)))
                 .map(room -> {
-                    User partner = room.getPartnerOf(myId);
+                    User partner = partners.get(room.getPartnerIdOf(myId));
                     ChatMessage last = lastMessages.get(room.getId());
                     return new ChatRoomDto(
                             room.getId(),
@@ -102,20 +106,10 @@ public class ChatService {
                 .collect(Collectors.toList());
     }
 
-    /** 방 페이지 상단에 표시할 정보 (상대가 누구인지). 참여자만 볼 수 있다 */
-    public ChatRoomDto getRoom(Long myId, Long roomId) {
-        ChatRoom room = findRoomOf(myId, roomId);
-        User partner = room.getPartnerOf(myId);
-        return new ChatRoomDto(
-                room.getId(),
-                partner.getId(),
-                partner.getUsername(),
-                partner.getProfileImageUrl(),
-                null,
-                false,
-                room.getLastMessageAt().toString(),
-                0
-        );
+    /** 대화방 상단에 표시할 상대. 참여자만 볼 수 있다 */
+    public ChatPartnerDto getPartner(Long myId, Long roomId) {
+        User partner = findUser(findRoomOf(myId, roomId).getPartnerIdOf(myId));
+        return new ChatPartnerDto(partner.getId(), partner.getUsername(), partner.getProfileImageUrl());
     }
 
     /**
@@ -142,13 +136,14 @@ public class ChatService {
         String text = TextContent.require(content, ChatMessage.MAX_CONTENT_LENGTH);
 
         ChatRoom room = findRoomOf(myId, roomId);
-        if (room.getPartnerOf(myId).isSuspended()) {
+        Long partnerId = room.getPartnerIdOf(myId);
+        if (findUser(partnerId).isSuspended()) {
             throw new IllegalArgumentException("정지된 유저와는 대화할 수 없습니다.");
         }
 
         ChatMessage message = new ChatMessage();
         message.setRoom(room);
-        message.setSender(findUser(myId));
+        message.setSenderId(myId);
         message.setContent(text);
         chatMessageRepository.save(message);
 
@@ -156,9 +151,8 @@ public class ChatService {
 
         // 상대가 접속 중인 서버가 새 메시지와 갱신된 안읽음 수를 바로 밀어준다
         ChatMessageDto dto = toDto(message);
-        User partner = room.getPartnerOf(myId);
-        pushPublisher.content(partner.getId(), Map.of("type", "chat-message", "message", dto));
-        badgeService.pushChatBadge(partner.getId());
+        pushPublisher.content(partnerId, Map.of("type", "chat-message", "message", dto));
+        badgeService.pushChatBadge(partnerId);
 
         return dto;
     }
@@ -205,7 +199,7 @@ public class ChatService {
         ChatMessage message = chatMessageRepository.findById(messageId)
                 .orElseThrow(() -> new NotFoundException("메시지를 찾을 수 없습니다."));
 
-        if (!message.getSender().getId().equals(myId)) {
+        if (!message.getSenderId().equals(myId)) {
             throw new ForbiddenException("본인이 보낸 메시지만 수정하거나 삭제할 수 있습니다.");
         }
         if (message.isDeleted()) {
@@ -219,7 +213,7 @@ public class ChatService {
 
     /** 수정·삭제 결과를 상대 화면에도 반영시킨다 */
     private void pushToPartner(ChatMessage message, Long myId, ChatMessageDto dto) {
-        Long partnerId = message.getRoom().getPartnerOf(myId).getId();
+        Long partnerId = message.getRoom().getPartnerIdOf(myId);
         pushPublisher.content(partnerId, Map.of("type", "chat-message-updated", "message", dto));
     }
 
@@ -227,18 +221,26 @@ public class ChatService {
     @Transactional
     public void markAsRead(Long myId, Long roomId) {
         ChatRoom room = findRoomOf(myId, roomId);
-        User me = findUser(myId);
-        int updated = chatMessageRepository.markAllAsRead(room, me);
+        int updated = chatMessageRepository.markAllAsRead(room, myId);
         // 다른 탭에 떠 있는 내 배지도 함께 줄어들도록 밀어준다
         badgeService.pushChatBadge(myId);
         // 실제로 읽은 게 있으면, 보낸 사람 화면의 읽음 표시가 바로 켜지도록 알린다
         if (updated > 0) {
-            pushPublisher.content(room.getPartnerOf(myId).getId(),
+            pushPublisher.content(room.getPartnerIdOf(myId),
                     Map.of("type", "chat-read", "roomId", room.getId()));
         }
     }
 
-    /** 헤더 배지용: 내가 안 읽은 메시지 전체 수 */
+    /**
+     * 회원 탈퇴 때 참여한 방과 메시지를 지운다. 메시지가 많아도 DELETE는 두 번이다.
+     * 벌크 DELETE라 호출한 쪽이 조회해 둔 엔티티를 떼어 내지 않게 영속성 컨텍스트는 비우지 않는다.
+     */
+    @Transactional
+    public void deleteAllOf(Long userId) {
+        chatMessageRepository.deleteAllByRoomParticipant(userId);
+        chatRoomRepository.deleteAllByParticipant(userId);
+    }
+
     /** 방을 찾고, 내가 참여자가 아니면 거부한다 */
     private ChatRoom findRoomOf(Long myId, Long roomId) {
         ChatRoom room = chatRoomRepository.findById(roomId)
@@ -258,8 +260,7 @@ public class ChatService {
         return new ChatMessageDto(
                 m.getId(),
                 m.getRoom().getId(),
-                m.getSender().getId(),
-                m.getSender().getUsername(),
+                m.getSenderId(),
                 m.getContent(),
                 m.getCreatedAt().toString(),
                 m.isRead(),

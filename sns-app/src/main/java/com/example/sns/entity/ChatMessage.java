@@ -39,9 +39,8 @@ public class ChatMessage {
     @JoinColumn(name = "room_id", nullable = false)
     private ChatRoom room;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "sender_id", nullable = false)
-    private User sender;
+    @Column(nullable = false)
+    private Long senderId;
 
     @Column(nullable = false, length = MAX_CONTENT_LENGTH)
     private String content;

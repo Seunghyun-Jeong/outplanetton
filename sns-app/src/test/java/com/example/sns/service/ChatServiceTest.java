@@ -63,9 +63,8 @@ class ChatServiceTest {
     @Test
     @DisplayName("상대와 방이 없으면 새로 만든다")
     void 방을_새로_만든다() {
-        when(userRepository.findById(1L)).thenReturn(Optional.of(me));
         when(userRepository.findById(2L)).thenReturn(Optional.of(other));
-        when(chatRoomRepository.findByUser1AndUser2(me, other)).thenReturn(Optional.empty());
+        when(chatRoomRepository.findByUser1IdAndUser2Id(1L, 2L)).thenReturn(Optional.empty());
         when(chatRoomRepository.save(any(ChatRoom.class))).thenAnswer(inv -> {
             ChatRoom r = inv.getArgument(0);
             r.setId(10L);
@@ -83,13 +82,12 @@ class ChatServiceTest {
     void 반대쪽에서_열어도_같은_방() {
         ChatRoom existing = new ChatRoom();
         existing.setId(10L);
-        existing.setUser1(me);
-        existing.setUser2(other);
+        existing.setUser1Id(me.getId());
+        existing.setUser2Id(other.getId());
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(me));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(other));
-        // 상대(2L) 쪽에서 열어도 조회 순서는 (me, other)로 정렬되어야 한다
-        when(chatRoomRepository.findByUser1AndUser2(me, other)).thenReturn(Optional.of(existing));
+        // 상대(2L) 쪽에서 열어도 조회 순서는 (1L, 2L)로 정렬되어야 한다
+        when(chatRoomRepository.findByUser1IdAndUser2Id(1L, 2L)).thenReturn(Optional.of(existing));
 
         Long roomId = chatService.openRoom(2L, 1L);
 
@@ -109,7 +107,6 @@ class ChatServiceTest {
     @DisplayName("정지된 유저와는 방을 만들 수 없다")
     void 정지된_유저와는_대화할_수_없다() {
         other.setSuspendedUntil(LocalDateTime.now().plusDays(1));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(me));
         when(userRepository.findById(2L)).thenReturn(Optional.of(other));
 
         assertThatThrownBy(() -> chatService.openRoom(1L, 2L))
@@ -122,8 +119,8 @@ class ChatServiceTest {
     void 남의_방에는_보낼_수_없다() {
         ChatRoom room = new ChatRoom();
         room.setId(10L);
-        room.setUser1(me);
-        room.setUser2(other);
+        room.setUser1Id(me.getId());
+        room.setUser2Id(other.getId());
         when(chatRoomRepository.findById(10L)).thenReturn(Optional.of(room));
 
         assertThatThrownBy(() -> chatService.sendMessage(99L, 10L, "안녕"))
@@ -148,11 +145,10 @@ class ChatServiceTest {
     void 읽으면_보낸_사람에게_알린다() {
         ChatRoom room = new ChatRoom();
         room.setId(10L);
-        room.setUser1(me);
-        room.setUser2(other);
+        room.setUser1Id(me.getId());
+        room.setUser2Id(other.getId());
         when(chatRoomRepository.findById(10L)).thenReturn(Optional.of(room));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(other));
-        when(chatMessageRepository.markAllAsRead(room, other)).thenReturn(2);
+        when(chatMessageRepository.markAllAsRead(room, 2L)).thenReturn(2);
 
         chatService.markAsRead(2L, 10L);   // other(2L)가 읽는다
 
@@ -164,11 +160,10 @@ class ChatServiceTest {
     void 읽은게_없으면_알리지_않는다() {
         ChatRoom room = new ChatRoom();
         room.setId(10L);
-        room.setUser1(me);
-        room.setUser2(other);
+        room.setUser1Id(me.getId());
+        room.setUser2Id(other.getId());
         when(chatRoomRepository.findById(10L)).thenReturn(Optional.of(room));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(other));
-        when(chatMessageRepository.markAllAsRead(room, other)).thenReturn(0);
+        when(chatMessageRepository.markAllAsRead(room, 2L)).thenReturn(0);
 
         chatService.markAsRead(2L, 10L);
 
@@ -180,13 +175,13 @@ class ChatServiceTest {
     void 보내면_방의_시각이_갱신된다() {
         ChatRoom room = new ChatRoom();
         room.setId(10L);
-        room.setUser1(me);
-        room.setUser2(other);
+        room.setUser1Id(me.getId());
+        room.setUser2Id(other.getId());
         LocalDateTime before = LocalDateTime.now().minusDays(1);
         room.setLastMessageAt(before);
 
         when(chatRoomRepository.findById(10L)).thenReturn(Optional.of(room));
-        when(userRepository.findById(1L)).thenReturn(Optional.of(me));
+        when(userRepository.findById(2L)).thenReturn(Optional.of(other));
 
         chatService.sendMessage(1L, 10L, "안녕");
 

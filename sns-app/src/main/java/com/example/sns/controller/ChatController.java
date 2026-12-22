@@ -47,6 +47,13 @@ public class ChatController {
         return ResponseEntity.ok(Map.of("roomId", chatService.openRoom(user.getUserId(), userId)));
     }
 
+    /** 대화방 상단에 표시할 상대 */
+    @GetMapping("/{roomId}")
+    public ResponseEntity<?> getPartner(@PathVariable Long roomId,
+                                        @AuthenticationPrincipal MyUserDetails user) {
+        return ResponseEntity.ok(chatService.getPartner(user.getUserId(), roomId));
+    }
+
     /** 방의 메시지 한 묶음 (최신순). 이전 묶음은 화면 맨 위 메시지의 createdAt, id를 넘겨 받는다 */
     @GetMapping("/{roomId}/messages")
     public ResponseEntity<?> getMessages(@PathVariable Long roomId,
@@ -90,7 +97,7 @@ public class ChatController {
 
     /**
      * 안 읽은 메시지 전체 수 (헤더 배지).
-     * 페이지를 열 때는 헤더가 숫자를 같이 그리므로, 실시간 연결이 다시 이어졌을 때 놓친 숫자를 맞추는 데 쓴다.
+     * 페이지를 연 뒤, 대화방에서 읽음 처리한 뒤, 실시간 연결이 다시 이어졌을 때 부른다.
      */
     @GetMapping("/unread-count")
     public ResponseEntity<?> getUnreadCount(@AuthenticationPrincipal MyUserDetails user) {

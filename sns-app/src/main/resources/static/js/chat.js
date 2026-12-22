@@ -27,28 +27,8 @@
       : `<span class="chat-read-check" aria-hidden="true">${CHECK_ICON}</span>`;
   }
 
-  const badge = document.getElementById('chatBadge');
-
-  function setBadgeCount(count) {
-    if (!badge) return;
-    if (count > 0) {
-      badge.textContent = count > 99 ? '99+' : count;
-      badge.style.display = 'flex';
-    } else {
-      badge.style.display = 'none';
-    }
-  }
-
-  // 실시간 연결이 다시 이어졌을 때와 대화방에서 읽음 처리한 뒤에 부른다
-  async function loadChatBadge() {
-    if (!badge) return;
-    try {
-      const res = await fetch('/api/chats/unread-count', { credentials: 'include' });
-      if (!res.ok) return;
-      const data = await res.json();
-      setBadgeCount(data.count || 0);
-    } catch (e) { /* 배지는 실패해도 조용히 넘어간다 */ }
-  }
+  const badgeEl = document.getElementById('chatBadge');
+  const badge = badgeEl && createBadge(badgeEl, '/api/chats/unread-count');
 
   // 배지 요소가 있다 = 로그인 상태다. 어느 페이지에 있든 연결해서
   // 배지와 (채팅 페이지라면) 화면을 실시간으로 갱신한다.
@@ -92,7 +72,7 @@
       // 최초 연결 때는 페이지 로드가 이미 최신 데이터를 가져왔으므로 건너뛴다.
       // 재연결이라면 끊겨 있던 동안의 변경(수정·삭제·읽음)을 놓쳤을 수 있어 따라잡는다.
       if (hasConnectedBefore) {
-        loadChatBadge();
+        badge.load();
         // 알림 배지는 notification.js 담당이라 문서 이벤트로 알린다
         document.dispatchEvent(new Event('socket-reconnected'));
         if (handleResync) handleResync();
@@ -117,7 +97,7 @@
       }
 
       if (data.type === 'chat-badge') {
-        setBadgeCount(data.count || 0);
+        badge.set(data.count || 0);
       } else if (data.type === 'chat-message' && handleChatMessage) {
         handleChatMessage(data.message);
       } else if (data.type === 'chat-read' && handleChatRead) {
@@ -138,8 +118,7 @@
   }
 
   if (badge) {
-    // 첫 숫자는 헤더가 페이지를 그릴 때 넣어 두었다
-    setBadgeCount(Number(badge.dataset.count) || 0);
+    badge.load();
     connectSocket();
   }
 
@@ -300,8 +279,26 @@
   async function markRead() {
     try {
       await fetch(`/api/chats/${roomId}/read`, { method: 'POST', credentials: 'include' });
-      loadChatBadge();
+      badge.load();
     } catch (e) { /* 읽음 처리는 실패해도 조용히 넘어간다 */ }
+  }
+
+  // 볼 수 없는 방이면 목록으로 보낸다. 그 밖의 실패는 상대 정보만 비워 두고 대화는 계속 쓰게 한다
+  async function loadPartner() {
+    try {
+      const res = await fetch(`/api/chats/${roomId}`, { credentials: 'include' });
+      if (res.status === 403 || res.status === 404) {
+        location.replace('/chat');
+        return;
+      }
+      if (!res.ok) return;
+      const partner = await res.json();
+      const link = document.getElementById('chatPartner');
+      link.href = '/profile/' + partner.partnerId;
+      link.querySelector('.chat-avatar').src = partner.partnerProfileImageUrl || '/images/default-profile.svg';
+      link.querySelector('.chat-partner-name').textContent = partner.partnerUsername;
+      link.style.visibility = '';
+    } catch (e) { /* 상대 정보가 없어도 대화는 할 수 있다 */ }
   }
 
   // 상대가 읽으면 내 메시지의 읽음 체크를 켠다
@@ -519,6 +516,7 @@
     }
   });
 
+  loadPartner();
   initMessages();
   setInterval(pollNew, 3000);
   }
