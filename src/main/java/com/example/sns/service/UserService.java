@@ -5,13 +5,18 @@ import com.example.sns.dto.UserProfileDto;
 import com.example.sns.dto.UserSignUpRequest;
 import com.example.sns.entity.User.Role;
 import com.example.sns.entity.User;
+import com.example.sns.event.NotificationEvent;
+import com.example.sns.event.NotificationEvent.DeletedTarget;
 import com.example.sns.exception.NotFoundException;
+import com.example.sns.repository.CommentRepository;
+import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.util.DateTimeDisplay;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +28,9 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final FileStorageService fileStorageService;
+    private final PostRepository postRepository;
+    private final CommentRepository commentRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public void signup(UserSignUpRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -43,7 +51,21 @@ public class UserService {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
 
+        // 함께 지워지는 것 중 알림이 가리킬 수 있는 대상은 지우기 전에 조회해 둔다.
+        // 내 댓글에 달린 남의 답글은 cascade로 지워지는데, 그 답글의 알림은 보낸 사람과 받는 사람이 모두 남일 수 있다
+        Long userId = user.getId();
+        List<Long> postIds = postRepository.findIdsByAuthorId(userId);
+        List<Long> replyIds = commentRepository.findOthersReplyIdsByParentAuthorId(userId);
+
         userRepository.delete(user);
+
+        publishDeleted(DeletedTarget.Kind.USER, userId);
+        postIds.forEach(postId -> publishDeleted(DeletedTarget.Kind.POST, postId));
+        replyIds.forEach(replyId -> publishDeleted(DeletedTarget.Kind.COMMENT, replyId));
+    }
+
+    private void publishDeleted(DeletedTarget.Kind kind, Long id) {
+        eventPublisher.publishEvent(NotificationEvent.targetDeleted(kind, id));
     }
 
     @Transactional

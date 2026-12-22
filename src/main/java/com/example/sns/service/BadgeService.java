@@ -26,7 +26,7 @@ public class BadgeService {
 
     /** 안 읽은 알림 수 */
     public long unreadNotifications(Long userId) {
-        return notificationRepository.countByRecipient_IdAndIsReadFalse(userId);
+        return notificationRepository.countByRecipientIdAndIsReadFalse(userId);
     }
 
     /** 상대가 보냈고 내가 아직 안 읽은 DM 수 */

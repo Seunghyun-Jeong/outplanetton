@@ -78,6 +78,9 @@ class NotificationOutboxTest {
     private PostLikeService postLikeService;
 
     @Autowired
+    private PostService postService;
+
+    @Autowired
     private NotificationOutboxRelay relay;
 
     @Autowired
@@ -169,6 +172,32 @@ class NotificationOutboxTest {
         });
 
         assertThat(postLikeRepository.existsByPostAndUser(post, liker)).isFalse();
+        assertThat(outboxRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("글 삭제가 커밋되면 삭제 이벤트가 Outbox, Kafka를 거쳐 그 글의 알림을 지운다")
+    void 글_삭제는_Kafka를_거쳐_알림을_지운다() {
+        postLikeService.toggleLike(post.getId(), liker.getUsername());
+        relay.relayPending();
+        awaitConsumed(() -> assertThat(likeNotifications(author, post)).hasSize(1));
+
+        postService.deletePost(post.getId(), author.getUsername(), "USER");
+
+        assertThat(likeNotifications(author, post)).hasSize(1);
+        assertThat(relay.relayPending()).isEqualTo(1);
+        awaitConsumed(() -> assertThat(likeNotifications(author, post)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("글 삭제가 롤백되면 Outbox에 삭제 이벤트가 남지 않는다")
+    void 삭제가_롤백되면_Outbox도_없다() {
+        transactionTemplate.executeWithoutResult(status -> {
+            postService.deletePost(post.getId(), author.getUsername(), "USER");
+            status.setRollbackOnly();
+        });
+
+        assertThat(postRepository.existsById(post.getId())).isTrue();
         assertThat(outboxRepository.findAll()).isEmpty();
     }
 
@@ -293,7 +322,8 @@ class NotificationOutboxTest {
     }
 
     private List<Notification> likeNotifications(User recipient, Post target) {
-        return notificationRepository.findByRecipientAndActorAndTypeAndPost(recipient, liker, Notification.Type.POST_LIKE, target);
+        return notificationRepository.findByRecipientIdAndActorIdAndTypeAndPostId(
+                recipient.getId(), liker.getId(), Notification.Type.POST_LIKE, target.getId());
     }
 
     private Post createPost(User writer) {

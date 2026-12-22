@@ -8,6 +8,7 @@ import com.example.sns.entity.Notification;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.event.NotificationEvent;
+import com.example.sns.event.NotificationEvent.DeletedTarget;
 import com.example.sns.exception.ForbiddenException;
 import com.example.sns.exception.NotFoundException;
 import com.example.sns.repository.CommentRepository;
@@ -125,6 +126,7 @@ public class CommentService {
         return commentRepository.findAdminCommentsByAuthor(userId);
     }
 
+    @Transactional
     public void deleteComment(Long commentId, String username, String role) {
         Comment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
@@ -142,5 +144,12 @@ public class CommentService {
         }
 
         commentRepository.delete(comment);
+
+        replies.forEach(reply -> publishDeleted(reply.getId()));
+        publishDeleted(commentId);
+    }
+
+    private void publishDeleted(Long commentId) {
+        eventPublisher.publishEvent(NotificationEvent.targetDeleted(DeletedTarget.Kind.COMMENT, commentId));
     }
 }

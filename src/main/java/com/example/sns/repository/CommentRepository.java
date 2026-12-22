@@ -63,6 +63,10 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     /** 이 댓글에 달린 답글 (원 댓글을 지울 때 함께 지운다) */
     List<Comment> findByParentId(Long parentId);
 
+    /** 한 사람의 댓글에 다른 사람이 단 답글 */
+    @Query("SELECT c.id FROM Comment c WHERE c.parent.author.id = :userId AND c.author.id <> :userId")
+    List<Long> findOthersReplyIdsByParentAuthorId(@Param("userId") Long userId);
+
     /**
      * 한 사람이 쓴 댓글 전부와 댓글이 달린 글, 그 글의 작성자 (관리자 화면).
      * 화면에 보여주기만 하므로 엔티티로 읽지 않고 필요한 칸만 한 번에 받는다.

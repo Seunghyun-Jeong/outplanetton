@@ -54,8 +54,8 @@ class HeaderBadgeTest {
         User other = createUser("other");
         for (int i = 0; i < 2; i++) {
             Notification notification = new Notification();
-            notification.setRecipient(me);
-            notification.setActor(other);
+            notification.setRecipientId(me.getId());
+            notification.setActorId(other.getId());
             notification.setType(Notification.Type.FOLLOW);
             notificationRepository.save(notification);
         }

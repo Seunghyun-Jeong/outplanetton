@@ -2,6 +2,7 @@ package com.example.sns.controller;
 
 import com.example.sns.config.MyUserDetails;
 import com.example.sns.service.BadgeService;
+import com.example.sns.service.NotificationListService;
 import com.example.sns.service.NotificationService;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -17,12 +18,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/notifications")
 public class NotificationController {
     private final NotificationService notificationService;
+    private final NotificationListService notificationListService;
     private final BadgeService badgeService;
 
     /** 최근 알림 목록 */
     @GetMapping
     public ResponseEntity<?> getNotifications(@AuthenticationPrincipal MyUserDetails user) {
-        return ResponseEntity.ok(Map.of("notifications", notificationService.getRecent(user.getUserId())));
+        return ResponseEntity.ok(Map.of("notifications", notificationListService.getRecent(user.getUserId())));
     }
 
     /**

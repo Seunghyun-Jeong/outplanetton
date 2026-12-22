@@ -117,7 +117,7 @@ class NotificationConsumerFailureTest {
     void tearDown() {
         transactionTemplate.executeWithoutResult(status -> {
             notificationRepository.deleteAll(notificationRepository.findAll().stream()
-                    .filter(n -> n.getRecipient().getId().equals(author.getId())).toList());
+                    .filter(n -> n.getRecipientId().equals(author.getId())).toList());
             postRepository.deleteById(post.getId());
             userRepository.deleteById(otherLiker.getId());
             userRepository.deleteById(liker.getId());
@@ -179,8 +179,8 @@ class NotificationConsumerFailureTest {
         send(healthy);
 
         await().atMost(TIMEOUT).untilAsserted(() ->
-                assertThat(notificationRepository.findByRecipientAndActorAndTypeAndPost(
-                        author, otherLiker, Notification.Type.POST_LIKE, post)).hasSize(1));
+                assertThat(notificationRepository.findByRecipientIdAndActorIdAndTypeAndPostId(
+                        author.getId(), otherLiker.getId(), Notification.Type.POST_LIKE, post.getId())).hasSize(1));
         ConsumerRecord<String, String> dead = awaitDeadLetter(r -> r.value().contains(poison.eventId()));
         assertThat(dead.key()).isEqualTo(author.getId().toString());
         assertThat(new String(dead.headers().lastHeader(KafkaHeaders.DLT_EXCEPTION_MESSAGE).value()))
@@ -193,7 +193,7 @@ class NotificationConsumerFailureTest {
 
     private NotificationEvent likeFrom(User actor) {
         return new NotificationEvent(UUID.randomUUID().toString(), NotificationEvent.Action.CREATE,
-                Notification.Type.POST_LIKE, author.getId(), actor.getId(), post.getId(), null, LocalDateTime.now());
+                Notification.Type.POST_LIKE, author.getId(), actor.getId(), post.getId(), null, LocalDateTime.now(), null);
     }
 
     private void send(NotificationEvent event) {
@@ -201,8 +201,8 @@ class NotificationConsumerFailureTest {
     }
 
     private List<Notification> likeNotifications() {
-        return notificationRepository.findByRecipientAndActorAndTypeAndPost(
-                author, liker, Notification.Type.POST_LIKE, post);
+        return notificationRepository.findByRecipientIdAndActorIdAndTypeAndPostId(
+                author.getId(), liker.getId(), Notification.Type.POST_LIKE, post.getId());
     }
 
     private double count(String name) {

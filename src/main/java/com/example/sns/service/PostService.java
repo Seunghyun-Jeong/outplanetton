@@ -13,6 +13,8 @@ import com.example.sns.dto.PostUpdateRequest;
 import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
+import com.example.sns.event.NotificationEvent;
+import com.example.sns.event.NotificationEvent.DeletedTarget;
 import com.example.sns.exception.ForbiddenException;
 import com.example.sns.exception.NotFoundException;
 import com.example.sns.repository.CommentLikeRepository;
@@ -29,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
@@ -55,8 +58,9 @@ public class PostService {
     private final HashtagService hashtagService;
     private final MentionService mentionService;
     private final LatestFeedPost latestFeedPost;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost) {
+    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.postLikeRepository = postLikeRepository;
@@ -66,6 +70,7 @@ public class PostService {
         this.hashtagService = hashtagService;
         this.mentionService = mentionService;
         this.latestFeedPost = latestFeedPost;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -351,6 +356,8 @@ public class PostService {
         }
 
         postRepository.delete(post);
+        // 댓글과 멘션 알림에도 postId가 있어서 댓글마다 보내지 않는다
+        eventPublisher.publishEvent(NotificationEvent.targetDeleted(DeletedTarget.Kind.POST, postId));
     }
 
     @Transactional

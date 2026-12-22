@@ -149,7 +149,7 @@ class ReplyMentionApiTest {
 
     private List<Notification> notificationsFor(User user, Notification.Type type) {
         return notificationRepository.findAll().stream()
-                .filter(n -> n.getRecipient().getId().equals(user.getId()) && n.getType() == type)
+                .filter(n -> n.getRecipientId().equals(user.getId()) && n.getType() == type)
                 .toList();
     }
 

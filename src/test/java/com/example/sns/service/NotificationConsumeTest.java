@@ -1,20 +1,27 @@
 package com.example.sns.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.example.sns.entity.Comment;
+import com.example.sns.entity.DeletedNotificationTarget;
 import com.example.sns.entity.Notification;
 import com.example.sns.entity.NotificationLatestAction;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.event.NotificationEvent;
 import com.example.sns.event.NotificationEvent.Action;
+import com.example.sns.event.NotificationEvent.DeletedTarget.Kind;
+import com.example.sns.event.NotificationEventJson;
+import com.example.sns.event.NotificationOutboxScheduler;
+import com.example.sns.repository.DeletedNotificationTargetRepository;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.NotificationLatestActionRepository;
 import com.example.sns.repository.NotificationRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.ProcessedNotificationEventRepository;
-import com.example.sns.repository.UserRepository;
 import com.example.sns.support.TestUsers;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -52,13 +59,16 @@ class NotificationConsumeTest {
     private CommentRepository commentRepository;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
     private ProcessedNotificationEventRepository processedEventRepository;
 
     @Autowired
     private NotificationLatestActionRepository latestActionRepository;
+
+    @Autowired
+    private DeletedNotificationTargetRepository deletedTargetRepository;
+
+    @Autowired
+    private NotificationEventJson eventJson;
 
     @Autowired
     private TestUsers testUsers;
@@ -134,31 +144,84 @@ class NotificationConsumeTest {
     }
 
     @Test
-    @DisplayName("글이 이미 지워진 이벤트는 예외 없이 건너뛰고 건너뜀으로 센다")
+    @DisplayName("글 삭제가 먼저 반영된 뒤 늦게 온 좋아요와 댓글은 알림을 만들지 않고 건너뜀으로 센다")
     void 지워진_글의_이벤트는_건너뛴다() {
-        NotificationEvent event = event(Action.CREATE, Notification.Type.POST_LIKE, null, T1);
-        postRepository.delete(post);
-        entityManager.flush();
+        Comment comment = createComment();
+        NotificationEvent like = event(Action.CREATE, Notification.Type.POST_LIKE, null, T1);
+        NotificationEvent commented = event(Action.CREATE, Notification.Type.COMMENT, comment, T1);
+        notificationService.apply(NotificationEvent.targetDeleted(Kind.POST, post.getId()));
         double before = count("skipped");
 
-        notificationService.apply(event);
+        notificationService.apply(like);
+        notificationService.apply(commented);
 
         assertThat(notificationRepository.findAll()).isEmpty();
-        assertThat(count("skipped") - before).isEqualTo(1);
+        assertThat(count("skipped") - before).isEqualTo(2);
     }
 
     @Test
-    @DisplayName("보낸 사람이 이미 지워진 이벤트도 건너뛴다")
+    @DisplayName("댓글 삭제가 먼저 반영된 뒤 늦게 온 댓글 알림은 건너뛴다")
+    void 지워진_댓글의_이벤트는_건너뛴다() {
+        Comment comment = createComment();
+        notificationService.apply(NotificationEvent.targetDeleted(Kind.COMMENT, comment.getId()));
+
+        notificationService.apply(event(Action.CREATE, Notification.Type.COMMENT, comment, T1));
+
+        assertThat(notificationRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("보낸 사람 삭제가 먼저 반영됐으면 건너뛰고, 받는 사람이 지워진 경우도 같다")
     void 지워진_사용자의_이벤트는_건너뛴다() {
         NotificationEvent event = event(Action.CREATE, Notification.Type.POST_LIKE, null, T1);
-        userRepository.delete(actor);
-        entityManager.flush();
+        notificationService.apply(NotificationEvent.targetDeleted(Kind.USER, actor.getId()));
         double before = count("skipped");
 
         notificationService.apply(event);
 
         assertThat(notificationRepository.findAll()).isEmpty();
         assertThat(count("skipped") - before).isEqualTo(1);
+
+        User another = testUsers.create("cother");
+        notificationService.apply(NotificationEvent.targetDeleted(Kind.USER, author.getId()));
+        notificationService.apply(NotificationEvent.created(author, another, Notification.Type.FOLLOW, null));
+
+        assertThat(notificationRepository.findAll()).isEmpty();
+        assertThat(count("skipped") - before).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("같은 삭제 이벤트를 두 번, 같은 대상의 다른 삭제 이벤트를 또 반영해도 예외가 없다")
+    void 삭제_이벤트는_여러_번_와도_된다() {
+        notificationService.apply(event(Action.CREATE, Notification.Type.POST_LIKE, null, T1));
+        NotificationEvent deleted = NotificationEvent.targetDeleted(Kind.POST, post.getId());
+
+        notificationService.apply(deleted);
+        notificationService.apply(deleted);
+        notificationService.apply(NotificationEvent.targetDeleted(Kind.POST, post.getId()));
+        entityManager.flush();
+
+        assertThat(notificationRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("삭제 대상 필드가 없던 때의 JSON도 읽힌다")
+    void 옛_JSON을_읽는다() {
+        NotificationEvent event = eventJson.read("""
+                {"eventId":"0f8fad5b-d9cb-469f-a165-70867728950e","action":"CREATE","type":"FOLLOW",\
+                "recipientId":1,"actorId":2,"postId":null,"commentId":null,"occurredAt":"2026-12-20T10:00:00"}""");
+
+        assertThat(event.action()).isEqualTo(Action.CREATE);
+        assertThat(event.recipientId()).isEqualTo(1L);
+        assertThat(event.deletedTarget()).isNull();
+    }
+
+    @Test
+    @DisplayName("삭제 이벤트는 JSON으로 적었다가 읽어도 같다")
+    void 삭제_이벤트_JSON() {
+        NotificationEvent event = NotificationEvent.targetDeleted(Kind.COMMENT, 5L);
+
+        assertThat(eventJson.read(eventJson.write(event))).isEqualTo(event);
     }
 
     @Test
@@ -166,16 +229,35 @@ class NotificationConsumeTest {
     void 오래된_기록만_지운다() {
         NotificationEvent event = event(Action.CREATE, Notification.Type.POST_LIKE, null, T1);
         notificationService.apply(event);
+        notificationService.apply(NotificationEvent.targetDeleted(Kind.COMMENT, 999L));
+        String deletedKey = DeletedNotificationTarget.keyOf(Kind.COMMENT, 999L);
 
         processedEventRepository.deleteProcessedBefore(LocalDateTime.now().minusHours(1));
         latestActionRepository.deleteUpdatedBefore(LocalDateTime.now().minusHours(1));
+        deletedTargetRepository.deleteDeletedBefore(LocalDateTime.now().minusHours(1));
+        assertThat(deletedTargetRepository.existsById(deletedKey)).isTrue();
         assertThat(processedEventRepository.existsById(event.eventId())).isTrue();
         assertThat(latestActionRepository.existsById(NotificationLatestAction.keyOf(event))).isTrue();
 
         assertThat(processedEventRepository.deleteProcessedBefore(LocalDateTime.now().plusHours(1))).isPositive();
         assertThat(latestActionRepository.deleteUpdatedBefore(LocalDateTime.now().plusHours(1))).isPositive();
+        assertThat(deletedTargetRepository.deleteDeletedBefore(LocalDateTime.now().plusHours(1))).isPositive();
+        assertThat(deletedTargetRepository.existsById(deletedKey)).isFalse();
         assertThat(processedEventRepository.existsById(event.eventId())).isFalse();
         assertThat(latestActionRepository.existsById(NotificationLatestAction.keyOf(event))).isFalse();
+    }
+
+    @Test
+    @DisplayName("14일 정리 작업이 지워진 대상 기록도 지운다")
+    void 정리_작업에_지워진_대상_기록이_포함된다() {
+        DeletedNotificationTargetRepository targets = mock(DeletedNotificationTargetRepository.class);
+        NotificationOutboxScheduler scheduler = new NotificationOutboxScheduler(null,
+                mock(ProcessedNotificationEventRepository.class), mock(NotificationLatestActionRepository.class), targets);
+
+        scheduler.cleanUpConsumptionRecords();
+
+        verify(targets).deleteDeletedBefore(argThat(cutoff -> cutoff.isBefore(LocalDateTime.now().minusDays(13))
+                && cutoff.isAfter(LocalDateTime.now().minusDays(15))));
     }
 
     @Test
@@ -202,12 +284,12 @@ class NotificationConsumeTest {
 
     private NotificationEvent event(Action action, Notification.Type type, Comment comment, LocalDateTime occurredAt) {
         return new NotificationEvent(UUID.randomUUID().toString(), action, type, author.getId(), actor.getId(),
-                post.getId(), comment != null ? comment.getId() : null, occurredAt);
+                post.getId(), comment != null ? comment.getId() : null, occurredAt, null);
     }
 
     private NotificationEvent followEvent(Action action, LocalDateTime occurredAt) {
         return new NotificationEvent(UUID.randomUUID().toString(), action, Notification.Type.FOLLOW,
-                author.getId(), actor.getId(), null, null, occurredAt);
+                author.getId(), actor.getId(), null, null, occurredAt, null);
     }
 
     private double count(String result) {

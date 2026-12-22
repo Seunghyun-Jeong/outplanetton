@@ -74,7 +74,7 @@ class NotificationApplyQueryCountTest {
         statistics.clear();
 
         notificationService.apply(new NotificationEvent(UUID.randomUUID().toString(), NotificationEvent.Action.CREATE,
-                Notification.Type.POST_LIKE, author.getId(), liker.getId(), post.getId(), null, LocalDateTime.now()));
+                Notification.Type.POST_LIKE, author.getId(), liker.getId(), post.getId(), null, LocalDateTime.now(), null));
         entityManager.flush();
 
         return statistics.getPrepareStatementCount();
