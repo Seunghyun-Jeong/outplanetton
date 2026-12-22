@@ -7,6 +7,7 @@ import com.example.sns.exception.NotificationUnavailableException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -58,7 +59,9 @@ public class NotificationClient {
     private <T> T call(Supplier<T> request) {
         try {
             return request.get();
-        } catch (RestClientException e) {
+        } catch (RestClientException | CancellationException e) {
+            // 응답 타임아웃이면 Spring(6.2.6)이 요청을 취소하는데, 그 취소 예외를 RestClientException으로 바꾸지 못하고
+            // 그대로 던질 때가 있다. 동시 요청 20개로 재니 800번 중 367번이었다
             throw new NotificationUnavailableException(e);
         }
     }

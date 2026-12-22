@@ -1,12 +1,15 @@
 package com.example.sns;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.messages.push.PushPublisher;
+import com.example.sns.client.NotificationClient;
 import com.example.sns.entity.User;
+import com.example.sns.exception.NotificationUnavailableException;
 import com.example.sns.push.PushSocketHandler;
 import com.example.sns.support.FakeSocketSession;
 import com.example.sns.support.TestUsers;
@@ -16,9 +19,14 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -60,6 +68,9 @@ class NotificationUnresponsiveTest {
     private TestUsers testUsers;
 
     @Autowired
+    private NotificationClient notificationClient;
+
+    @Autowired
     private PushSocketHandler socketHandler;
 
     @Autowired
@@ -83,6 +94,18 @@ class NotificationUnresponsiveTest {
                 .andExpect(status().isServiceUnavailable());
         // 연결 0.2초 + 응답 0.5초에 여유를 둔 값
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(3));
+    }
+
+    // 타임아웃 예외의 종류가 스레드 경합에 따라 달라져서, 한 번씩 부르면 거의 드러나지 않고 동시에 불러야 재현된다
+    @Test
+    @DisplayName("여러 요청이 동시에 타임아웃돼도 모두 NotificationUnavailableException으로 바뀐다")
+    void 동시에_타임아웃돼도_예외는_하나다() throws Exception {
+        List<Callable<Throwable>> calls = Collections.nCopies(40, () -> catchThrowable(() -> notificationClient.unreadCount(1L)));
+        try (ExecutorService executor = Executors.newFixedThreadPool(20)) {
+            for (Future<Throwable> thrown : executor.invokeAll(calls)) {
+                assertThat(thrown.get()).isInstanceOf(NotificationUnavailableException.class);
+            }
+        }
     }
 
     @Test
