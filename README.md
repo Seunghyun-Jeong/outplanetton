@@ -51,7 +51,7 @@ flowchart TD
 |---|---|
 | `sns-app` | 본 앱. 화면, API, 인증, WebSocket, DM, Outbox와 릴레이 |
 | `notification-app` | 알림 앱. 알림 저장과 조회, 소비 기록 정리 |
-| `notification-messages` | 두 앱이 함께 쓰는 형식(Kafka 이벤트, HTTP 응답, 푸시 메시지)과 메트릭 정의, 푸시 발행, ShedLock 설정, 소비자의 재시도와 DLT 정책 |
+| `notification-messages` | 두 앱이 함께 쓰는 형식(Kafka 이벤트, HTTP 응답, 푸시 메시지)과 메트릭 정의, 푸시 발행, ShedLock 설정, 소비자의 재시도와 DLT 정책, 액세스 토큰 검증 |
 
 ---
 
@@ -59,7 +59,7 @@ flowchart TD
 
 - **Java 21**, **Spring Boot 3.4.5**, Gradle
 - Spring Data JPA + **MySQL**
-- Spring Security + **JWT**(jjwt 0.12.5) — httpOnly 쿠키 기반 인증, 리프레시 토큰으로 자동 갱신
+- Spring Security + **JWT**(jjwt 0.12.5, RS256) — httpOnly 쿠키 기반 인증, 리프레시 토큰으로 자동 갱신
 - **WebSocket** — 배지와 DM 실시간 푸시
 - **Redis**(Spring Data Redis, Lettuce) — 서버 여러 대로 푸시를 퍼뜨리는 pub/sub. 로컬은 Docker로 하나
 - **SeaweedFS**(S3 호환 저장소, AWS SDK for Java 2.61.5) — 업로드한 사진. 로컬은 Docker로 하나
@@ -574,7 +574,7 @@ node --test sns-app/src/test/js/*.test.js
 
 - Docker가 켜져 있어야 함. 모든 Spring 테스트가 Redis 컨테이너 하나(Testcontainers)를 띄워 같이 씀. Redis는 쓸 만한 내장 서버가 없어서, 테스트만 다른 경로로 푸시하는 분기를 두는 대신 운영과 같은 경로를 테스트함
 - 사진 저장소가 필요한 테스트만 SeaweedFS 컨테이너를 붙임(`S3TestContainer`). 서버 두 대에서 사진 열기, 저장소가 멈췄을 때, 기존 주소, 업로드 중 DB 커넥션 점유를 확인
-- 총 **314개** (본 앱 269 / 알림 앱 32 / 두 앱이 함께 쓰는 모듈 13)
+- 총 **325개** (본 앱 273 / 알림 앱 32 / 두 앱이 함께 쓰는 모듈 20)
 - 본 앱 테스트는 알림 앱의 bootJar를 먼저 만들고, `NotificationSplitTest`가 그 jar와 MySQL 8.4 컨테이너를 띄움
 - 서비스는 **Mockito**로, API는 **MockMvc**로 검증
 - 쿼리 수는 Hibernate 통계(`generate_statistics`)로 세어, 조회 대상이 늘어도 쿼리 수가 같은지 확인
@@ -590,6 +590,14 @@ node --test sns-app/src/test/js/*.test.js
 - 클라이언트(브라우저)는 토큰을 직접 보관하지 않으며, 로그인이 필요한 페이지(예: 게시글 작성)는 서버에서 접근을 제어
 - 인가 판정도 `SecurityConfig` 한 곳에 선언 — 관리자 전용 경로(`/admin/**`, `/api/reports/**` 등)를 컨트롤러가 아닌 설정에서 관리
 - 인증 실패는 `AuthenticationEntryPoint`에서 **비로그인(401)** 과 **계정 정지(403)** 로 구분해 응답하고, 응답 형태는 API면 JSON, 페이지면 리다이렉트로 갈림
+
+#### 액세스 토큰 서명 (RS256) ✅
+
+- 액세스 토큰은 본 앱만 가진 **RSA 개인 키**로 서명하고, 검증(`AccessTokenVerifier`, `notification-messages`)은 **공개 키**로 함
+  - 전에는 비밀 키 하나로 서명과 검증을 같이 하는 HS256이었음. DM을 별도 앱으로 나누면 그 앱에도 비밀 키를 나눠 줘야 하는데, 그러면 그 앱도 토큰을 만들 수 있게 됨. 본 앱만 발급하고 나머지는 공개 키로 검증만 하도록 바꿈
+- 설정에는 개인 키 하나만 두고 **공개 키는 개인 키에서 계산**함. 따로 받으면 두 키의 짝이 안 맞게 설정될 수 있음. 키가 없거나 잘못됐거나 2048비트보다 짧으면 앱이 시작할 때 실패함
+- 바꾸기 전에 발급한 HS256 토큰은 받지 않음. 리프레시 토큰이 살아 있으면 아래 자동 갱신으로 새 토큰으로 교체되어 로그인이 유지됨
+  - 옛 서버와 새 서버를 섞어 띄우면 서로의 토큰을 못 읽어 요청마다 갱신을 반복하므로, 서버는 한꺼번에 교체함
 
 #### 액세스 토큰 자동 갱신 ✅
 
@@ -624,8 +632,9 @@ node --test sns-app/src/test/js/*.test.js
    ```properties
    DB_USERNAME=<DB 사용자명>
    DB_PASSWORD=<DB 비밀번호>
-   # HS256 서명용 랜덤 키, 32바이트 이상. 생성 예: openssl rand -base64 48
-   JWT_SECRET=<시크릿 키>
+   # 액세스 토큰을 RS256으로 서명하는 RSA 개인 키(PKCS#8 DER을 base64 한 줄로). 생성:
+   # openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 | tr -d '\n'
+   JWT_PRIVATE_KEY=<개인 키>
    NOTIFICATION_DB_USERNAME=<알림 DB 사용자명>
    NOTIFICATION_DB_PASSWORD=<알림 DB 비밀번호>
    ```

@@ -50,11 +50,11 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: DB_PASSWORD
-            - name: JWT_SECRET
+            - name: JWT_PRIVATE_KEY
               valueFrom:
                 secretKeyRef:
                   name: app-secrets
-                  key: JWT_SECRET
+                  key: JWT_PRIVATE_KEY
             - name: S3_ACCESS_KEY
               valueFrom:
                 secretKeyRef:

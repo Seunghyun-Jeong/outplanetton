@@ -1,12 +1,14 @@
 package com.example.sns.config;
 
+import com.example.messages.auth.AccessToken;
+import com.example.messages.auth.AccessTokenVerifier;
 import com.example.sns.entity.User;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.RefreshTokenService;
-import com.example.sns.util.JwtUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -20,7 +22,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class JwtAuthEntryPoint implements AuthenticationEntryPoint {
-    private final JwtUtil jwtUtil;
+    private final AccessTokenVerifier accessTokenVerifier;
     private final UserRepository userRepository;
     private final RefreshTokenService refreshTokenService;
 
@@ -52,9 +54,10 @@ public class JwtAuthEntryPoint implements AuthenticationEntryPoint {
      * "로그인이 필요합니다"를 받게 된다.
      */
     private String resolveUsername(HttpServletRequest request) {
-        String accessToken = AuthTokenIssuer.readCookie(request, AuthTokenIssuer.ACCESS_COOKIE);
-        if (accessToken != null && jwtUtil.validateToken(accessToken)) {
-            return jwtUtil.getUsernameFromToken(accessToken);
+        Optional<AccessToken> accessToken = accessTokenVerifier.verify(
+                AuthTokenIssuer.readCookie(request, AuthTokenIssuer.ACCESS_COOKIE));
+        if (accessToken.isPresent()) {
+            return accessToken.get().username();
         }
 
         // 여기서는 회전시키지 않는 조회만 쓴다. 에러 응답을 만들면서 토큰을 바꿔서는 안 된다.

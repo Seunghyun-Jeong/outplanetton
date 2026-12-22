@@ -14,12 +14,13 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.security.interfaces.RSAPrivateCrtKey;
 import java.time.LocalDateTime;
+import java.util.Base64;
 import java.util.Date;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -38,6 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class RefreshTokenApiTest {
 
+    /** RS256으로 바꾸기 전 테스트 설정에 있던 HS256 비밀 키 */
+    private static final String OLD_HS256_SECRET = "testsecrettestsecrettestsecrettestsecret";
+
     /** 로그인이 필요한 주소로 알림 목록을 쓴다. 알림 앱은 없으므로 빈 목록을 주는 mock으로 바꾼다 */
     @MockitoBean
     private NotificationClient notificationClient;
@@ -48,8 +52,8 @@ class RefreshTokenApiTest {
     @Autowired
     private UserRepository userRepository;
 
-    @Value("${jwt.secret}")
-    private String secret;
+    @Autowired
+    private RSAPrivateCrtKey privateKey;
 
     /** 로그인까지 마치고 받은 쿠키들을 돌려준다 */
     private Cookie[] signUpAndLogin(String username) throws Exception {
@@ -77,20 +81,71 @@ class RefreshTokenApiTest {
 
     /**
      * 이미 만료된 액세스 토큰을 직접 만든다.
-     * 30분을 기다릴 수는 없으므로 서명 키만 같게 해서 과거 시각으로 굽는다.
+     * 30분을 기다릴 수는 없으므로 앱과 같은 개인 키로 서명해서, 서명이 아니라 만료 때문에 거부되게 한다.
      */
     private Cookie expiredAccessToken(String username) {
         long now = System.currentTimeMillis();
         String token = Jwts.builder()
-                .setSubject(username)
+                .subject(username)
                 .claim("userId", 1L)
                 .claim("role", "USER")
-                .setIssuedAt(new Date(now - 7_200_000))
-                .setExpiration(new Date(now - 3_600_000))
-                .signWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)))
+                .issuedAt(new Date(now - 7_200_000))
+                .expiration(new Date(now - 3_600_000))
+                .signWith(privateKey, Jwts.SIG.RS256)
                 .compact();
 
         return new Cookie(AuthTokenIssuer.ACCESS_COOKIE, token);
+    }
+
+    /** RS256으로 바꾸기 전 서버가 발급했고 아직 만료되지 않은 액세스 토큰 */
+    private Cookie oldHs256AccessToken(String username) {
+        long now = System.currentTimeMillis();
+        String token = Jwts.builder()
+                .subject(username)
+                .claim("userId", 1L)
+                .claim("role", "USER")
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + 1_800_000))
+                .signWith(Keys.hmacShaKeyFor(OLD_HS256_SECRET.getBytes(StandardCharsets.UTF_8)), Jwts.SIG.HS256)
+                .compact();
+
+        return new Cookie(AuthTokenIssuer.ACCESS_COOKIE, token);
+    }
+
+    @Test
+    @DisplayName("발급한 액세스 토큰은 RS256으로 서명돼 있다")
+    void 액세스_토큰은_RS256으로_서명한다() throws Exception {
+        Cookie access = pick(signUpAndLogin("reftest9"), AuthTokenIssuer.ACCESS_COOKIE);
+
+        String header = new String(Base64.getUrlDecoder().decode(access.getValue().split("\\.")[0]),
+                StandardCharsets.UTF_8);
+        assertThat(header).contains("\"alg\":\"RS256\"");
+    }
+
+    @Test
+    @DisplayName("옛 HS256 액세스 토큰은 리프레시 토큰으로 새 토큰으로 바뀌어 로그인이 유지된다")
+    void 옛_토큰은_리프레시로_교체된다() throws Exception {
+        Cookie refresh = pick(signUpAndLogin("reftest10"), AuthTokenIssuer.REFRESH_COOKIE);
+
+        MvcResult result = mockMvc.perform(get("/api/notifications")
+                        .cookie(oldHs256AccessToken("reftest10"), refresh))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        Cookie renewed = pick(result.getResponse().getCookies(), AuthTokenIssuer.ACCESS_COOKIE);
+        assertThat(renewed).isNotNull();
+        mockMvc.perform(get("/api/notifications").cookie(renewed))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("옛 HS256 액세스 토큰만으로는 통과하지 못한다")
+    void 옛_토큰만_있으면_401() throws Exception {
+        signUpAndLogin("reftest11");
+
+        mockMvc.perform(get("/api/notifications")
+                        .cookie(oldHs256AccessToken("reftest11")))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

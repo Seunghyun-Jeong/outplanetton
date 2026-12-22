@@ -1,10 +1,11 @@
 package com.example.sns.config;
 
+import com.example.messages.auth.AccessToken;
+import com.example.messages.auth.AccessTokenVerifier;
 import com.example.sns.entity.RefreshToken;
 import com.example.sns.entity.User;
 import com.example.sns.service.MyUserDetailService;
 import com.example.sns.service.RefreshTokenService;
-import com.example.sns.util.JwtUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,7 +24,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
-    private final JwtUtil jwtUtil;
+    private final AccessTokenVerifier accessTokenVerifier;
     private final MyUserDetailService myUserDetailService;
     private final RefreshTokenService refreshTokenService;
     private final AuthTokenIssuer authTokenIssuer;
@@ -32,10 +33,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        String accessToken = AuthTokenIssuer.readCookie(request, AuthTokenIssuer.ACCESS_COOKIE);
+        Optional<AccessToken> accessToken = accessTokenVerifier.verify(
+                AuthTokenIssuer.readCookie(request, AuthTokenIssuer.ACCESS_COOKIE));
 
-        if (accessToken != null && jwtUtil.validateToken(accessToken)) {
-            authenticateByUsername(jwtUtil.getUsernameFromToken(accessToken), request);
+        if (accessToken.isPresent()) {
+            authenticateByUsername(accessToken.get().username(), request);
         } else {
             // 액세스 토큰이 없거나 만료됐다. 리프레시 토큰이 살아 있으면 조용히 다시 발급한다.
             // 여기서 처리하는 이유는 이 앱이 SSR이기 때문이다. 페이지를 여는 순간 이미 로그인

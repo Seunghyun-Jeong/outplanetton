@@ -138,9 +138,13 @@ start_app() {
 
 db_url() { echo "jdbc:mysql://localhost:$MYSQL_PORT/$1?serverTimezone=UTC&characterEncoding=UTF-8"; }
 # NOTIFICATION_CLIENT_BASE_URL은 나누기 전 코드에는 없는 설정이라 옛 판에서는 쓰이지 않는다
+# JWT_SECRET은 RS256으로 바꾸기 전의 옛 커밋을 측정할 때 쓴다. 지금 코드는 JWT_PRIVATE_KEY를 읽는다.
+# 서버 두 대가 서로의 토큰을 검증해야 하므로 키는 한 번만 만든다
+PERF_JWT_PRIVATE_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 | tr -d '\n')
 SNS_ENV=(
   SPRING_DATASOURCE_URL="$(db_url sns_perf)" DB_USERNAME=root DB_PASSWORD=perf
   JWT_SECRET=perf-measure-secret-perf-measure-secret-0123456789
+  JWT_PRIVATE_KEY="$PERF_JWT_PRIVATE_KEY"
   NOTIFICATION_CLIENT_BASE_URL="http://127.0.0.1:$NOTIFICATION_PORT"
 )
 

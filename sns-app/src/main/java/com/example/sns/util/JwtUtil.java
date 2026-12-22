@@ -1,15 +1,12 @@
 package com.example.sns.util;
 
-import io.jsonwebtoken.*;
-import io.jsonwebtoken.security.Keys;
-import java.nio.charset.StandardCharsets;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
-import java.security.Key;
+import io.jsonwebtoken.Jwts;
+import java.security.interfaces.RSAPrivateCrtKey;
 import java.time.Duration;
 import java.util.Date;
+import org.springframework.stereotype.Component;
 
+/** 액세스 토큰 발급. 검증은 AccessTokenVerifier가 한다 */
 @Component
 public class JwtUtil {
     /**
@@ -19,10 +16,10 @@ public class JwtUtil {
      */
     public static final Duration VALIDITY = Duration.ofMinutes(30);
 
-    private final Key secretKey;
+    private final RSAPrivateCrtKey privateKey;
 
-    public JwtUtil(@Value("${jwt.secret}") String secret) {
-        this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    public JwtUtil(RSAPrivateCrtKey privateKey) {
+        this.privateKey = privateKey;
     }
 
     public String generateToken(Long userId, String username, String role) {
@@ -30,63 +27,13 @@ public class JwtUtil {
         Date expiryDate = new Date(now.getTime() + VALIDITY.toMillis());
 
         return Jwts.builder()
-                .setSubject(username)
+                .subject(username)
                 .claim("userId", userId)
                 .claim("role", role)
-                .setIssuedAt(now)
-                .setExpiration(expiryDate)
-                .signWith(secretKey)
+                .issuedAt(now)
+                .expiration(expiryDate)
+                // 알고리즘을 생략하면 jjwt가 키 길이에 따라 RS384, RS512를 고른다
+                .signWith(privateKey, Jwts.SIG.RS256)
                 .compact();
-    }
-
-    public String getUsernameFromToken(String token) {
-        return Jwts.parser()
-                .setSigningKey(secretKey)
-                .build()
-                .parseClaimsJws(token)
-                .getBody()
-                .getSubject();
-    }
-
-    public boolean validateToken(String token) {
-        try {
-            Jwts.parser()
-                .setSigningKey(secretKey)
-                .build()
-                .parseClaimsJws(token);
-            return true;
-        } catch (JwtException | IllegalArgumentException e) {
-            return false;
-        }
-    }
-
-    public Long getUserIdFromToken(String token) {
-        Claims claims = Jwts.parser()
-                .setSigningKey(secretKey)
-                .build()
-                .parseClaimsJws(token)
-                .getBody();
-
-        Object userIdObj = claims.get("userId");
-        if (userIdObj == null) {
-            System.out.println("Warning: userId claim is missing in token");
-            return null;
-        }
-        return Long.valueOf(userIdObj.toString());
-    }
-
-    public String getUserRoleFromToken(String token) {
-        Claims claims = Jwts.parser()
-                .setSigningKey(secretKey)
-                .build()
-                .parseClaimsJws(token)
-                .getBody();
-
-        Object roleObj = claims.get("role");
-        if (roleObj == null) {
-            System.out.println("Warning: role claim is missing in token");
-            return null;
-        }
-        return roleObj.toString();
     }
 }
