@@ -1,0 +1,19 @@
+# 알림 앱은 토큰 없이 넘겨받은 회원 id를 믿으므로 본 앱 파드만 서비스 포트에 닿게 한다.
+# 관리 포트(8121)는 어느 파드에도 열지 않는다. kubelet의 probe는 노드에서 와서 Calico가 막지 않는다
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: notification-app
+spec:
+  podSelector:
+    matchLabels:
+      app: notification-app
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: sns-app
+      ports:
+        - protocol: TCP
+          port: 8120

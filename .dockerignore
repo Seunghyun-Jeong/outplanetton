@@ -1,0 +1,5 @@
+# secrets.properties, uploads/가 빌드 컨텍스트에 들어가지 않게 전부 빼고 bootJar만 넣는다
+**
+!sns-app/build/libs/*.jar
+!notification-app/build/libs/*.jar
+**/*-plain.jar

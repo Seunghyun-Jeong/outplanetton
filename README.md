@@ -65,6 +65,7 @@ flowchart TD
 - **Gradle 멀티 모듈** — 본 앱, 알림 앱, 두 앱이 함께 쓰는 형식. 본 앱이 알림 앱을 부를 때는 Spring의 `RestClient`
 - **Kafka**(Spring Kafka 3.3.5, 클라이언트 3.8.1) — 알림 이벤트 전달. 로컬은 Docker로 KRaft 브로커 하나
 - **Actuator + Micrometer(Prometheus)** — 알림 지연 메트릭. 서비스 포트와 분리한 관리 포트로만 노출
+- **Kubernetes**(로컬 minikube, Calico, Kustomize) — 본 앱 파드 2개와 알림 앱 배포
 - Thymeleaf, Lombok
 - 테스트: **JUnit 5**, Mockito, MockMvc, **H2**(인메모리), `@EmbeddedKafka`, **Testcontainers**(Redis, MySQL, SeaweedFS)
 - 부하 측정: **k6**(가상 사용자, WebSocket 접속 유지), Prometheus, nginx(서버 두 대 앞단 시연용)
@@ -279,7 +280,7 @@ flowchart TD
     - 타임아웃을 정한 뒤 잰 평소 내부 API 응답은 안 읽은 수 p50 2.4ms, p99 6.2ms, 목록 p50 1.3ms, p99 3.7ms(로컬 한 대, 알림 2건, 순차 300회)로 0.5초 안에 충분히 들어옴. 데이터가 거의 없는 로컬 값이라 운영 값은 다시 정해야 함
     - 알림 앱 프로세스를 멈춰(`SIGSTOP`) 답이 없게 했을 때 로컬에서 메인 페이지 0.02초, 좋아요 0.04초, 댓글 0.02초로 그대로였고, 알림 API만 약 0.52초 뒤 503
   - **알림 목록은 본 앱이 채움.** 알림 앱은 id만 주고 본 앱이 이름, 사진, 댓글 내용을 붙임. 알림 앱이 회원과 글의 복사본을 갖는 방법은 변경을 계속 따라 맞춰야 해서 고르지 않음
-  - **인증과 WebSocket은 본 앱에 둠.** 알림 앱은 `127.0.0.1`에만 열고, 본 앱이 넘긴 회원 id를 그대로 믿음. 게이트웨이나 토큰 검증을 알림 앱에도 두는 방법은 외부에 여는 앱이 하나뿐인 지금은 필요가 없어 고르지 않음. 서버를 나눠 배포할 때는 네트워크에서 막아야 함
+  - **인증과 WebSocket은 본 앱에 둠.** 알림 앱은 `127.0.0.1`에만 열고, 본 앱이 넘긴 회원 id를 그대로 믿음. 게이트웨이나 토큰 검증을 알림 앱에도 두는 방법은 외부에 여는 앱이 하나뿐인 지금은 필요가 없어 고르지 않음. 쿠버네티스에서는 두 앱의 파드가 달라 `127.0.0.1`로 막을 수 없으므로 NetworkPolicy로 본 앱 파드만 접속하게 함(아래 쿠버네티스 배포)
   - **저장소 하나에 Gradle 모듈 세 개.** 이벤트 형식, 응답 형식, 메트릭 이름은 `notification-messages` 한 곳에 둠. 저장소를 나누고 형식을 각자 적는 방법은 혼자 만드는 프로젝트에서 두 곳을 같이 고쳐야 하는 일만 늘어남
   - 이벤트의 JSON 모양과 Kafka 컨슈머 그룹(`sns-notification`)은 바꾸지 않아, 바꾸는 순간 Outbox와 Kafka에 남아 있던 이벤트를 알림 앱이 이어서 읽음
   - 기존 알림은 `scripts/split-notification-schema.sql`로 새 스키마에 한 번 복사함. 원본 테이블은 되돌릴 수 있게 남김
@@ -558,7 +559,7 @@ node --test sns-app/src/test/js/*.test.js
 
 - Docker가 켜져 있어야 함. 모든 Spring 테스트가 Redis 컨테이너 하나(Testcontainers)를 띄워 같이 씀. Redis는 쓸 만한 내장 서버가 없어서, 테스트만 다른 경로로 푸시하는 분기를 두는 대신 운영과 같은 경로를 테스트함
 - 사진 저장소가 필요한 테스트만 SeaweedFS 컨테이너를 붙임(`S3TestContainer`). 서버 두 대에서 사진 열기, 저장소가 멈췄을 때, 기존 주소, 업로드 중 DB 커넥션 점유를 확인
-- 총 **290개** (본 앱 247 / 알림 앱 32 / 두 앱이 함께 쓰는 모듈 11)
+- 총 **291개** (본 앱 248 / 알림 앱 32 / 두 앱이 함께 쓰는 모듈 11)
 - 본 앱 테스트는 알림 앱의 bootJar를 먼저 만들고, `NotificationSplitTest`가 그 jar와 MySQL 8.4 컨테이너를 띄움
 - 서비스는 **Mockito**로, API는 **MockMvc**로 검증
 - 쿼리 수는 Hibernate 통계(`generate_statistics`)로 세어, 조회 대상이 늘어도 쿼리 수가 같은지 확인
@@ -633,3 +634,74 @@ node --test sns-app/src/test/js/*.test.js
    ./gradlew :sns-app:bootRun
    ```
    실행 후 `http://localhost:8080` 접속. 알림 앱은 `127.0.0.1:8120`(관리 포트 8121)에 열린다. 알림 앱 없이도 본 앱은 뜨고, 그동안 알림 배지와 목록만 안 보인다
+
+---
+
+## ☸️ 쿠버네티스 배포
+
+본 앱과 알림 앱을 로컬 쿠버네티스(minikube)에 올린다. 본 앱 파드 2개, 알림 앱 파드 1개이고 MySQL, Kafka, Redis, 사진 저장소는 클러스터 밖 Docker에 둔다. 매니페스트는 `k8s/`에 있다.
+
+### 왜 이렇게 했나
+
+- **minikube + Calico** — NetworkPolicy는 네트워크 플러그인(CNI)이 지원하지 않으면 적용해도 오류 없이 무시됨. minikube는 `--cni=calico`로 지원하는 플러그인을 고를 수 있고, 파드가 호스트에 접속할 이름(`host.minikube.internal`)도 클러스터 DNS에 넣어 줌
+- **Kustomize** — `kubectl`에 들어 있어 따로 설치하지 않음. 설정이 바뀌면 ConfigMap 이름이 바뀌어 파드가 새 설정으로 교체됨. 앱 둘에 환경 하나라 Helm의 템플릿은 쓰지 않음
+- **상태를 가진 것은 클러스터 밖** — 클러스터를 지워도 데이터가 남고, `bootRun`으로 띄울 때와 같은 compose를 씀. Redis는 저장하는 것이 없지만 안에도 두면 정의가 두 벌이 됨
+- **Kafka 리스너 둘** — 브로커는 접속한 클라이언트에게 다시 붙을 주소를 알려 줌. `localhost`를 받은 파드는 자기 자신에 접속하므로, 파드용 리스너(19092)는 `host.minikube.internal`을 알려 줌
+- **알림 앱은 본 앱 파드만 접속** — 알림 앱은 토큰 없이 넘겨받은 회원 id를 믿음. NetworkPolicy로 본 앱 파드의 8120 접속만 허용하고, 관리 포트(8121)는 어느 파드에도 열지 않음
+- **probe에 다른 서비스를 넣지 않음**
+  - 본 앱 readiness에 알림 앱을 넣으면 알림 앱이 멈출 때 본 앱까지 트래픽에서 빠짐
+  - 본 앱 liveness는 HTTP가 아니라 포트가 열려 있는지만 봄. 지금은 토큰 없는 요청도 DB 연결을 잡아서, HTTP로 보면 DB가 멈췄을 때 파드가 계속 재시작됨
+- **Ingress 없이 NodePort** — 밖에 여는 앱이 하나뿐임. 이 컴퓨터의 `127.0.0.1:30080`에만 엶
+
+### 확인한 것
+
+`node k8s/verify.mjs`가 약 20~25초 동안 아래를 확인함
+
+- 본 앱 파드 A에 WebSocket을 연 사용자가, 파드 B로 들어온 좋아요의 배지 푸시를 받고 알림 목록에서도 봄. 반대 방향도 확인
+- 본 앱이 아닌 파드에서는 알림 앱의 8120, 8121에 접속되지 않음. 같은 파드에서 본 앱에는 접속되므로 네트워크 고장과 구분됨. NetworkPolicy를 지우면 이 확인이 실패하는 것도 봄
+- 알림 앱을 0개로 줄여도 메인 페이지와 좋아요는 되고 알림 API만 503. 다시 1개로 늘리면 그동안의 알림이 들어옴
+
+스크립트와 별도로 한 번씩 재 본 것(맥 8코어, 클러스터에 CPU 4개와 메모리 3,500MB)
+
+| 상황 | 결과 |
+|---|---|
+| 본 앱을 새 파드로 교체하는 62초 동안 동시 4개로 메인 페이지 요청 | 2,605건 모두 200, 가장 오래 걸린 응답 1.8초 |
+| MySQL을 45초 멈춤 | 본 앱은 재시작 없이 트래픽에서만 빠지고, MySQL이 돌아온 뒤 2초 안에 다시 200 |
+| 빈 스키마에서 본 앱 두 개를 동시에 시작 | 둘 다 시작함. 양쪽이 같은 테이블과 인덱스를 만들려 해 DDL 경고가 남지만 테이블, 인덱스, 외래 키 수는 기존 스키마와 같음 |
+| 파드 메모리(가벼운 요청 뒤) | 본 앱 531, 612MB(한도 768Mi), 알림 앱 368MB(한도 512Mi) |
+
+- 노드가 한 대뿐이라 노드 장애는 확인하지 못함
+- 운영이라면 `ddl-auto=update` 대신 마이그레이션 도구로 배포 전에 한 번만 스키마를 바꿔야 함
+
+### 실행
+
+준비물은 Docker, minikube 1.39, kubectl. **클러스터가 켜져 있는 동안에는 `bootRun`으로 앱을 띄우지 않는다.** 두 쪽이 같은 Kafka 토픽과 컨슈머 그룹을 써서, 한쪽에서 생긴 알림을 다른 쪽 알림 앱이 가져가 자기 DB에 저장할 수 있다.
+
+1. 저장소 루트의 compose와 측정용 MySQL(3307)을 띄우고 스키마와 계정을 만든다. 실제 데이터가 있는 `sns_db`(3306)는 쓰지 않는다
+   ```bash
+   docker compose up -d
+   docker compose -p sns-perf -f perf/notification-latency/compose.yml up -d --wait mysql
+   ```
+   ```sql
+   CREATE DATABASE sns_check CHARACTER SET utf8mb4;
+   CREATE DATABASE sns_notification CHARACTER SET utf8mb4;
+   CREATE USER '<알림 DB 사용자명>'@'%' IDENTIFIED BY '<비밀번호>';
+   GRANT ALL PRIVILEGES ON sns_notification.* TO '<알림 DB 사용자명>'@'%';
+   ```
+
+2. 클러스터를 만든다(처음 한 번). `--ports`와 `--cni`는 만들 때만 정할 수 있다
+   ```bash
+   minikube start -p sns --driver=docker --cni=calico --cpus=4 --memory=3500 --ports=127.0.0.1:30080:30080
+   ```
+
+3. `k8s/secrets.env.example`을 `k8s/secrets.env`로 복사해 값을 채우고(git에 포함되지 않음) 배포한다
+   ```bash
+   k8s/deploy.sh
+   node k8s/verify.mjs
+   ```
+   `http://127.0.0.1:30080`으로 접속한다
+
+4. 다 쓰면 멈춘다. 다시 켤 때는 `minikube start -p sns`이고, 앱은 다시 배포하지 않아도 뜬다. 명령이 끝난 뒤에도 파드가 준비되기까지 1분쯤 더 걸린다(합쳐서 77초, 1회 측정). 그 전에는 `kubectl`이 꺼지기 전 상태를 보여 줄 수 있으니 메인 페이지가 열린 뒤에 확인 스크립트를 돌린다
+   ```bash
+   minikube stop -p sns
+   ```

@@ -13,7 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 본 앱만 부르는 주소. 로그인 확인은 본 앱이 하고 여기는 넘겨받은 회원 id를 그대로 믿는다.
- * 그래서 앱을 127.0.0.1에만 연다(application.properties의 server.address).
+ * 그래서 앱을 127.0.0.1에만 연다(application.properties의 server.address). 쿠버네티스에서는 0.0.0.0에 열고
+ * NetworkPolicy(k8s/network-policy.yaml)로 본 앱 파드만 닿게 한다.
  */
 @RestController
 @RequiredArgsConstructor

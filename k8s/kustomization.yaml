@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sns
+resources:
+  - namespace.yaml
+  - sns-app.yaml
+  - notification-app.yaml
+  - network-policy.yaml
+
+# application.properties의 localhost 기본값을 환경 변수로 덮는다. DB와 Kafka, Redis, 사진 저장소는 클러스터 밖(맥)에 있다
+configMapGenerator:
+  - name: common-config
+    literals:
+      # 앱은 시간대 없는 시각(LocalDateTime)을 저장한다. 컨테이너 기본값(UTC)이면 로컬에서 쓴 데이터와 9시간 어긋난다
+      - TZ=Asia/Seoul
+      # 기본 최대 힙(limit의 25%)은 작다. 힙 밖에서 본 앱 약 330Mi, 알림 앱 약 250Mi를 쓰는 것이 측정돼(배포 직후, 가벼운 요청) 40%로 둔다
+      - JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=40
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=host.minikube.internal:19092
+      - SPRING_DATA_REDIS_HOST=host.minikube.internal
+      - SPRING_JPA_SHOW_SQL=false
+  - name: sns-app-config
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://host.minikube.internal:3307/sns_check?serverTimezone=UTC&characterEncoding=UTF-8
+      - STORAGE_S3_ENDPOINT=http://host.minikube.internal:8333
+      # 측정용 DB와 짝인 확인용 버킷. 실제 사진(sns-uploads)과 나눈다
+      - STORAGE_S3_BUCKET=sns-check
+      - NOTIFICATION_CLIENT_BASE_URL=http://notification-app:8120
+      - SPRING_THYMELEAF_CACHE=true
+  - name: notification-app-config
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://host.minikube.internal:3307/sns_notification?serverTimezone=UTC&characterEncoding=UTF-8
+      # 기본값 127.0.0.1이면 다른 파드의 본 앱이 닿지 못한다. 접근 제한은 network-policy.yaml이 맡는다
+      - SERVER_ADDRESS=0.0.0.0
+
+# 값은 git에 올리지 않는 secrets.env(secrets.env.example 참고). 각 Deployment가 자기 키만 골라 받는다
+secretGenerator:
+  - name: app-secrets
+    envs:
+      - secrets.env
