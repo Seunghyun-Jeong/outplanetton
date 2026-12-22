@@ -1,0 +1,110 @@
+package com.example.sns.storage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.example.sns.entity.User;
+import com.example.sns.repository.PostRepository;
+import com.example.sns.repository.UserRepository;
+import com.example.sns.service.FileStorageService;
+import com.example.sns.support.TestUsers;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.SocketTimeoutException;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+
+/** 저장소가 멈춘 상태. 테스트 설정의 저장소 주소가 리슨하는 프로세스가 없는 포트라 그대로 쓴다 */
+@SpringBootTest
+@AutoConfigureMockMvc
+class StorageDownTest {
+
+    @Autowired MockMvc mockMvc;
+    @Autowired TestUsers testUsers;
+    @Autowired UserRepository userRepository;
+    @Autowired PostRepository postRepository;
+    @MockitoSpyBean FileStorageService fileStorageService;
+
+    private User user;
+
+    @BeforeEach
+    void setUp() {
+        user = testUsers.create("nostorage");
+        user.setProfileImageUrl("/uploads/before.png");
+        userRepository.save(user);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        userRepository.deleteById(user.getId());
+    }
+
+    @Test
+    @DisplayName("저장소가 멈추면 글 올리기는 503이고 글이 저장되지 않는다")
+    void 글이_저장되지_않는다() throws Exception {
+        mockMvc.perform(multipart("/api/posts")
+                        .file(new MockMultipartFile("image", "a.png", "image/png", new byte[]{1}))
+                        .param("content", "사진 글")
+                        .cookie(testUsers.cookie(user)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        assertThat(postRepository.countByAuthor_Id(user.getId())).isZero();
+    }
+
+    @Test
+    @DisplayName("저장소가 멈추면 프로필 사진 변경은 503이고 기존 사진이 남는다")
+    void 프로필_사진이_그대로다() throws Exception {
+        mockMvc.perform(multipart("/api/users/profile-image")
+                        .file(new MockMultipartFile("profileImage", "a.png", "image/png", new byte[]{1}))
+                        .cookie(testUsers.cookie(user)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").isNotEmpty());
+
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getProfileImageUrl())
+                .isEqualTo("/uploads/before.png");
+    }
+
+    @Test
+    @DisplayName("저장소가 멈추면 사진 주소는 503이고 오래 캐시되지 않는다")
+    void 사진_주소는_503() throws Exception {
+        mockMvc.perform(get("/uploads/x"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, Matchers.not(Matchers.containsString("immutable"))));
+    }
+
+    @Test
+    @DisplayName("사진 본문을 읽다가 끊기면 503이고 오래 캐시되지 않는다")
+    void 읽다가_끊기면_503() throws Exception {
+        InputStream broken = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new SocketTimeoutException("Read timed out");
+            }
+        };
+        GetObjectResponse found = GetObjectResponse.builder().contentType("image/png").contentLength(100L).build();
+        doReturn(new ResponseInputStream<>(found, broken)).when(fileStorageService).open("x");
+
+        mockMvc.perform(get("/uploads/x"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").isNotEmpty())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, Matchers.not(Matchers.containsString("immutable"))));
+    }
+}

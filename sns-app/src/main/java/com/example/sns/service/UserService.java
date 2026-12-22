@@ -20,6 +20,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -31,6 +32,7 @@ public class UserService {
     private final PostRepository postRepository;
     private final CommentRepository commentRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final TransactionTemplate transactionTemplate;
 
     public void signup(UserSignUpRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -126,17 +128,16 @@ public class UserService {
         user.setSuspendedUntil(null);
     }
 
-    @Transactional
-    public String updateProfileImage(String username, MultipartFile file) {
+    /** 사진을 먼저 올리고 그 뒤에 트랜잭션을 여는 이유, id를 받는 이유는 PostService.createPost와 같다 */
+    public String updateProfileImage(Long userId, MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("이미지 파일을 선택해주세요.");
         }
 
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
-
-        String url = fileStorageService.storeImage(file, "profile_" + user.getId());
-        user.setProfileImageUrl(url);
+        String url = fileStorageService.storeImage(file, "profile_" + userId);
+        transactionTemplate.executeWithoutResult(status -> userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."))
+                .setProfileImageUrl(url));
         return url;
     }
 

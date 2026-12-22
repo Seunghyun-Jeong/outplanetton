@@ -29,6 +29,7 @@ flowchart TD
         I[내부 API<br>목록, 안 읽은 수, 읽음 처리]
     end
     S --> DB[(MySQL<br>sns_db)]
+    C -->|사진 저장, 읽기| S3[(S3 호환 저장소<br>SeaweedFS)]
     S -->|같은 트랜잭션| O[(Outbox 테이블)]
     O --> R
     R --> K[[Kafka]]
@@ -42,7 +43,7 @@ flowchart TD
     P -.->|배지, DM| B
 ```
 
-앱은 본 앱과 알림 앱 둘입니다. 좋아요, 댓글, 팔로우는 저장과 같은 트랜잭션에서 Outbox에 이벤트를 적고, 릴레이가 Kafka로 보내면 알림 앱이 받아 저장합니다. 알림 목록, 안 읽은 수, 읽음 처리는 본 앱이 알림 앱을 HTTP로 부릅니다. 푸시는 Redis 채널로 모든 본 앱 서버에 퍼뜨리고, 받는 사람의 소켓이 붙어 있는 서버만 보냅니다. 이유는 아래 알림 절에 있습니다.
+앱은 본 앱과 알림 앱 둘입니다. 좋아요, 댓글, 팔로우는 저장과 같은 트랜잭션에서 Outbox에 이벤트를 적고, 릴레이가 Kafka로 보내면 알림 앱이 받아 저장합니다. 알림 목록, 안 읽은 수, 읽음 처리는 본 앱이 알림 앱을 HTTP로 부릅니다. 푸시는 Redis 채널로 모든 본 앱 서버에 퍼뜨리고, 받는 사람의 소켓이 붙어 있는 서버만 보냅니다. 이유는 아래 알림 절에 있습니다. 업로드한 사진은 어느 서버에서나 열리도록 S3 호환 저장소에 둡니다(게시물 절).
 
 | 모듈 | 내용 |
 |---|---|
@@ -59,12 +60,13 @@ flowchart TD
 - Spring Security + **JWT**(jjwt 0.12.5) — httpOnly 쿠키 기반 인증, 리프레시 토큰으로 자동 갱신
 - **WebSocket** — 배지와 DM 실시간 푸시
 - **Redis**(Spring Data Redis, Lettuce) — 서버 여러 대로 푸시를 퍼뜨리는 pub/sub. 로컬은 Docker로 하나
+- **SeaweedFS**(S3 호환 저장소, AWS SDK for Java 2.61.5) — 업로드한 사진. 로컬은 Docker로 하나
 - **ShedLock** 6.10.0 — 서버가 여러 대일 때 알림 Outbox 릴레이 같은 정해진 작업을 한 대에서만 돌림
 - **Gradle 멀티 모듈** — 본 앱, 알림 앱, 두 앱이 함께 쓰는 형식. 본 앱이 알림 앱을 부를 때는 Spring의 `RestClient`
 - **Kafka**(Spring Kafka 3.3.5, 클라이언트 3.8.1) — 알림 이벤트 전달. 로컬은 Docker로 KRaft 브로커 하나
 - **Actuator + Micrometer(Prometheus)** — 알림 지연 메트릭. 서비스 포트와 분리한 관리 포트로만 노출
 - Thymeleaf, Lombok
-- 테스트: **JUnit 5**, Mockito, MockMvc, **H2**(인메모리), `@EmbeddedKafka`, **Testcontainers**(Redis)
+- 테스트: **JUnit 5**, Mockito, MockMvc, **H2**(인메모리), `@EmbeddedKafka`, **Testcontainers**(Redis, MySQL, SeaweedFS)
 - 부하 측정: **k6**(가상 사용자, WebSocket 접속 유지), Prometheus, nginx(서버 두 대 앞단 시연용)
 
 ---
@@ -122,6 +124,14 @@ flowchart TD
 #### 게시물 ✅
 - **제목 없이 내용과 사진**으로 작성 (인스타그램·X 스타일)
 - 사진은 필수이며 `MultipartFile`로 업로드, MIME 타입 검증으로 이미지 파일만 허용
+- 사진(게시물, 프로필)은 서버 디스크가 아니라 S3 호환 저장소에 둠. 저장과 읽기는 `FileStorageService` 한 곳
+  - 옮긴 이유: 디스크에 두면 본 앱을 여러 대 띄웠을 때 다른 서버에 올린 사진이 보이지 않음
+  - 저장소는 SeaweedFS. 로컬에서 흔히 쓰던 MinIO는 2026년에 저장소가 archived됐고 Docker Hub 이미지도 없어짐. 코드는 S3 API(AWS SDK)만 써서 저장소를 바꿔도 설정만 바꾸면 됨
+  - 업로드는 본 앱을 거침. presigned URL로 브라우저가 직접 올리는 방식은 요청 단계가 늘고, 올라온 파일을 따로 검사하고 글 없이 남은 사진을 치워야 해서 사진 5MB 한도에서는 과하다고 봄
+  - DB에는 저장소 주소 없이 `/uploads/파일명`만 둠. 저장소를 바꾸거나 옮겨도 DB를 고치지 않고 예전 주소가 그대로 열림. 대신 사진을 읽는 요청도 본 앱이 받아 저장소에서 스트리밍함(`UploadController`). 같은 주소의 내용은 바뀌지 않아 브라우저가 1년 캐시하게 함
+  - 파일명은 `post_회원id_UUID`. 저장소는 같은 이름이면 덮어쓰는데 시각으로 지으면 서버 여러 대에서 겹칠 수 있음. 보낸 파일의 확장자는 붙이지 않고 형식은 객체의 Content-Type으로 남김
+  - 사진을 올리는 동안 DB 커넥션을 점유하지 않음. 올린 뒤에 트랜잭션을 열고, 그 전에는 DB를 조회하지 않음. 저장소가 느려질 때 커넥션 풀이 말라 사진과 무관한 요청까지 멈추지 않게 하기 위해서임. 올린 뒤 DB 저장이 실패하면 글 없는 사진이 남는데 화면에 보이지 않아 따로 치우지 않음
+  - 타임아웃(연결 0.5초, 소켓 2초, 시도 한 번 3초, 전체 5초)은 재 본 값이 아니라 추정으로 잡은 시작값
 - 작성 / 조회 / 수정 / 삭제
 - 수정은 작성자 본인만, 삭제는 작성자 본인 또는 관리자
 - 전체 게시물 피드 조회, 피드에서 게시물 클릭 시 모달로 상세 보기
@@ -443,6 +453,7 @@ flowchart TD
   - `NotFoundException` → **404** (대상이 없음)
   - `ForbiddenException` → **403** (로그인은 했지만 그 대상에는 할 수 없는 일)
   - `IllegalArgumentException` → **400** (값이 규칙에 안 맞거나, 지금 상태에서는 할 수 없는 일)
+  - `NotificationUnavailableException`, `StorageUnavailableException` → **503** (알림 앱이나 사진 저장소를 부르지 못함). 저장소가 멈추면 글은 사진 없이 저장되지 않고 프로필 사진도 그대로임
 - 응답 본문은 전부 `{"message": "..."}` 한 가지 모양
 - 게시글, 댓글, DM 본문은 `TextContent` 한 곳에서 검사함. 비어 있으면 안 되고, 앞뒤 공백을 뺀 값을 저장하며, 엔티티가 정한 한도(게시글 2200 / 댓글 255 / DM 1000자)를 넘으면 DB까지 가지 않고 400. 화면 입력칸의 `maxlength`도 같은 상수를 씀
 - 컨트롤러에는 `try-catch`를 두지 않음. 예전에는 컨트롤러마다 같은 catch를 반복하면서 같은 상황이 화면마다 다른 코드로 나갔고, catch를 빠뜨린 경로는 500이 나갔음
@@ -546,7 +557,8 @@ node --test sns-app/src/test/js/*.test.js
 - `node --test`는 채팅 날짜 구분선 계산(`chatDays.js`) 테스트 12개. Node 내장 러너만 써서 설치할 것이 없음
 
 - Docker가 켜져 있어야 함. 모든 Spring 테스트가 Redis 컨테이너 하나(Testcontainers)를 띄워 같이 씀. Redis는 쓸 만한 내장 서버가 없어서, 테스트만 다른 경로로 푸시하는 분기를 두는 대신 운영과 같은 경로를 테스트함
-- 총 **281개** (본 앱 238 / 알림 앱 32 / 두 앱이 함께 쓰는 모듈 11)
+- 사진 저장소가 필요한 테스트만 SeaweedFS 컨테이너를 붙임(`S3TestContainer`). 서버 두 대에서 사진 열기, 저장소가 멈췄을 때, 기존 주소, 업로드 중 DB 커넥션 점유를 확인
+- 총 **290개** (본 앱 247 / 알림 앱 32 / 두 앱이 함께 쓰는 모듈 11)
 - 본 앱 테스트는 알림 앱의 bootJar를 먼저 만들고, `NotificationSplitTest`가 그 jar와 MySQL 8.4 컨테이너를 띄움
 - 서비스는 **Mockito**로, API는 **MockMvc**로 검증
 - 쿼리 수는 Hibernate 통계(`generate_statistics`)로 세어, 조회 대상이 늘어도 쿼리 수가 같은지 확인
@@ -604,9 +616,15 @@ node --test sns-app/src/test/js/*.test.js
    나머지 설정은 각 앱의 `src/main/resources/application.properties` 에 있으며, 시크릿 자리만 `${...}` 로 비워져 있다.
    배포 환경에서는 파일 대신 같은 이름의 환경변수를 설정하면 우선 적용된다.
 
-3. Kafka 브로커와 Redis 실행 (Docker, 알림 전달과 서버 여러 대 푸시용)
+3. Kafka 브로커, Redis, 사진 저장소 실행 (Docker, 알림 전달, 서버 여러 대 푸시, 업로드한 사진용)
    ```bash
    docker compose up -d
+   ```
+   저장소(SeaweedFS)는 `127.0.0.1:8333`에만 열리고 버킷 `sns-uploads`를 시작할 때 만든다. 저장소를 재시작하면 10초 안팎은 사진을 올릴 때 503이 날 수 있다(쓰기 준비가 읽기보다 늦음). 사진은 Docker 볼륨에 남는다(`docker compose down -v`를 하면 지워진다). 접속 값은 로컬 기본값이 있고, 배포에서는 `S3_ACCESS_KEY`, `S3_SECRET_KEY` 환경변수와 `storage.s3.*` 설정으로 준다.
+
+   서버 디스크의 `uploads/`에 사진이 있던 경우에는 저장소로 한 번 복사한다(AWS CLI 필요). 원본은 읽기만 하고, 여러 번 돌려도 되며, 빠진 파일이 있으면 실패한다.
+   ```bash
+   scripts/migrate-uploads-to-s3.sh uploads
    ```
 
 4. 애플리케이션 실행 (터미널 두 개)

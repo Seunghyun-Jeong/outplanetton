@@ -7,7 +7,29 @@
 #
 # redis: 푸시를 서버 여러 대로 퍼뜨리는 pub/sub 용이다. 푸시는 잃어도 되는 신호라 저장하지 않는다(--save "" --appendonly no).
 # 테스트(sns-app/src/test/java/com/example/sns/support/RedisTestContainer.java)가 같은 이미지를 쓴다.
+#
+# s3: 업로드한 사진을 두는 S3 호환 저장소(SeaweedFS). 본 앱 여러 대가 같은 사진을 보려고 서버 디스크 대신 쓴다.
+# 사진은 원본이라 볼륨에 남긴다(compose down 뒤에도 유지, down -v면 지워진다). 버킷은 토픽처럼 앱이 아니라 여기가 만든다.
+# 키는 개발용이라 이 컴퓨터에서만 닿게 127.0.0.1에 연다. 본 앱 application.properties의 기본값과 같게 둔다.
+# 테스트(sns-app/src/test/java/com/example/sns/support/S3TestContainer.java)가 같은 이미지를 쓴다.
 services:
+  s3:
+    image: chrislusf/seaweedfs:4.59
+    ports:
+      - "127.0.0.1:8333:8333"
+    command: ["mini", "-dir=/data", "-webdav=false"]
+    environment:
+      AWS_ACCESS_KEY_ID: sns-local
+      AWS_SECRET_ACCESS_KEY: sns-local-secret
+      S3_BUCKET: sns-uploads
+    volumes:
+      - s3-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8333/healthz"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   redis:
     image: redis:7.4-alpine
     ports:
@@ -64,3 +86,6 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists \
           --topic notification-events.DLT --partitions 3 --replication-factor 1 \
           --config retention.ms=1209600000
+
+volumes:
+  s3-data:

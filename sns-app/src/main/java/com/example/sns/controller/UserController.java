@@ -135,7 +135,7 @@ public class UserController {
     public ResponseEntity<Map<String, String>> updateProfileImage(
             @RequestParam("profileImage") MultipartFile file,
             @AuthenticationPrincipal MyUserDetails user) {
-        String imageUrl = userService.updateProfileImage(user.getUsername(), file);
+        String imageUrl = userService.updateProfileImage(user.getUserId(), file);
 
         return ResponseEntity.ok(Map.of(
                 "message", "프로필 이미지가 변경되었습니다.",

@@ -36,6 +36,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -59,8 +60,9 @@ public class PostService {
     private final MentionService mentionService;
     private final LatestFeedPost latestFeedPost;
     private final ApplicationEventPublisher eventPublisher;
+    private final TransactionTemplate transactionTemplate;
 
-    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher) {
+    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.postLikeRepository = postLikeRepository;
@@ -71,27 +73,37 @@ public class PostService {
         this.mentionService = mentionService;
         this.latestFeedPost = latestFeedPost;
         this.eventPublisher = eventPublisher;
+        this.transactionTemplate = transactionTemplate;
     }
 
-    @Transactional
-    public PostResponse createPost(String content, MultipartFile image, String username) {
+    /**
+     * 사진을 먼저 올리고 그 뒤에 트랜잭션을 연다. 저장소가 느려도 DB 커넥션을 점유한 채 기다리지 않아야 하고,
+     * 커넥션은 첫 조회 뒤 요청 끝까지 잡힐 수 있어(OSIV) 올리기 전에는 DB를 조회하지 않는다.
+     * 그래서 사용자 이름이 아니라 id를 받는다.
+     */
+    public PostResponse createPost(String content, MultipartFile image, Long userId) {
         if (image == null || image.isEmpty()) {
             throw new IllegalArgumentException("사진을 선택해주세요.");
         }
         String text = TextContent.require(content, Post.MAX_CONTENT_LENGTH);
 
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+        // 올린 뒤 DB 저장이 실패하면 글 없는 사진이 남는다. 화면에 보이지 않아 따로 지우지 않는다
+        String imageUrl = fileStorageService.storeImage(image, "post_" + userId);
 
-        Post post = new Post();
-        post.setContent(text);
-        post.setImageUrl(fileStorageService.storeImage(image, "post_" + user.getId()));
-        post.setAuthor(user);
+        return transactionTemplate.execute(status -> {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
 
-        Post saved = postRepository.save(post);
-        hashtagService.syncTags(saved);   // 본문의 #태그를 뽑아 연결
-        latestFeedPost.evict();            // 새 글 확인이 기억해 둔 옛 값으로 답하지 않게
-        return new PostResponse(saved.getId(), saved.getContent(), saved.getImageUrl(), user.getUsername(), saved.getCreatedAt());
+            Post post = new Post();
+            post.setContent(text);
+            post.setImageUrl(imageUrl);
+            post.setAuthor(user);
+
+            Post saved = postRepository.save(post);
+            hashtagService.syncTags(saved);   // 본문의 #태그를 뽑아 연결
+            latestFeedPost.evict();            // 새 글 확인이 기억해 둔 옛 값으로 답하지 않게
+            return new PostResponse(saved.getId(), saved.getContent(), saved.getImageUrl(), user.getUsername(), saved.getCreatedAt());
+        });
     }
 
     /**

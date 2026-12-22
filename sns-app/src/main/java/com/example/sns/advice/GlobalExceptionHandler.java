@@ -3,6 +3,7 @@ package com.example.sns.advice;
 import com.example.sns.exception.ForbiddenException;
 import com.example.sns.exception.NotFoundException;
 import com.example.sns.exception.NotificationUnavailableException;
+import com.example.sns.exception.StorageUnavailableException;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -41,6 +42,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotificationUnavailableException.class)
     public ResponseEntity<Map<String, String>> handleNotificationUnavailable(NotificationUnavailableException e) {
         log.warn("알림 앱을 부르지 못했다: {}", e.getCause().toString());
+        return body(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
+    @ExceptionHandler(StorageUnavailableException.class)
+    public ResponseEntity<Map<String, String>> handleStorageUnavailable(StorageUnavailableException e) {
+        log.warn("사진 저장소를 부르지 못했다: {}", e.getCause().toString());
         return body(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 

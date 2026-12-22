@@ -28,7 +28,7 @@ public class PostController {
     public ResponseEntity<?> createPost(@RequestParam("content") String content,
                                         @RequestParam(value = "image", required = false) MultipartFile image,
                                         @AuthenticationPrincipal MyUserDetails user) {
-        PostResponse post = postService.createPost(content, image, user.getUsername());
+        PostResponse post = postService.createPost(content, image, user.getUserId());
         return ResponseEntity.ok(post);
     }
 

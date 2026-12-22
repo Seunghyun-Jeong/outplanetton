@@ -29,6 +29,12 @@ dependencies {
 	// 테스트 전체가 Redis 하나를 컨테이너로 띄워 나눠 쓴다(RedisTestContainer). 버전은 Spring Boot가 맞춘다
 	testImplementation 'org.testcontainers:testcontainers'
 	testImplementation 'org.testcontainers:junit-jupiter'
+	// 사진을 S3 호환 저장소에 둔다(FileStorageService). 동기 클라이언트만 써서 비동기용 netty는 뺀다
+	implementation platform('software.amazon.awssdk:bom:2.61.5')
+	implementation('software.amazon.awssdk:s3') {
+		exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+	}
+	implementation 'software.amazon.awssdk:apache5-client'
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.5'
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.5'
@@ -45,7 +51,7 @@ tasks.named('test') {
 	}
 }
 
-// 실행 위치를 저장소 루트로 둔다. 기본값(이 폴더)이면 루트의 secrets.properties와 uploads/를 찾지 못한다
+// 실행 위치를 저장소 루트로 둔다. 기본값(이 폴더)이면 루트의 secrets.properties를 찾지 못한다
 tasks.named('bootRun') {
 	workingDir = rootDir
 }
