@@ -6,7 +6,7 @@
 # 조용히 토픽을 만든다(실제로 겪음). 끄면 토픽이 없을 때 릴레이가 경고를 남기고 Outbox에 줄이 쌓여 드러난다.
 #
 # redis: 푸시를 서버 여러 대로 퍼뜨리는 pub/sub 용이다. 푸시는 잃어도 되는 신호라 저장하지 않는다(--save "" --appendonly no).
-# 테스트(src/test/java/com/example/sns/support/RedisTestContainer.java)가 같은 이미지를 쓴다.
+# 테스트(sns-app/src/test/java/com/example/sns/support/RedisTestContainer.java)가 같은 이미지를 쓴다.
 services:
   redis:
     image: redis:7.4-alpine

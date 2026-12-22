@@ -81,9 +81,11 @@ fi
 echo "[2/7] 코드 준비와 빌드 ($VERSION)"
 if [ "$VERSION" != "$OLD_COMMIT" ]; then
   APP_DIR=$ROOT
-  COMMIT=$(git -C "$ROOT" rev-parse --short HEAD)$(git -C "$ROOT" diff --quiet HEAD -- src build.gradle || echo "+uncommitted")
+  LIBS=$ROOT/sns-app/build/libs
+  COMMIT=$(git -C "$ROOT" rev-parse --short HEAD)$(git -C "$ROOT" diff --quiet HEAD -- sns-app settings.gradle || echo "+uncommitted")
 else
   APP_DIR=$WORK/old-$OLD_COMMIT
+  LIBS=$APP_DIR/build/libs
   if [ ! -d "$APP_DIR" ]; then
     mkdir -p "$APP_DIR"
     git -C "$ROOT" archive "$OLD_COMMIT" | tar -x -C "$APP_DIR"
@@ -92,7 +94,7 @@ else
   COMMIT=$OLD_COMMIT
 fi
 (cd "$APP_DIR" && ./gradlew bootJar -x test --console=plain -q)
-JAR=$(ls "$APP_DIR"/build/libs/*.jar | grep -v -- '-plain.jar' | head -1)
+JAR=$(ls "$LIBS"/*.jar | grep -v -- '-plain.jar' | head -1)
 
 echo "[3/7] sns_perf DB를 비우고 앱 기동"
 mysql_perf -e "DROP DATABASE IF EXISTS sns_perf; CREATE DATABASE sns_perf" >/dev/null 2>&1

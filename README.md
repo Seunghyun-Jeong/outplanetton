@@ -497,7 +497,7 @@ flowchart TD
 
 ```bash
 ./gradlew test
-node --test src/test/js/*.test.js
+node --test sns-app/src/test/js/*.test.js
 ```
 
 - `node --test`는 채팅 날짜 구분선 계산(`chatDays.js`) 테스트 12개. Node 내장 러너만 써서 설치할 것이 없음
@@ -506,7 +506,7 @@ node --test src/test/js/*.test.js
 - 총 **262개** (서비스 단위 테스트 71 / API와 화면 조각 테스트 105 / 목록 묶음, 새 글 확인, 쿼리 수 테스트 29 / 알림 Outbox, 릴레이, Kafka 소비자(중복, 순서, 재시도, DLT, 대상 삭제), 메트릭 34 / 서버 여러 대 푸시(커밋 뒤 발행, 서버 두 대, 순서, Redis 없이 시작) 19 / 메트릭 노출 3 / 컨텍스트 로드 1)
 - 서비스는 **Mockito**로, API는 **MockMvc**로 검증
 - 쿼리 수는 Hibernate 통계(`generate_statistics`)로 세어, 조회 대상이 늘어도 쿼리 수가 같은지 확인
-- 테스트는 `src/test/resources/application.properties`의 **H2 인메모리 DB**를 사용하므로 실서비스 DB(`sns_db`)에 영향을 주지 않음
+- 테스트는 `sns-app/src/test/resources/application.properties`의 **H2 인메모리 DB**를 사용하므로 실서비스 DB(`sns_db`)에 영향을 주지 않음
   - H2에서는 `user`가 예약어라 JDBC URL에 `NON_KEYWORDS=USER`를 지정
 
 ---
@@ -548,7 +548,7 @@ node --test src/test/js/*.test.js
    # HS256 서명용 랜덤 키, 32바이트 이상. 생성 예: openssl rand -base64 48
    JWT_SECRET=<시크릿 키>
    ```
-   나머지 설정은 `src/main/resources/application.properties` 에 있으며, 시크릿 자리만 `${...}` 로 비워져 있다.
+   나머지 설정은 `sns-app/src/main/resources/application.properties` 에 있으며, 시크릿 자리만 `${...}` 로 비워져 있다.
    배포 환경에서는 파일 대신 같은 이름의 환경변수를 설정하면 우선 적용된다.
 
 3. Kafka 브로커와 Redis 실행 (Docker, 알림 전달과 서버 여러 대 푸시용)

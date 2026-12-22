@@ -63,3 +63,8 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+// 실행 위치를 저장소 루트로 둔다. 기본값(이 폴더)이면 루트의 secrets.properties와 uploads/를 찾지 못한다
+tasks.named('bootRun') {
+	workingDir = rootDir
+}

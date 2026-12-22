@@ -1,1 +1,4 @@
 rootProject.name = 'sns'
+
+// 루트에는 소스를 두지 않는다. 앱마다 폴더 하나(Gradle 하위 프로젝트)를 둔다
+include 'sns-app'
