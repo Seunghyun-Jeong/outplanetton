@@ -518,6 +518,9 @@
             }
 
             applyStarLevel();
+            if (result.liked && WIDE_MODAL.matches) {
+              window.flashLike(btn, document.querySelector('#modalContent .post-detail-media'));
+            }
 
             // 모달에서의 좋아요/취소를 피드 카드에도 실시간 반영
             syncFeedLike(postId, result.liked);

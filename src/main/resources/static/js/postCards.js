@@ -26,6 +26,37 @@
     setCardLikeCount(card, Math.max(0, count + (liked ? 1 : -1)));
   }
 
+  const FLASH_MS = 700;
+  const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // 틀(frameEl, 모달은 사진 틀, 피드는 카드)별로 돌고 있는 둘레 빛 움직임. 연달아 누르면 이전 것을 정리하고 새로 시작한다
+  const flashing = new WeakMap();
+
+  // 좋아요를 누른 순간 별(starBtn)에서 둥근 빛이 퍼지고, 그 글의 틀(frameEl) 둘레가 잠깐 밝아졌다가 원래 밝기로 돌아온다.
+  // 원래 밝기를 읽지 않고 중간 키프레임 하나만 두는 이유: 좋아요로 단계가 올랐다면 돌아갈 곳이 새 단계의 빛이어야 하는데,
+  // 키프레임을 비운 양끝은 CSS가 정한 지금 값을 알아서 따라간다. box-shadow만 건드려 카드의 다른 움직임(scale, opacity, transform)과 겹치지 않는다.
+  // 화면 폭 조건은 부르는 쪽이 정하고(피드는 휴대폰 폭, 모달은 769px), 동작 줄이기(reduced motion) 설정은 여기서 한 번만 본다
+  function flashLike(starBtn, frameEl) {
+    if (REDUCED_MOTION.matches) return;
+
+    const prev = flashing.get(frameEl);
+    if (prev) prev.cancel();
+    const run = frameEl.animate([{ boxShadow: 'var(--star-glow-flash)', offset: 0.2 }], { duration: FLASH_MS, easing: 'ease-out' });
+    flashing.set(frameEl, run);
+    run.onfinish = run.oncancel = () => { if (flashing.get(frameEl) === run) flashing.delete(frameEl); };
+
+    const r = starBtn.getBoundingClientRect();
+    const halo = document.createElement('i');
+    halo.className = 'like-flash-halo';
+    halo.style.left = (r.left + r.width / 2) + 'px';
+    halo.style.top = (r.top + r.height / 2) + 'px';
+    document.body.appendChild(halo);
+    const spread = halo.animate([
+      { transform: 'scale(0.4)', opacity: 0.9 },
+      { transform: 'scale(3)', opacity: 0 }
+    ], { duration: FLASH_MS, easing: 'ease-out' });
+    spread.onfinish = spread.oncancel = () => halo.remove();
+  }
+
   function initPostCards(root) {
     root.querySelectorAll('.post-summary').forEach(card => {
       setCardLikeCount(card, parseInt(card.querySelector('.feed-like-count').textContent));
@@ -47,7 +78,10 @@
             return;
           }
           const data = await response.json();
-          setCardLiked(btn.closest('.post-summary'), data.liked);
+          const card = btn.closest('.post-summary');
+          setCardLiked(card, data.liked);
+          // 단계를 먼저 갱신한 뒤라 돌아오는 밝기가 새 단계의 빛이다. 휴대폰 폭에는 효과가 없다
+          if (data.liked && window.innerWidth > window.PHONE_MAX) flashLike(btn, card.querySelector(':scope > .post-card'));
         } catch (err) { console.error(err); showToast('좋아요 처리 중 오류가 발생했습니다.', 'error'); }
       });
     });
@@ -69,4 +103,5 @@
   window.starLevel = starLevel;
   window.initPostCards = initPostCards;
   window.setCardLiked = setCardLiked;
+  window.flashLike = flashLike;
 })();
