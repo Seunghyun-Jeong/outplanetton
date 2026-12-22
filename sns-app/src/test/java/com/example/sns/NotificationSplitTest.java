@@ -13,9 +13,9 @@ import com.example.messages.notification.NotificationType;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.push.PushSocketHandler;
-import com.example.sns.repository.PostRepository;
 import com.example.sns.service.PostService;
 import com.example.sns.support.FakeSocketSession;
+import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import com.jayway.jsonpath.JsonPath;
 import java.io.File;
@@ -123,13 +123,13 @@ class NotificationSplitTest {
     private PushSocketHandler socketHandler;
 
     @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private PostService postService;
 
     @Autowired
     private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private Process notificationApp;
@@ -152,7 +152,7 @@ class NotificationSplitTest {
     void 따로_띄운_알림_앱에_저장된다() throws Exception {
         User author = testUsers.create("sauthor");
         User actor = testUsers.create("sactor");
-        Post post = createPost(author);
+        Post post = testPosts.create(author);
         FakeSocketSession session = FakeSocketSession.connect(socketHandler, author.getId());
 
         like(actor, post);
@@ -181,7 +181,7 @@ class NotificationSplitTest {
     void 멈춘_동안의_알림은_다시_켜면_들어온다() throws Exception {
         User author = testUsers.create("pauthor");
         User actor = testUsers.create("pactor");
-        Post post = createPost(author);
+        Post post = testPosts.create(author);
         stop();
 
         like(actor, post);
@@ -291,15 +291,6 @@ class NotificationSplitTest {
 
     private void send(User recipient, NotificationEvent event) {
         kafkaTemplate.send(NotificationTopic.NAME, recipient.getId().toString(), eventJson.write(event));
-    }
-
-    private Post createPost(User writer) {
-        Post p = new Post();
-        p.setAuthor(writer);
-        p.setContent("글");
-        p.setImageUrl("/uploads/test.png");
-        p.setCreatedAt(LocalDateTime.now());
-        return postRepository.save(p);
     }
 
     private static int freePort() {

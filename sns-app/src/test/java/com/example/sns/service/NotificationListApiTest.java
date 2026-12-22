@@ -22,6 +22,7 @@ import com.example.sns.exception.NotificationUnavailableException;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -79,12 +80,15 @@ class NotificationListApiTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @Autowired
+    private TestPosts testPosts;
+
     @Test
     @DisplayName("프로필 사진과 댓글 내용은 지금 값이 보인다")
     void 지금_값을_보여_준다() throws Exception {
         User me = testUsers.create("lme");
         User actor = testUsers.create("lactor");
-        Post post = createPost(me);
+        Post post = testPosts.create(me);
         Comment comment = createComment(post, actor, "처음 내용");
         given(me, item(NotificationType.COMMENT, actor, post, comment));
         entityManager.flush();
@@ -112,8 +116,8 @@ class NotificationListApiTest {
         User actor = testUsers.create("lactor");
         User gone = testUsers.create("lgone");
         User suspended = testUsers.create("lbanned");
-        Post post = createPost(me);
-        Post deletedPost = createPost(me);
+        Post post = testPosts.create(me);
+        Post deletedPost = testPosts.create(me);
         Comment deletedComment = createComment(post, actor, "지울 댓글");
         given(me,
                 item(NotificationType.FOLLOW, actor, null, null),
@@ -212,7 +216,7 @@ class NotificationListApiTest {
     private void addCommentNotifications(User me, List<NotificationItem> notifications, int from, int to) {
         for (int i = from; i < to; i++) {
             User actor = testUsers.create("lq" + i);
-            Post post = createPost(me);
+            Post post = testPosts.create(me);
             Comment comment = createComment(post, actor, "댓글" + i);
             notifications.add(item(NotificationType.COMMENT, actor, post, comment));
         }
@@ -232,15 +236,6 @@ class NotificationListApiTest {
     private ResultActions list(User user) throws Exception {
         return mockMvc.perform(get("/api/notifications").cookie(testUsers.cookie(user)))
                 .andExpect(status().isOk());
-    }
-
-    private Post createPost(User writer) {
-        Post p = new Post();
-        p.setAuthor(writer);
-        p.setContent("글");
-        p.setImageUrl("/uploads/test.png");
-        p.setCreatedAt(LocalDateTime.now());
-        return postRepository.save(p);
     }
 
     private Comment createComment(Post post, User writer, String content) {

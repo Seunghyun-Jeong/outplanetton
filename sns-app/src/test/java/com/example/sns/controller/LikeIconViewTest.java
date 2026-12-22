@@ -8,7 +8,7 @@ import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.CommentRepository;
-import com.example.sns.repository.PostRepository;
+import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import java.time.LocalDateTime;
 import java.util.regex.Pattern;
@@ -35,18 +35,18 @@ class LikeIconViewTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private CommentRepository commentRepository;
 
     @Autowired
     private TestUsers testUsers;
 
+    @Autowired
+    private TestPosts testPosts;
+
     @Test
     @DisplayName("피드 카드의 글 좋아요는 별이고 하트가 없다")
     void 피드_카드는_별() throws Exception {
-        savePost(testUsers.create("starwriter"));
+        testPosts.create(testUsers.create("starwriter"));
 
         String main = mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
@@ -60,7 +60,7 @@ class LikeIconViewTest {
     @DisplayName("상세 모달의 글 좋아요와 댓글 좋아요는 모두 별이고 하트가 없다")
     void 모달은_글과_댓글_모두_별() throws Exception {
         User writer = testUsers.create("starmodal");
-        Post post = savePost(writer);
+        Post post = testPosts.create(writer);
         Comment comment = new Comment();
         comment.setPost(post);
         comment.setAuthor(writer);
@@ -74,13 +74,6 @@ class LikeIconViewTest {
 
         assertThat(count(modal, "ic-star")).isEqualTo(2);
         assertThat(count(modal, "ic-heart")).isZero();
-    }
-
-    private Post savePost(User writer) {
-        Post post = new Post();
-        post.setContent("게시글");
-        post.setAuthor(writer);
-        return postRepository.save(post);
     }
 
     private int count(String html, String token) {

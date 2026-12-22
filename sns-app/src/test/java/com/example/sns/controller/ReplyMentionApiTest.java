@@ -12,9 +12,9 @@ import com.example.sns.entity.User;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
-import com.example.sns.util.JwtUtil;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
-import jakarta.servlet.http.Cookie;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,7 +24,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Sort;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
@@ -58,13 +57,13 @@ class ReplyMentionApiTest {
     private CommentRepository commentRepository;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
-    private JwtUtil jwtUtil;
-
-    @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
 
     private User poster;      // 게시글 작성자
     private User commenter;   // 원 댓글 작성자
@@ -74,15 +73,11 @@ class ReplyMentionApiTest {
 
     @BeforeEach
     void setUp() {
-        poster = createUser("poster");
-        commenter = createUser("commenter");
-        replier = createUser("replier");
+        poster = testUsers.create("poster");
+        commenter = testUsers.create("commenter");
+        replier = testUsers.create("replier");
 
-        post = new Post();
-        post.setContent("게시글");
-        post.setImageUrl("/uploads/test.png");
-        post.setAuthor(poster);
-        post = postRepository.save(post);
+        post = testPosts.create(poster);
 
         rootComment = new Comment();
         rootComment.setPost(post);
@@ -90,19 +85,6 @@ class ReplyMentionApiTest {
         rootComment.setContent("원 댓글");
         rootComment.setCreatedAt(LocalDateTime.now());
         rootComment = commentRepository.save(rootComment);
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword(passwordEncoder.encode("Test1234!"));
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
-    }
-
-    private Cookie cookieOf(User user) {
-        return new Cookie("JWT_TOKEN",
-                jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name()));
     }
 
     /** 댓글 등록 요청 본문 */
@@ -116,7 +98,7 @@ class ReplyMentionApiTest {
         String body = commentBody(content, parentId);
 
         mockMvc.perform(post("/api/posts/{postId}/comments", post.getId())
-                        .cookie(cookieOf(author))
+                        .cookie(testUsers.cookie(author))
                         .contentType("application/json")
                         .content(body))
                 .andExpect(status().isOk());
@@ -262,7 +244,7 @@ class ReplyMentionApiTest {
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .delete("/api/posts/{postId}/comments/{id}", post.getId(), rootComment.getId())
-                        .cookie(cookieOf(commenter)))
+                        .cookie(testUsers.cookie(commenter)))
                 .andExpect(status().isOk());
 
         assertThat(commentsOfPost()).isEmpty();
@@ -271,14 +253,10 @@ class ReplyMentionApiTest {
     @Test
     @DisplayName("다른 게시글의 댓글에는 답글을 달 수 없다")
     void 다른_게시글의_댓글에는_답글을_못_단다() throws Exception {
-        Post another = new Post();
-        another.setContent("다른 게시글");
-        another.setImageUrl("/uploads/other.png");
-        another.setAuthor(poster);
-        another = postRepository.save(another);
+        Post another = testPosts.create(poster, "다른 게시글");
 
         mockMvc.perform(post("/api/posts/{postId}/comments", another.getId())
-                        .cookie(cookieOf(replier))
+                        .cookie(testUsers.cookie(replier))
                         .contentType("application/json")
                         .content(commentBody("답글", rootComment.getId())))
                 .andExpect(status().isBadRequest());

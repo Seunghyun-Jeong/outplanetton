@@ -6,11 +6,10 @@ import com.example.sns.dto.FeedPageDto;
 import com.example.sns.dto.FeedQuery;
 import com.example.sns.dto.PostSummaryDto;
 import com.example.sns.entity.Follow;
-import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.FollowRepository;
-import com.example.sns.repository.PostRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDateTime;
@@ -47,12 +46,6 @@ class FeedPageTest {
     private HashtagService hashtagService;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private FollowRepository followRepository;
 
     @Autowired
@@ -61,11 +54,17 @@ class FeedPageTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
+
     private User writer;
 
     @BeforeEach
     void setUp() {
-        writer = createUser("writer");
+        writer = testUsers.create("writer");
     }
 
     @Test
@@ -73,12 +72,12 @@ class FeedPageTest {
     void 새_글이_올라와도_밀리지_않는다() {
         LocalDateTime base = LocalDateTime.now().minusHours(1);
         for (int i = 0; i < 25; i++) {
-            createPost(writer, "old " + i, base.plusMinutes(i));
+            testPosts.create(writer, "old " + i, base.plusMinutes(i));
         }
         flushAndClear();
 
         FeedPageDto first = postService.getFeed(all(), null, null);
-        createPost(writer, "new while reading", LocalDateTime.now());
+        testPosts.create(writer, "new while reading", LocalDateTime.now());
         flushAndClear();
         PostSummaryDto last = lastOf(first);
         FeedPageDto second = postService.getFeed(all(), LocalDateTime.parse(last.getCreatedAt()), last.getId());
@@ -94,7 +93,7 @@ class FeedPageTest {
         LocalDateTime sameTime = LocalDateTime.now();
         List<Long> written = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
-            written.add(createPost(writer, "post " + i, sameTime).getId());
+            written.add(testPosts.create(writer, "post " + i, sameTime).getId());
         }
         flushAndClear();
 
@@ -113,14 +112,14 @@ class FeedPageTest {
     @Test
     @DisplayName("팔로잉 피드에는 내 글과 내가 팔로우한 사람의 글만 나온다")
     void 팔로잉_피드에는_팔로우한_사람과_내_글만_나온다() {
-        User me = createUser("me");
-        User followed = createUser("followed");
-        User stranger = createUser("stranger");
+        User me = testUsers.create("me");
+        User followed = testUsers.create("followed");
+        User stranger = testUsers.create("stranger");
         follow(me, followed);
         LocalDateTime now = LocalDateTime.now();
-        createPost(me, "mine", now);
-        createPost(followed, "followed", now.plusSeconds(1));
-        createPost(stranger, "stranger", now.plusSeconds(2));
+        testPosts.create(me, "mine", now);
+        testPosts.create(followed, "followed", now.plusSeconds(1));
+        testPosts.create(stranger, "stranger", now.plusSeconds(2));
         flushAndClear();
 
         FeedPageDto page = postService.getFeed(following(me), null, null);
@@ -144,9 +143,9 @@ class FeedPageTest {
     void 해시태그_피드를_이어서_받는다() {
         LocalDateTime base = LocalDateTime.now();
         for (int i = 0; i < 12; i++) {
-            hashtagService.syncTags(createPost(writer, "#spring " + i, base.plusSeconds(i)));
+            hashtagService.syncTags(testPosts.create(writer, "#spring " + i, base.plusSeconds(i)));
         }
-        createPost(writer, "태그 없음", base.plusSeconds(20));
+        testPosts.create(writer, "태그 없음", base.plusSeconds(20));
         flushAndClear();
 
         FeedPageDto first = postService.getFeed(FeedQuery.of(null, "spring", null, null), null, null);
@@ -161,11 +160,11 @@ class FeedPageTest {
 
     /** n명을 팔로우하는 사람을 만들고(각자 글 하나), 팔로잉 피드 첫 묶음에 나간 쿼리 수를 센다 */
     private long countFollowingFeedQueries(int n) {
-        User me = createUser("m" + n);
+        User me = testUsers.create("m" + n);
         for (int i = 0; i < n; i++) {
-            User other = createUser("o" + n + "_" + i);
+            User other = testUsers.create("o" + n + "_" + i);
             follow(me, other);
-            createPost(other, "글", LocalDateTime.now());
+            testPosts.create(other);
         }
         flushAndClear();
 
@@ -191,15 +190,6 @@ class FeedPageTest {
         return page.getPosts().stream().map(PostSummaryDto::getId).toList();
     }
 
-    private Post createPost(User author, String content, LocalDateTime createdAt) {
-        Post post = new Post();
-        post.setAuthor(author);
-        post.setContent(content);
-        post.setImageUrl("/uploads/test.png");
-        post.setCreatedAt(createdAt);
-        return postRepository.save(post);
-    }
-
     private void follow(User follower, User following) {
         Follow follow = new Follow();
         follow.setFollower(follower);
@@ -210,13 +200,5 @@ class FeedPageTest {
     private void flushAndClear() {
         entityManager.flush();
         entityManager.clear();
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }

@@ -4,10 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
-import com.example.sns.repository.PostRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDateTime;
@@ -45,22 +44,22 @@ class ProfilePageTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private EntityManager entityManager;
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
+
     @Test
     @DisplayName("프로필은 12장만 그리고 게시물 수는 전체를 세며, 마지막 카드 다음부터 그 사람의 글만 이어 받는다")
     void 열두_장씩_이어_받는다() throws Exception {
-        User writer = createUser("writer");
-        User other = createUser("other");
+        User writer = testUsers.create("writer");
+        User other = testUsers.create("other");
         writePosts(writer, 15);
         writePosts(other, 5);
 
@@ -101,7 +100,7 @@ class ProfilePageTest {
     }
 
     private long countProfileQueries(String username, int postCount) throws Exception {
-        User writer = createUser(username);
+        User writer = testUsers.create(username);
         writePosts(writer, postCount);
         entityManager.flush();
         entityManager.clear();
@@ -115,12 +114,7 @@ class ProfilePageTest {
     private void writePosts(User author, int count) {
         LocalDateTime base = LocalDateTime.now().minusDays(1);
         for (int i = 0; i < count; i++) {
-            Post post = new Post();
-            post.setAuthor(author);
-            post.setContent(author.getUsername() + " " + i);
-            post.setImageUrl("/uploads/test.png");
-            post.setCreatedAt(base.plusMinutes(i));
-            postRepository.save(post);
+            testPosts.create(author, author.getUsername() + " " + i, base.plusMinutes(i));
         }
     }
 
@@ -128,13 +122,5 @@ class ProfilePageTest {
         Matcher matcher = attribute.matcher(tag);
         assertThat(matcher.find()).isTrue();
         return matcher.group(1);
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }

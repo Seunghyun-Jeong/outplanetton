@@ -9,7 +9,7 @@ import com.example.sns.entity.ChatRoom;
 import com.example.sns.entity.User;
 import com.example.sns.repository.ChatMessageRepository;
 import com.example.sns.repository.ChatRoomRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -38,9 +38,6 @@ class ChatMessagePageTest {
     private ChatService chatService;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
     private ChatRoomRepository chatRoomRepository;
 
     @Autowired
@@ -49,14 +46,17 @@ class ChatMessagePageTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private TestUsers testUsers;
+
     private User alice;
     private User bob;
     private Long roomId;
 
     @BeforeEach
     void setUp() {
-        alice = createUser("alice");
-        bob = createUser("bob");
+        alice = testUsers.create("alice");
+        bob = testUsers.create("bob");
         roomId = chatService.openRoom(alice.getId(), bob.getId());
     }
 
@@ -117,13 +117,5 @@ class ChatMessagePageTest {
 
     private List<Long> ids(ChatMessagePageDto page) {
         return page.getMessages().stream().map(ChatMessageDto::getId).toList();
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }

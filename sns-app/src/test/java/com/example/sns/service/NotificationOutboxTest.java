@@ -9,7 +9,6 @@ import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 
-
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.DeletedTarget;
 import com.example.messages.notification.NotificationEvent.DeletedTarget.Kind;
@@ -24,6 +23,8 @@ import com.example.sns.repository.NotificationOutboxRepository;
 import com.example.sns.repository.PostLikeRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -115,6 +116,12 @@ class NotificationOutboxTest {
     @Autowired
     private LockProvider lockProvider;
 
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
+
     // Spring Boot가 KafkaTemplate<?, ?>로 등록해서 KafkaTemplate<String, String>으로는 감쌀 빈을 못 찾는다
     @SuppressWarnings("rawtypes")
     @MockitoSpyBean
@@ -131,11 +138,11 @@ class NotificationOutboxTest {
         // 다른 테스트가 커밋하고 남긴 줄이 릴레이에 섞이지 않게 비우고 시작한다
         outboxRepository.deleteAllInBatch();
 
-        author = createUser("obauthor");
-        other = createUser("obother");
-        liker = createUser("obliker");
-        post = createPost(author);
-        otherPost = createPost(other);
+        author = testUsers.create("obauthor");
+        other = testUsers.create("obother");
+        liker = testUsers.create("obliker");
+        post = testPosts.create(author);
+        otherPost = testPosts.create(other);
     }
 
     @AfterEach
@@ -351,22 +358,5 @@ class NotificationOutboxTest {
             }
             return records;
         }
-    }
-
-    private Post createPost(User writer) {
-        Post p = new Post();
-        p.setAuthor(writer);
-        p.setContent("글");
-        p.setImageUrl("/uploads/test.png");
-        p.setCreatedAt(LocalDateTime.now());
-        return postRepository.save(p);
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }

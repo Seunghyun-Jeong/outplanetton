@@ -11,8 +11,8 @@ import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.exception.NotFoundException;
 import com.example.sns.repository.CommentRepository;
-import com.example.sns.repository.PostRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -39,27 +39,24 @@ class CommentPageTest {
     private PostService postService;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private CommentRepository commentRepository;
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
 
     private User writer;
     private Post post;
 
     @BeforeEach
     void setUp() {
-        writer = createUser("writer");
-        post = new Post();
-        post.setContent("게시글");
-        post.setAuthor(writer);
-        post = postRepository.save(post);
+        writer = testUsers.create("writer");
+        post = testPosts.create(writer);
     }
 
     @Test
@@ -127,10 +124,7 @@ class CommentPageTest {
     @DisplayName("방금 쓴 댓글 하나를 받을 수 있고, 다른 게시글 주소로는 찾을 수 없다")
     void 댓글_하나를_받는다() {
         Comment root = createComment(null, LocalDateTime.now());
-        Post other = new Post();
-        other.setContent("다른 게시글");
-        other.setAuthor(writer);
-        Long otherPostId = postRepository.save(other).getId();
+        Long otherPostId = testPosts.create(writer, "다른 게시글").getId();
         flushAndClear();
 
         assertThat(postService.getComment(post.getId(), root.getId(), writer.getId()).getId())
@@ -152,13 +146,5 @@ class CommentPageTest {
     private void flushAndClear() {
         entityManager.flush();
         entityManager.clear();
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }

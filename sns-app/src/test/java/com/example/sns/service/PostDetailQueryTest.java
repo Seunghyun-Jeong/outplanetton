@@ -8,8 +8,8 @@ import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.CommentRepository;
-import com.example.sns.repository.PostRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDateTime;
@@ -40,12 +40,6 @@ class PostDetailQueryTest {
     private PostService postService;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private CommentRepository commentRepository;
 
     @Autowired
@@ -53,6 +47,12 @@ class PostDetailQueryTest {
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
 
     @Test
     @DisplayName("게시글 상세는 댓글과 작성자가 늘어도 쿼리 수가 같다")
@@ -68,12 +68,12 @@ class PostDetailQueryTest {
     @Test
     @DisplayName("원 댓글은 최신순이고, 같은 시각에 쓴 댓글은 나중에 쓴 것이 위에 온다")
     void 원_댓글은_최신순으로_나온다() {
-        User poster = createUser("poster");
-        Post post = createPost(poster);
+        User poster = testUsers.create("poster");
+        Post post = testPosts.create(poster);
 
         LocalDateTime sameTime = LocalDateTime.now();
         for (String name : List.of("first", "second", "third")) {
-            createComment(post, createUser(name), sameTime);
+            createComment(post, testUsers.create(name), sameTime);
         }
         entityManager.flush();
         entityManager.clear();
@@ -87,10 +87,10 @@ class PostDetailQueryTest {
 
     /** 작성자가 모두 다른 원 댓글을 commentCount개 단 게시글을 만들고, 상세 조회에 나간 쿼리 수를 센다 */
     private long countDetailQueries(int commentCount) {
-        User poster = createUser("p" + commentCount);
-        Post post = createPost(poster);
+        User poster = testUsers.create("p" + commentCount);
+        Post post = testPosts.create(poster);
         for (int i = 0; i < commentCount; i++) {
-            createComment(post, createUser("c" + commentCount + "_" + i), LocalDateTime.now());
+            createComment(post, testUsers.create("c" + commentCount + "_" + i), LocalDateTime.now());
         }
 
         // 저장한 엔티티가 영속성 컨텍스트에 남아 있으면 조회 쿼리가 나가지 않으므로 비운다
@@ -103,13 +103,6 @@ class PostDetailQueryTest {
         return statistics.getPrepareStatementCount();
     }
 
-    private Post createPost(User author) {
-        Post post = new Post();
-        post.setContent("게시글");
-        post.setAuthor(author);
-        return postRepository.save(post);
-    }
-
     private void createComment(Post post, User author, LocalDateTime createdAt) {
         Comment comment = new Comment();
         comment.setPost(post);
@@ -117,13 +110,5 @@ class PostDetailQueryTest {
         comment.setContent("댓글");
         comment.setCreatedAt(createdAt);
         commentRepository.save(comment);
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }

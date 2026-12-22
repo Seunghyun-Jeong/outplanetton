@@ -3,8 +3,8 @@ package com.example.sns.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.sns.entity.User;
-import com.example.sns.repository.UserRepository;
 import com.example.sns.service.RefreshTokenService;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.http.Cookie;
@@ -43,13 +43,13 @@ class RefreshQueryCountTest {
     private RefreshTokenService refreshTokenService;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
     private EntityManager entityManager;
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private TestUsers testUsers;
 
     @AfterEach
     void clearAuthentication() {
@@ -59,11 +59,7 @@ class RefreshQueryCountTest {
     @Test
     @DisplayName("리프레시 토큰으로 다시 들어오면 조회, 교체 표시, 새 토큰 저장 세 번으로 끝난다")
     void 리프레시로_갱신하면_쿼리_세_번() throws Exception {
-        User user = new User();
-        user.setUsername("tester");
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        userRepository.save(user);
+        User user = testUsers.create("tester");
         String raw = refreshTokenService.issue(user);
         entityManager.flush();
         entityManager.clear();

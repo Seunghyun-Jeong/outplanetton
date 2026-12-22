@@ -7,8 +7,8 @@ import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.CommentRepository;
-import com.example.sns.repository.PostRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDateTime;
@@ -39,12 +39,6 @@ class AdminCommentQueryTest {
     private CommentService commentService;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private CommentRepository commentRepository;
 
     @Autowired
@@ -53,14 +47,20 @@ class AdminCommentQueryTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
+
     @Test
     @DisplayName("댓글마다 달린 글과 그 글의 작성자를 함께 최신순으로 보여준다")
     void 댓글과_원문_글을_함께_보여준다() {
-        User target = createUser("target");
-        User alice = createUser("alice");
-        User bob = createUser("bob");
-        Post alicePost = createPost(alice, "alice 글");
-        Post bobPost = createPost(bob, "bob 글");
+        User target = testUsers.create("target");
+        User alice = testUsers.create("alice");
+        User bob = testUsers.create("bob");
+        Post alicePost = testPosts.create(alice, "alice 글");
+        Post bobPost = testPosts.create(bob, "bob 글");
         LocalDateTime now = LocalDateTime.now();
         createComment(target, alicePost, "첫 댓글", now);
         createComment(target, bobPost, "둘째 댓글", now.plusSeconds(1));
@@ -88,9 +88,9 @@ class AdminCommentQueryTest {
 
     /** 서로 다른 n명이 쓴 글 n개에 댓글을 하나씩 단 사람을 만들고, 그 사람의 댓글을 읽을 때 나간 쿼리 수를 센다 */
     private long countQueries(int n) {
-        User target = createUser("t" + n);
+        User target = testUsers.create("t" + n);
         for (int i = 0; i < n; i++) {
-            Post post = createPost(createUser("w" + n + "_" + i), "글 " + i);
+            Post post = testPosts.create(testUsers.create("w" + n + "_" + i), "글 " + i);
             createComment(target, post, "댓글 " + i, LocalDateTime.now());
         }
         flushAndClear();
@@ -110,25 +110,8 @@ class AdminCommentQueryTest {
         commentRepository.save(comment);
     }
 
-    private Post createPost(User author, String content) {
-        Post post = new Post();
-        post.setAuthor(author);
-        post.setContent(content);
-        post.setImageUrl("/uploads/test.png");
-        post.setCreatedAt(LocalDateTime.now());
-        return postRepository.save(post);
-    }
-
     private void flushAndClear() {
         entityManager.flush();
         entityManager.clear();
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }

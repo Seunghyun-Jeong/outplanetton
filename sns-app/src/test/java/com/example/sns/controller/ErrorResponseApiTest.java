@@ -11,9 +11,8 @@ import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.CommentRepository;
-import com.example.sns.repository.PostRepository;
-import com.example.sns.repository.UserRepository;
-import com.example.sns.util.JwtUtil;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,7 +21,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,19 +43,13 @@ class ErrorResponseApiTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private CommentRepository commentRepository;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
+    private TestUsers testUsers;
 
     @Autowired
-    private JwtUtil jwtUtil;
+    private TestPosts testPosts;
 
     private User author;
     private User stranger;
@@ -68,16 +60,12 @@ class ErrorResponseApiTest {
 
     @BeforeEach
     void setUp() {
-        author = createUser("author1");
-        stranger = createUser("stranger1");
-        authorCookie = createCookie(author);
-        strangerCookie = createCookie(stranger);
+        author = testUsers.create("author1");
+        stranger = testUsers.create("stranger1");
+        authorCookie = testUsers.cookie(author);
+        strangerCookie = testUsers.cookie(stranger);
 
-        post = new Post();
-        post.setContent("본문");
-        post.setImageUrl("/uploads/test.png");
-        post.setAuthor(author);
-        post = postRepository.save(post);
+        post = testPosts.create(author);
 
         comment = new Comment();
         comment.setContent("댓글");
@@ -207,18 +195,5 @@ class ErrorResponseApiTest {
 
     private String contentJson(String content) {
         return "{\"content\":\"" + content + "\"}";
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword(passwordEncoder.encode("Test1234!"));
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
-    }
-
-    private Cookie createCookie(User user) {
-        return new Cookie("JWT_TOKEN",
-                jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name()));
     }
 }

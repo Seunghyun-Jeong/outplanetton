@@ -10,8 +10,8 @@ import com.example.sns.entity.User;
 import com.example.sns.repository.CommentLikeRepository;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.PostLikeRepository;
-import com.example.sns.repository.PostRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDateTime;
@@ -39,12 +39,6 @@ class LikeFetchTest {
     private static final int LIKES = 10;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private CommentRepository commentRepository;
 
     @Autowired
@@ -59,16 +53,17 @@ class LikeFetchTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
+
     @Test
     @DisplayName("좋아요 10개를 읽어도 누른 사람을 따로 읽지 않아 쿼리 1번이다")
     void 좋아요_목록은_한_번에_읽힌다() {
-        User writer = createUser("writer");
-        Post post = new Post();
-        post.setAuthor(writer);
-        post.setContent("글");
-        post.setImageUrl("/uploads/test.png");
-        post.setCreatedAt(LocalDateTime.now());
-        postRepository.save(post);
+        User writer = testUsers.create("writer");
+        Post post = testPosts.create(writer);
         Comment comment = new Comment();
         comment.setAuthor(writer);
         comment.setPost(post);
@@ -77,7 +72,7 @@ class LikeFetchTest {
         commentRepository.save(comment);
 
         for (int i = 0; i < LIKES; i++) {
-            User liker = createUser("liker" + i);
+            User liker = testUsers.create("liker" + i);
             PostLike postLike = new PostLike();
             postLike.setPost(post);
             postLike.setUser(liker);
@@ -109,13 +104,5 @@ class LikeFetchTest {
         statistics.clear();
         read.run();
         return statistics.getPrepareStatementCount();
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }

@@ -7,8 +7,8 @@ import com.example.sns.entity.Follow;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.FollowRepository;
-import com.example.sns.repository.PostRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,16 +35,16 @@ class NewPostCheckTest {
     private HashtagService hashtagService;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private FollowRepository followRepository;
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
 
     private User me;
     private User followed;
@@ -53,15 +53,15 @@ class NewPostCheckTest {
 
     @BeforeEach
     void setUp() {
-        me = createUser("me");
-        followed = createUser("followed");
-        stranger = createUser("stranger");
+        me = testUsers.create("me");
+        followed = testUsers.create("followed");
+        stranger = testUsers.create("stranger");
         Follow follow = new Follow();
         follow.setFollower(me);
         follow.setFollowing(followed);
         followRepository.save(follow);
 
-        top = createPost(followed, "#spring 맨 위", LocalDateTime.now().minusMinutes(1));
+        top = testPosts.create(followed, "#spring 맨 위", LocalDateTime.now().minusMinutes(1));
         hashtagService.syncTags(top);
     }
 
@@ -77,13 +77,13 @@ class NewPostCheckTest {
     @Test
     @DisplayName("전체 피드는 누구 글이든 새 글이 있으면 있다고 답하지만, 정지된 사람의 글은 세지 않는다")
     void 전체_피드_새_글() {
-        User suspended = createUser("banned");
+        User suspended = testUsers.create("banned");
         suspended.setSuspendedUntil(LocalDateTime.now().plusDays(1));
-        createPost(suspended, "정지된 사람의 새 글", LocalDateTime.now());
+        testPosts.create(suspended, "정지된 사람의 새 글", LocalDateTime.now());
         flush();
         assertThat(hasNew(FeedQuery.of("all", null, null, me.getId()))).isFalse();
 
-        createPost(stranger, "새 글", LocalDateTime.now());
+        testPosts.create(stranger, "새 글", LocalDateTime.now());
         flush();
         assertThat(hasNew(FeedQuery.of("all", null, null, me.getId()))).isTrue();
     }
@@ -91,11 +91,11 @@ class NewPostCheckTest {
     @Test
     @DisplayName("팔로잉 피드는 팔로우한 사람의 새 글만 센다")
     void 팔로잉_피드_새_글() {
-        createPost(stranger, "모르는 사람의 새 글", LocalDateTime.now());
+        testPosts.create(stranger, "모르는 사람의 새 글", LocalDateTime.now());
         flush();
         assertThat(hasNew(FeedQuery.of("following", null, null, me.getId()))).isFalse();
 
-        createPost(followed, "팔로우한 사람의 새 글", LocalDateTime.now());
+        testPosts.create(followed, "팔로우한 사람의 새 글", LocalDateTime.now());
         flush();
         assertThat(hasNew(FeedQuery.of("following", null, null, me.getId()))).isTrue();
     }
@@ -103,11 +103,11 @@ class NewPostCheckTest {
     @Test
     @DisplayName("해시태그 피드는 그 태그가 달린 새 글만 센다")
     void 해시태그_피드_새_글() {
-        createPost(stranger, "태그 없는 새 글", LocalDateTime.now());
+        testPosts.create(stranger, "태그 없는 새 글", LocalDateTime.now());
         flush();
         assertThat(hasNew(FeedQuery.of(null, "spring", null, me.getId()))).isFalse();
 
-        hashtagService.syncTags(createPost(stranger, "#spring 새 글", LocalDateTime.now()));
+        hashtagService.syncTags(testPosts.create(stranger, "#spring 새 글", LocalDateTime.now()));
         flush();
         assertThat(hasNew(FeedQuery.of(null, "spring", null, me.getId()))).isTrue();
     }
@@ -124,25 +124,8 @@ class NewPostCheckTest {
         return postService.hasNewPosts(query, top.getCreatedAt(), top.getId());
     }
 
-    private Post createPost(User author, String content, LocalDateTime createdAt) {
-        Post post = new Post();
-        post.setAuthor(author);
-        post.setContent(content);
-        post.setImageUrl("/uploads/test.png");
-        post.setCreatedAt(createdAt);
-        return postRepository.save(post);
-    }
-
     private void flush() {
         entityManager.flush();
         entityManager.clear();
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }

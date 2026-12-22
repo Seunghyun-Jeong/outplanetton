@@ -13,7 +13,7 @@ import com.example.sns.entity.User;
 import com.example.sns.repository.ReportRepository;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.ReportService;
-import com.example.sns.util.JwtUtil;
+import com.example.sns.support.TestUsers;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,10 +48,7 @@ class ReportApiTest {
     private ReportService reportService;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
-    private JwtUtil jwtUtil;
+    private TestUsers testUsers;
 
     private User reporter;
     private User target;
@@ -62,24 +58,11 @@ class ReportApiTest {
 
     @BeforeEach
     void setUp() {
-        reporter = createUser("reporter1", User.Role.USER);
-        target = createUser("target1", User.Role.USER);
-        admin = createUser("admin1", User.Role.ADMIN);
-        reporterCookie = createCookie(reporter);
-        adminCookie = createCookie(admin);
-    }
-
-    private User createUser(String username, User.Role role) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword(passwordEncoder.encode("Test1234!"));
-        user.setRole(role);
-        return userRepository.save(user);
-    }
-
-    private Cookie createCookie(User user) {
-        return new Cookie("JWT_TOKEN",
-                jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name()));
+        reporter = testUsers.create("reporter1", User.Role.USER);
+        target = testUsers.create("target1", User.Role.USER);
+        admin = testUsers.create("admin1", User.Role.ADMIN);
+        reporterCookie = testUsers.cookie(reporter);
+        adminCookie = testUsers.cookie(admin);
     }
 
     private String body(String reason, String detail) {
@@ -145,8 +128,8 @@ class ReportApiTest {
     @Test
     @DisplayName("여러 명이 한 명을 신고하면 목록에 줄이 늘지 않고 건수만 올라간다")
     void 피신고자별로_묶인다() {
-        User second = createUser("reporter2", User.Role.USER);
-        User third = createUser("reporter3", User.Role.USER);
+        User second = testUsers.create("reporter2", User.Role.USER);
+        User third = testUsers.create("reporter3", User.Role.USER);
 
         reportService.report(reporter.getId(), target.getId(), "SPAM", "도배");
         reportService.report(second.getId(), target.getId(), "ABUSE", "욕설");
@@ -164,8 +147,8 @@ class ReportApiTest {
     @Test
     @DisplayName("신고를 많이 받은 유저가 목록 위로 온다")
     void 건수가_많은_순서로_정렬된다() {
-        User other = createUser("target2", User.Role.USER);
-        User second = createUser("reporter2", User.Role.USER);
+        User other = testUsers.create("target2", User.Role.USER);
+        User second = testUsers.create("reporter2", User.Role.USER);
 
         reportService.report(reporter.getId(), other.getId(), "SPAM", null);
         reportService.report(reporter.getId(), target.getId(), "SPAM", null);
@@ -202,7 +185,7 @@ class ReportApiTest {
     @Test
     @DisplayName("한 사람에게 제재와 반려가 섞여 있으면 완료 목록 한 줄에 둘 다 표시된다")
     void 완료_목록은_제재와_반려를_나눠_센다() throws Exception {
-        User second = createUser("reporter2", User.Role.USER);
+        User second = testUsers.create("reporter2", User.Role.USER);
         reportService.report(reporter.getId(), target.getId(), "SPAM", "도배");
         reportService.report(second.getId(), target.getId(), "ABUSE", "욕설");
 
@@ -253,7 +236,7 @@ class ReportApiTest {
     @Test
     @DisplayName("신고를 한 건만 반려해도 나머지는 대기로 남는다")
     void 개별_반려는_나머지에_영향이_없다() throws Exception {
-        User second = createUser("reporter2", User.Role.USER);
+        User second = testUsers.create("reporter2", User.Role.USER);
         reportService.report(reporter.getId(), target.getId(), "SPAM", "도배");
         reportService.report(second.getId(), target.getId(), "ABUSE", "욕설");
 

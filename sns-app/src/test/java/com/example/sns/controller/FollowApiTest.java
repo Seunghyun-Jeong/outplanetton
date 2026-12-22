@@ -15,8 +15,7 @@ import com.example.messages.notification.NotificationType;
 import com.example.sns.entity.Follow;
 import com.example.sns.entity.User;
 import com.example.sns.repository.FollowRepository;
-import com.example.sns.repository.UserRepository;
-import com.example.sns.util.JwtUtil;
+import com.example.sns.support.TestUsers;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.time.LocalDateTime;
@@ -26,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
@@ -49,16 +47,10 @@ class FollowApiTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
     private FollowRepository followRepository;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
-    private JwtUtil jwtUtil;
+    private TestUsers testUsers;
 
     private User me;
     private User other;
@@ -66,22 +58,9 @@ class FollowApiTest {
 
     @BeforeEach
     void setUp() {
-        me = createUser("tester1");
-        other = createUser("tester2");
-        myCookie = createCookie(me);
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword(passwordEncoder.encode("Test1234!"));
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
-    }
-
-    private Cookie createCookie(User user) {
-        return new Cookie("JWT_TOKEN",
-                jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name()));
+        me = testUsers.create("tester1");
+        other = testUsers.create("tester2");
+        myCookie = testUsers.cookie(me);
     }
 
     @Test
@@ -128,12 +107,8 @@ class FollowApiTest {
     void 팔로워_목록을_이어서_받는다() throws Exception {
         LocalDateTime base = LocalDateTime.now();
         for (int i = 0; i < 21; i++) {
-            User follower = new User();
-            follower.setUsername("fan" + i);
-            follower.setPassword("password");
-            follower.setRole(User.Role.USER);
             Follow follow = new Follow();
-            follow.setFollower(userRepository.save(follower));
+            follow.setFollower(testUsers.create("fan" + i));
             follow.setFollowing(other);
             follow.setFollowedAt(base.plusSeconds(i));
             followRepository.save(follow);

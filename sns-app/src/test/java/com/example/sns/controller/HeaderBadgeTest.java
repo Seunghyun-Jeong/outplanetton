@@ -7,10 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.sns.client.NotificationClient;
 import com.example.sns.entity.User;
-import com.example.sns.repository.UserRepository;
 import com.example.sns.service.ChatService;
-import com.example.sns.util.JwtUtil;
-import jakarta.servlet.http.Cookie;
+import com.example.sns.support.TestUsers;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
@@ -37,9 +35,6 @@ class HeaderBadgeTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @Autowired
-    private UserRepository userRepository;
-
     @MockitoBean
     private NotificationClient notificationClient;
 
@@ -47,20 +42,20 @@ class HeaderBadgeTest {
     private ChatService chatService;
 
     @Autowired
-    private JwtUtil jwtUtil;
+    private TestUsers testUsers;
 
     @Test
     @DisplayName("페이지를 그릴 때 헤더에 DM 수는 들어가고, 알림 수는 알림 앱을 부르지 않고 비워 둔다")
     void 헤더에_배지_숫자가_들어간다() throws Exception {
-        User me = createUser("me");
-        User other = createUser("other");
+        User me = testUsers.create("me");
+        User other = testUsers.create("other");
         Long roomId = chatService.openRoom(other.getId(), me.getId());
         chatService.sendMessage(other.getId(), roomId, "안녕");
 
-        String page = mockMvc.perform(get("/").cookie(cookieOf(me)))
+        String page = mockMvc.perform(get("/").cookie(testUsers.cookie(me)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        String fragment = mockMvc.perform(get("/feed").cookie(cookieOf(me)))
+        String fragment = mockMvc.perform(get("/feed").cookie(testUsers.cookie(me)))
                 .andReturn().getResponse().getContentAsString();
 
         // 알림 수는 알림 앱이 느릴 때 페이지가 늦어지지 않게 서버가 세지 않는다
@@ -77,17 +72,5 @@ class HeaderBadgeTest {
         Matcher count = Pattern.compile("data-count=\"(\\d+)\"").matcher(tag.group());
         assertThat(count.find()).as("%s 배지에 숫자가 없다", badgeId).isTrue();
         return count.group(1);
-    }
-
-    private Cookie cookieOf(User user) {
-        return new Cookie("JWT_TOKEN", jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name()));
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }

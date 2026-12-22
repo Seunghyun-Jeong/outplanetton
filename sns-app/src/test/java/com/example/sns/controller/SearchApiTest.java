@@ -10,8 +10,9 @@ import com.example.sns.entity.PostHashtag;
 import com.example.sns.entity.User;
 import com.example.sns.repository.HashtagRepository;
 import com.example.sns.repository.PostHashtagRepository;
-import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,38 +35,26 @@ class SearchApiTest {
     private UserRepository userRepository;
 
     @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private HashtagRepository hashtagRepository;
 
     @Autowired
     private PostHashtagRepository postHashtagRepository;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
 
     @BeforeEach
     void setUp() {
-        User author = createUser("catlover");
-        createUser("dogperson");
+        User author = testUsers.create("catlover");
+        testUsers.create("dogperson");
 
-        Post post = new Post();
-        post.setContent("우리집 고양이 #고양이 #일상");
-        post.setImageUrl("/uploads/test.png");
-        post.setAuthor(author);
-        postRepository.save(post);
+        Post post = testPosts.create(author, "우리집 고양이 #고양이 #일상");
 
         linkTag(post, "고양이");
         linkTag(post, "일상");
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword(passwordEncoder.encode("Test1234!"));
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 
     private void linkTag(Post post, String name) {

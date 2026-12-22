@@ -8,8 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.sns.entity.User;
-import com.example.sns.repository.UserRepository;
-import com.example.sns.util.JwtUtil;
+import com.example.sns.support.TestUsers;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +18,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,13 +34,7 @@ class ChatApiTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
-    private JwtUtil jwtUtil;
+    private TestUsers testUsers;
 
     private User me;
     private User other;
@@ -51,23 +43,10 @@ class ChatApiTest {
 
     @BeforeEach
     void setUp() {
-        me = createUser("tester1");
-        other = createUser("tester2");
-        myCookie = createCookie(me);
-        otherCookie = createCookie(other);
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword(passwordEncoder.encode("Test1234!"));
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
-    }
-
-    private Cookie createCookie(User user) {
-        return new Cookie("JWT_TOKEN",
-                jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name()));
+        me = testUsers.create("tester1");
+        other = testUsers.create("tester2");
+        myCookie = testUsers.cookie(me);
+        otherCookie = testUsers.cookie(other);
     }
 
     private Long openRoom() throws Exception {
@@ -159,9 +138,9 @@ class ChatApiTest {
     @DisplayName("참여자가 아닌 사람은 방의 메시지를 볼 수 없다")
     void 남의_방은_403() throws Exception {
         Long roomId = openRoom();
-        User stranger = createUser("tester3");
+        User stranger = testUsers.create("tester3");
 
-        mockMvc.perform(get("/api/chats/{roomId}/messages", roomId).cookie(createCookie(stranger)))
+        mockMvc.perform(get("/api/chats/{roomId}/messages", roomId).cookie(testUsers.cookie(stranger)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("참여 중인 채팅방이 아닙니다."));
     }

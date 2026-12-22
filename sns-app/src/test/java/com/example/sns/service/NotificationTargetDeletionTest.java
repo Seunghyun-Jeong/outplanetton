@@ -8,10 +8,9 @@ import com.example.messages.notification.NotificationEvent.DeletedTarget.Kind;
 import com.example.sns.dto.CommentDto;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
-import com.example.sns.repository.PostRepository;
+import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
-import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,9 +40,6 @@ class NotificationTargetDeletionTest {
     private UserService userService;
 
     @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private TestUsers testUsers;
 
     @Autowired
@@ -52,11 +48,14 @@ class NotificationTargetDeletionTest {
     @Autowired
     private ApplicationEvents events;
 
+    @Autowired
+    private TestPosts testPosts;
+
     @Test
     @DisplayName("글을 지우면 그 글의 삭제 이벤트가 나간다")
     void 글_삭제() {
         User author = testUsers.create("dauthor");
-        Post post = createPost(author);
+        Post post = testPosts.create(author);
         reset();
 
         postService.deletePost(post.getId(), author.getUsername(), "USER");
@@ -70,7 +69,7 @@ class NotificationTargetDeletionTest {
         User author = testUsers.create("dauthor");
         User writer = testUsers.create("dwriter");
         User replier = testUsers.create("dreplier");
-        Post post = createPost(author);
+        Post post = testPosts.create(author);
         Long commentId = comment(post, writer, "원 댓글", null);
         Long replyId = comment(post, replier, "답글", commentId);
         comment(post, writer, "남는 댓글", null);
@@ -88,8 +87,8 @@ class NotificationTargetDeletionTest {
         User leaver = testUsers.create("dleaver");
         User a = testUsers.create("dusera");
         User c = testUsers.create("duserc");
-        Post leaverPost = createPost(leaver);
-        Post otherPost = createPost(c);
+        Post leaverPost = testPosts.create(leaver);
+        Post otherPost = testPosts.create(c);
         Long leaverComment = comment(otherPost, leaver, "탈퇴자 댓글", null);
         // 받는 사람과 보낸 사람이 모두 탈퇴자가 아닌 알림이 생길 수 있는 답글
         Long reply = comment(otherPost, a, "답글", leaverComment);
@@ -122,14 +121,5 @@ class NotificationTargetDeletionTest {
         entityManager.flush();
         entityManager.clear();
         events.clear();
-    }
-
-    private Post createPost(User writer) {
-        Post p = new Post();
-        p.setAuthor(writer);
-        p.setContent("글");
-        p.setImageUrl("/uploads/test.png");
-        p.setCreatedAt(LocalDateTime.now());
-        return postRepository.save(p);
     }
 }

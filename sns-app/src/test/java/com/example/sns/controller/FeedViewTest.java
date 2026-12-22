@@ -5,10 +5,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
-import com.example.sns.repository.PostRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import java.time.LocalDateTime;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -41,18 +40,18 @@ class FeedViewTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private UserRepository userRepository;
+    private TestUsers testUsers;
 
     @Autowired
-    private PostRepository postRepository;
+    private TestPosts testPosts;
 
     @Test
     @DisplayName("첫 화면 마지막 카드의 값을 넘기면 다음 묶음을 받는다")
     void 마지막_카드_다음부터_받는다() throws Exception {
-        User writer = createWriter();
+        User writer = testUsers.create("writer");
         LocalDateTime base = LocalDateTime.now();
         for (int i = 0; i < 12; i++) {
-            savePost(writer, "post " + i, base.plusSeconds(i));
+            testPosts.create(writer, "post " + i, base.plusSeconds(i));
         }
 
         String main = mockMvc.perform(get("/"))
@@ -83,8 +82,8 @@ class FeedViewTest {
     @Test
     @DisplayName("맨 위 카드의 값으로 새 글을 물으면, 그 뒤에 올라온 글이 있을 때만 있다고 답한다")
     void 맨_위_카드로_새_글을_묻는다() throws Exception {
-        User writer = createWriter();
-        savePost(writer, "기존 글", LocalDateTime.now().minusMinutes(1));
+        User writer = testUsers.create("writer");
+        testPosts.create(writer, "기존 글", LocalDateTime.now().minusMinutes(1));
 
         String main = mockMvc.perform(get("/")).andReturn().getResponse().getContentAsString();
         Matcher card = CARD.matcher(main);
@@ -96,27 +95,10 @@ class FeedViewTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hasNew").value(false));
 
-        savePost(writer, "새 글", LocalDateTime.now());
+        testPosts.create(writer, "새 글", LocalDateTime.now());
 
         mockMvc.perform(get("/api/feed/new").param("afterAt", topAt).param("afterId", topId))
                 .andExpect(jsonPath("$.hasNew").value(true));
-    }
-
-    private User createWriter() {
-        User writer = new User();
-        writer.setUsername("writer");
-        writer.setPassword("password");
-        writer.setRole(User.Role.USER);
-        return userRepository.save(writer);
-    }
-
-    private void savePost(User writer, String content, LocalDateTime createdAt) {
-        Post post = new Post();
-        post.setAuthor(writer);
-        post.setContent(content);
-        post.setImageUrl("/uploads/test.png");
-        post.setCreatedAt(createdAt);
-        postRepository.save(post);
     }
 
     private String valueOf(Pattern attribute, String tag) {

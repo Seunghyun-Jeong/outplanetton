@@ -12,11 +12,9 @@ import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.CommentRepository;
-import com.example.sns.repository.PostRepository;
-import com.example.sns.repository.UserRepository;
 import com.example.sns.service.PostService;
-import com.example.sns.util.JwtUtil;
-import jakarta.servlet.http.Cookie;
+import com.example.sns.support.TestPosts;
+import com.example.sns.support.TestUsers;
 import java.time.LocalDateTime;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,35 +41,24 @@ class CommentFragmentViewTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
     private CommentRepository commentRepository;
 
     @Autowired
     private PostService postService;
 
     @Autowired
-    private JwtUtil jwtUtil;
+    private TestUsers testUsers;
+
+    @Autowired
+    private TestPosts testPosts;
 
     private User writer;
     private Post post;
 
     @BeforeEach
     void setUp() {
-        writer = new User();
-        writer.setUsername("writer");
-        writer.setPassword("password");
-        writer.setRole(User.Role.USER);
-        writer = userRepository.save(writer);
-
-        post = new Post();
-        post.setContent("게시글");
-        post.setAuthor(writer);
-        post = postRepository.save(post);
+        writer = testUsers.create("writer");
+        post = testPosts.create(writer);
     }
 
     @Test
@@ -121,8 +108,7 @@ class CommentFragmentViewTest {
     @DisplayName("댓글을 쓰면 새 댓글의 id를 돌려준다")
     void 댓글을_쓰면_id를_돌려준다() throws Exception {
         mockMvc.perform(post("/api/posts/{postId}/comments", post.getId())
-                        .cookie(new Cookie("JWT_TOKEN",
-                                jwtUtil.generateToken(writer.getId(), writer.getUsername(), writer.getRole().name())))
+                        .cookie(testUsers.cookie(writer))
                         .contentType("application/json")
                         .content("{\"content\":\"새 댓글\"}"))
                 .andExpect(status().isOk())

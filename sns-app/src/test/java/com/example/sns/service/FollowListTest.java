@@ -7,7 +7,7 @@ import com.example.sns.dto.FollowUserDto;
 import com.example.sns.entity.Follow;
 import com.example.sns.entity.User;
 import com.example.sns.repository.FollowRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDateTime;
@@ -40,9 +40,6 @@ class FollowListTest {
     private FollowService followService;
 
     @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
     private FollowRepository followRepository;
 
     @Autowired
@@ -51,11 +48,14 @@ class FollowListTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @Autowired
+    private TestUsers testUsers;
+
     private User target;
 
     @BeforeEach
     void setUp() {
-        target = createUser("target");
+        target = testUsers.create("target");
     }
 
     @Test
@@ -75,7 +75,7 @@ class FollowListTest {
         LocalDateTime sameTime = LocalDateTime.now();
         List<Long> visible = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
-            User follower = createUser("f" + i);
+            User follower = testUsers.create("f" + i);
             if (i % 8 == 0) {
                 follower.setSuspendedUntil(LocalDateTime.now().plusDays(1));   // 4명 정지
             } else {
@@ -104,8 +104,8 @@ class FollowListTest {
     @DisplayName("팔로잉 목록은 최근에 팔로우한 사람이 먼저 나온다")
     void 팔로잉은_최근에_팔로우한_순이다() {
         LocalDateTime base = LocalDateTime.now();
-        User older = createUser("older");
-        User newer = createUser("newer");
+        User older = testUsers.create("older");
+        User newer = testUsers.create("newer");
         follow(target, older, base);
         follow(target, newer, base.plusSeconds(1));
         flushAndClear();
@@ -117,9 +117,9 @@ class FollowListTest {
 
     /** 팔로워가 n명인 사람을 만들고, 팔로워 목록 첫 묶음에 나간 쿼리 수를 센다 */
     private long countFollowerQueries(int n) {
-        User user = createUser("u" + n);
+        User user = testUsers.create("u" + n);
         for (int i = 0; i < n; i++) {
-            follow(createUser("f" + n + "_" + i), user, LocalDateTime.now());
+            follow(testUsers.create("f" + n + "_" + i), user, LocalDateTime.now());
         }
         flushAndClear();
 
@@ -140,13 +140,5 @@ class FollowListTest {
     private void flushAndClear() {
         entityManager.flush();
         entityManager.clear();
-    }
-
-    private User createUser(String username) {
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword("password");
-        user.setRole(User.Role.USER);
-        return userRepository.save(user);
     }
 }
