@@ -1,7 +1,7 @@
 package com.example.messages.notification;
 
 /**
- * 알림 이벤트 토픽 이름. 보내는 쪽(본 앱의 NotificationOutboxRelay)과 받는 쪽(알림 앱의 NotificationEventConsumer)이 같이 쓴다.
+ * 알림 이벤트 토픽 이름. 보내는 쪽(본 앱의 OutboxRelay)과 받는 쪽(알림 앱의 NotificationEventConsumer)이 같이 쓴다.
  *
  * 토픽은 앱이 만들지 않는다. 파티션 수와 복제 수는 운영 결정이라 인프라가 정하고,
  * 로컬에서는 docker-compose.yml이 만든다. 앱이 만들게 했더니 Kafka보다 앱이 먼저 뜬 경우 생성을 놓쳤고,

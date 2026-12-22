@@ -1,7 +1,8 @@
 package com.example.notification.event;
 
+import com.example.messages.json.EventJson;
 import com.example.messages.notification.NotificationDeliveryMetrics;
-import com.example.messages.notification.NotificationEventJson;
+import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationTopic;
 import com.example.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +28,7 @@ import org.springframework.stereotype.Component;
 public class NotificationEventConsumer {
 
     private final NotificationService notificationService;
-    private final NotificationEventJson eventJson;
+    private final EventJson eventJson;
     private final NotificationDeliveryMetrics deliveryMetrics;
 
     @KafkaListener(topics = NotificationTopic.NAME, groupId = "sns-notification")
@@ -35,6 +36,6 @@ public class NotificationEventConsumer {
         if (deliveryAttempt >= 2) {
             deliveryMetrics.retried();
         }
-        notificationService.apply(eventJson.read(payload));
+        notificationService.apply(eventJson.read(payload, NotificationEvent.class));
     }
 }

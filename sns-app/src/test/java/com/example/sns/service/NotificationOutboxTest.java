@@ -12,14 +12,14 @@ import static org.mockito.Mockito.doThrow;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.DeletedTarget;
 import com.example.messages.notification.NotificationEvent.DeletedTarget.Kind;
-import com.example.messages.notification.NotificationEventJson;
+import com.example.messages.json.EventJson;
 import com.example.messages.notification.NotificationTopic;
 import com.example.messages.notification.NotificationType;
-import com.example.sns.entity.NotificationOutbox;
+import com.example.sns.entity.Outbox;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
-import com.example.sns.event.NotificationOutboxRelay;
-import com.example.sns.repository.NotificationOutboxRepository;
+import com.example.sns.event.OutboxRelay;
+import com.example.sns.repository.OutboxRepository;
 import com.example.sns.repository.PostLikeRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
@@ -87,10 +87,10 @@ class NotificationOutboxTest {
     private PostService postService;
 
     @Autowired
-    private NotificationOutboxRelay relay;
+    private OutboxRelay relay;
 
     @Autowired
-    private NotificationOutboxRepository outboxRepository;
+    private OutboxRepository outboxRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -102,7 +102,7 @@ class NotificationOutboxTest {
     private PostLikeRepository postLikeRepository;
 
     @Autowired
-    private NotificationEventJson eventJson;
+    private EventJson eventJson;
 
     @Autowired
     private EmbeddedKafkaBroker embeddedKafka;
@@ -197,7 +197,7 @@ class NotificationOutboxTest {
         assertThat(relay.relayPending()).isEqualTo(1);
         await().atMost(CONSUME_TIMEOUT).untilAsserted(() -> assertThat(records())
                 .filteredOn(r -> r.key() == null)
-                .extracting(r -> eventJson.read(r.value()).deletedTarget())
+                .extracting(r -> eventJson.read(r.value(), NotificationEvent.class).deletedTarget())
                 .contains(new DeletedTarget(Kind.POST, post.getId())));
     }
 
@@ -238,7 +238,7 @@ class NotificationOutboxTest {
 
         assertThat(liked).isTrue();
         assertThat(postLikeRepository.existsByPostAndUser(post, liker)).isTrue();
-        NotificationOutbox row = outboxRepository.findAll().get(0);
+        Outbox row = outboxRepository.findAll().get(0);
         assertThat(row.getProcessedAt()).isNull();
         assertThat(row.getAttempts()).isZero();   // 셌다면 브로커가 잠깐 멈춘 사이에 실패로 확정됐을 것이다
         assertThat(row.getFailedAt()).isNull();
@@ -258,7 +258,7 @@ class NotificationOutboxTest {
             relay.relayPending();
         }
 
-        NotificationOutbox row = outboxRepository.findAll().get(0);
+        Outbox row = outboxRepository.findAll().get(0);
         assertThat(row.getAttempts()).isEqualTo(5);
         assertThat(row.getFailedAt()).isNotNull();
         assertThat(row.getLastError()).contains("메시지가 너무 큼");
@@ -334,7 +334,7 @@ class NotificationOutboxTest {
             events.clear();
             records().stream()
                     .filter(r -> recipient.getId().toString().equals(r.key()))
-                    .forEach(r -> events.add(eventJson.read(r.value())));
+                    .forEach(r -> events.add(eventJson.read(r.value(), NotificationEvent.class)));
             assertThat(events).hasSizeGreaterThanOrEqualTo(count);
         });
         return events;

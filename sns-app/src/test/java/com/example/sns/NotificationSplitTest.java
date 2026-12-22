@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.messages.notification.NotificationEvent;
-import com.example.messages.notification.NotificationEventJson;
+import com.example.messages.json.EventJson;
 import com.example.messages.notification.NotificationTopic;
 import com.example.messages.notification.NotificationType;
 import com.example.sns.entity.Post;
@@ -117,7 +117,7 @@ class NotificationSplitTest {
     private KafkaTemplate<String, String> kafkaTemplate;
 
     @Autowired
-    private NotificationEventJson eventJson;
+    private EventJson eventJson;
 
     @Autowired
     private PushSocketHandler socketHandler;

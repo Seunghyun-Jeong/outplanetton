@@ -1,0 +1,32 @@
+package com.example.messages.json;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * Kafka로 주고받는 이벤트(NotificationEvent, MemberEvent)를 JSON으로 직렬화하고 역직렬화하는 곳. 쓰는 쪽(Outbox 저장)과
+ * 읽는 쪽(Kafka 소비자)이 같은 모양을 써야 하므로 한 곳에 둔다. 릴레이는 Outbox의 JSON을 그대로 Kafka 메시지 값으로 보낸다.
+ *
+ * 두 앱이 @Import로 등록한다. Spring Boot가 만든 ObjectMapper를 쓴다. LocalDateTime을 ISO 문자열로 적는 설정이 이미 들어 있다.
+ */
+@RequiredArgsConstructor
+public class EventJson {
+    private final ObjectMapper objectMapper;
+
+    public String write(Object event) {
+        try {
+            return objectMapper.writeValueAsString(event);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("이벤트를 JSON으로 바꾸지 못했다: " + event, e);
+        }
+    }
+
+    public <T> T read(String json, Class<T> type) {
+        try {
+            return objectMapper.readValue(json, type);
+        } catch (JsonProcessingException e) {
+            throw new EventFormatException(type.getSimpleName() + " JSON을 읽지 못했다", e);
+        }
+    }
+}

@@ -8,7 +8,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.messages.member.MemberEvent;
 import com.example.sns.entity.User;
+import com.example.sns.service.DmMemberService;
 import com.example.sns.support.TestUsers;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
@@ -36,6 +38,9 @@ class ChatApiTest {
 
     @Autowired
     private TestUsers testUsers;
+
+    @Autowired
+    private DmMemberService dmMemberService;
 
     private User me;
     private User other;
@@ -308,5 +313,26 @@ class ChatApiTest {
                 .andExpect(jsonPath("$.rooms[0].partnerUsername").value("tester1"))
                 .andExpect(jsonPath("$.rooms[0].lastMessage").value("마지막 메시지"))
                 .andExpect(jsonPath("$.rooms[0].unreadCount").value(2));
+    }
+
+    @Test
+    @DisplayName("상대의 이름과 사진은 회원 테이블이 아니라 사본의 값이다")
+    void 사본의_값을_쓴다() throws Exception {
+        Long roomId = openRoom();
+        dmMemberService.apply(MemberEvent.of(other.getId(), 1, "copied", "/uploads/copy.png", null));
+
+        mockMvc.perform(get("/api/chats/{roomId}", roomId).cookie(myCookie))
+                .andExpect(jsonPath("$.partnerUsername").value("copied"))
+                .andExpect(jsonPath("$.partnerProfileImageUrl").value("/uploads/copy.png"));
+        mockMvc.perform(get("/api/chats").cookie(myCookie))
+                .andExpect(jsonPath("$.rooms[0].partnerUsername").value("copied"));
+    }
+
+    @Test
+    @DisplayName("사본이 아직 없는 상대와는 방을 열 수 없고 잠시 후 다시 시도하라고 안내한다")
+    void 사본이_없으면_404() throws Exception {
+        mockMvc.perform(post("/api/chats/with/{id}", other.getId() + 1000).cookie(myCookie))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("유저를 찾을 수 없습니다. 방금 가입한 유저라면 잠시 후 다시 시도해 주세요."));
     }
 }

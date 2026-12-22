@@ -6,13 +6,13 @@ import com.example.sns.dto.ChatPartnerDto;
 import com.example.sns.dto.ChatRoomDto;
 import com.example.sns.entity.ChatMessage;
 import com.example.sns.entity.ChatRoom;
-import com.example.sns.entity.User;
+import com.example.sns.entity.DmMember;
 import com.example.sns.exception.ForbiddenException;
 import com.example.sns.exception.NotFoundException;
 import com.example.messages.push.PushPublisher;
 import com.example.sns.repository.ChatMessageRepository;
 import com.example.sns.repository.ChatRoomRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.repository.DmMemberRepository;
 import com.example.sns.util.TextContent;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -25,12 +25,15 @@ import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 상대 회원은 DM 회원 사본(DmMember)만 읽는다. DM을 별도 앱으로 나누면 회원 테이블을 읽을 수 없다 */
 @Service
 @RequiredArgsConstructor
 public class ChatService {
+    private static final String MEMBER_NOT_FOUND = "유저를 찾을 수 없습니다. 방금 가입한 유저라면 잠시 후 다시 시도해 주세요.";
+
     private final ChatRoomRepository chatRoomRepository;
     private final ChatMessageRepository chatMessageRepository;
-    private final UserRepository userRepository;
+    private final DmMemberRepository dmMemberRepository;
     private final PushPublisher pushPublisher;
     private final BadgeService badgeService;
 
@@ -43,7 +46,7 @@ public class ChatService {
         if (myId.equals(partnerId)) {
             throw new IllegalArgumentException("자기 자신과는 대화할 수 없습니다.");
         }
-        if (findUser(partnerId).isSuspended()) {
+        if (findMember(partnerId).isSuspended()) {
             throw new IllegalArgumentException("정지된 유저와는 대화할 수 없습니다.");
         }
 
@@ -81,16 +84,17 @@ public class ChatService {
         }
 
         // 상대도 방마다 읽지 않고 한 번에 가져온다
-        Map<Long, User> partners = userRepository
+        Map<Long, DmMember> partners = dmMemberRepository
                 .findAllById(rooms.stream().map(room -> room.getPartnerIdOf(myId)).toList())
                 .stream()
-                .collect(Collectors.toMap(User::getId, user -> user));
+                .filter(member -> !member.isWithdrawn())
+                .collect(Collectors.toMap(DmMember::getId, member -> member));
 
         return rooms.stream()
-                // 탈퇴와 방 열기가 동시에 일어나면 상대가 없는 방이 남을 수 있다
+                // 탈퇴 반영과 방 열기가 동시에 일어나면 상대가 없는 방이 남을 수 있다
                 .filter(room -> partners.containsKey(room.getPartnerIdOf(myId)))
                 .map(room -> {
-                    User partner = partners.get(room.getPartnerIdOf(myId));
+                    DmMember partner = partners.get(room.getPartnerIdOf(myId));
                     ChatMessage last = lastMessages.get(room.getId());
                     return new ChatRoomDto(
                             room.getId(),
@@ -108,7 +112,7 @@ public class ChatService {
 
     /** 대화방 상단에 표시할 상대. 참여자만 볼 수 있다 */
     public ChatPartnerDto getPartner(Long myId, Long roomId) {
-        User partner = findUser(findRoomOf(myId, roomId).getPartnerIdOf(myId));
+        DmMember partner = findMember(findRoomOf(myId, roomId).getPartnerIdOf(myId));
         return new ChatPartnerDto(partner.getId(), partner.getUsername(), partner.getProfileImageUrl());
     }
 
@@ -137,7 +141,7 @@ public class ChatService {
 
         ChatRoom room = findRoomOf(myId, roomId);
         Long partnerId = room.getPartnerIdOf(myId);
-        if (findUser(partnerId).isSuspended()) {
+        if (findMember(partnerId).isSuspended()) {
             throw new IllegalArgumentException("정지된 유저와는 대화할 수 없습니다.");
         }
 
@@ -232,7 +236,7 @@ public class ChatService {
     }
 
     /**
-     * 회원 탈퇴 때 참여한 방과 메시지를 지운다. 메시지가 많아도 DELETE는 두 번이다.
+     * 회원 탈퇴 이벤트를 반영할 때 참여한 방과 메시지를 지운다. 메시지가 많아도 DELETE는 두 번이다.
      * 벌크 DELETE라 호출한 쪽이 조회해 둔 엔티티를 떼어 내지 않게 영속성 컨텍스트는 비우지 않는다.
      */
     @Transactional
@@ -251,9 +255,10 @@ public class ChatService {
         return room;
     }
 
-    private User findUser(Long userId) {
-        return userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+    private DmMember findMember(Long userId) {
+        return dmMemberRepository.findById(userId)
+                .filter(member -> !member.isWithdrawn())
+                .orElseThrow(() -> new NotFoundException(MEMBER_NOT_FOUND));
     }
 
     private ChatMessageDto toDto(ChatMessage m) {

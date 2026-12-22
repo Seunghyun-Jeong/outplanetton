@@ -90,6 +90,11 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists \
           --topic notification-events.DLT --partitions 3 --replication-factor 1 \
           --config retention.ms=1209600000
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists \
+          --topic member-events --partitions 3 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists \
+          --topic member-events.DLT --partitions 3 --replication-factor 1 \
+          --config retention.ms=1209600000
 
 volumes:
   s3-data:

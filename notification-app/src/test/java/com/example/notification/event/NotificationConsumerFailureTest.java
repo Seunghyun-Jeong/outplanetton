@@ -11,7 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.example.messages.notification.NotificationEvent;
-import com.example.messages.notification.NotificationEventJson;
+import com.example.messages.json.EventJson;
 import com.example.messages.notification.NotificationTopic;
 import com.example.messages.notification.NotificationType;
 import com.example.notification.entity.Notification;
@@ -66,7 +66,7 @@ class NotificationConsumerFailureTest {
     private EmbeddedKafkaBroker embeddedKafka;
 
     @Autowired
-    private NotificationEventJson eventJson;
+    private EventJson eventJson;
 
     @Autowired
     private NotificationRepository notificationRepository;

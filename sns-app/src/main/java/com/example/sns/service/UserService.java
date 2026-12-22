@@ -5,6 +5,7 @@ import com.example.sns.dto.UserProfileDto;
 import com.example.sns.dto.UserSignUpRequest;
 import com.example.sns.entity.User.Role;
 import com.example.sns.entity.User;
+import com.example.messages.member.MemberEvent;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.DeletedTarget;
 import com.example.sns.exception.NotFoundException;
@@ -33,7 +34,6 @@ public class UserService {
     private final CommentRepository commentRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
-    private final ChatService chatService;
 
     public void signup(UserSignUpRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -46,7 +46,11 @@ public class UserService {
                 .role(User.Role.USER)
                 .build();
 
-        userRepository.save(user);
+        // 해시는 느려서 트랜잭션 밖에서 만든다. 안에서 만들면 그동안 DB 커넥션을 점유한다
+        transactionTemplate.executeWithoutResult(status -> {
+            userRepository.save(user);
+            publishState(user);
+        });
     }
 
     @Transactional
@@ -60,10 +64,9 @@ public class UserService {
         List<Long> postIds = postRepository.findIdsByAuthorId(userId);
         List<Long> replyIds = commentRepository.findOthersReplyIdsByParentAuthorId(userId);
 
-        // 회원보다 먼저 지운다. 기존 DB의 chat_room, chat_message에는 예전에 만든 외래 키가 남아 있어 순서가 바뀌면 탈퇴가 실패한다
-        chatService.deleteAllOf(userId);
         userRepository.delete(user);
 
+        eventPublisher.publishEvent(MemberEvent.withdrawn(userId, user.getVersion()));
         publishDeleted(DeletedTarget.Kind.USER, userId);
         postIds.forEach(postId -> publishDeleted(DeletedTarget.Kind.POST, postId));
         replyIds.forEach(replyId -> publishDeleted(DeletedTarget.Kind.COMMENT, replyId));
@@ -96,8 +99,7 @@ public class UserService {
         }
 
         user.setSuspendedUntil(until);
-
-        userRepository.save(user);
+        publishState(user);
     }
 
     public UserProfileDto getProfileById(Long userId) {
@@ -129,6 +131,7 @@ public class UserService {
                 .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
 
         user.setSuspendedUntil(null);
+        publishState(user);
     }
 
     /** 사진을 먼저 올리고 그 뒤에 트랜잭션을 여는 이유, id를 받는 이유는 PostService.createPost와 같다 */
@@ -138,9 +141,12 @@ public class UserService {
         }
 
         String url = fileStorageService.storeImage(file, "profile_" + userId);
-        transactionTemplate.executeWithoutResult(status -> userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."))
-                .setProfileImageUrl(url));
+        transactionTemplate.executeWithoutResult(status -> {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+            user.setProfileImageUrl(url);
+            publishState(user);
+        });
         return url;
     }
 
@@ -154,5 +160,14 @@ public class UserService {
                 .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
 
         user.updateUsername(newUsername);
+        publishState(user);
+    }
+
+    /** DM 회원 사본이 따라오도록 지금 상태 전체를 알린다. 회원을 바꾸는 곳은 모두 이것을 부른다 */
+    private void publishState(User user) {
+        // 버전은 flush할 때 올라간다. 올라간 값을 담아야 받는 쪽이 옛 이벤트로 보지 않는다
+        userRepository.flush();
+        eventPublisher.publishEvent(MemberEvent.of(user.getId(), user.getVersion(), user.getUsername(),
+                user.getProfileImageUrl(), user.getSuspendedUntil()));
     }
 }

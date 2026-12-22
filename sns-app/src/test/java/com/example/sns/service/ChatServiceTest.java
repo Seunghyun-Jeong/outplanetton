@@ -7,14 +7,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.example.messages.member.MemberEvent;
 import com.example.sns.entity.ChatMessage;
 import com.example.sns.entity.ChatRoom;
-import com.example.sns.entity.User;
+import com.example.sns.entity.DmMember;
 import com.example.sns.exception.ForbiddenException;
 import com.example.messages.push.PushPublisher;
 import com.example.sns.repository.ChatMessageRepository;
 import com.example.sns.repository.ChatRoomRepository;
-import com.example.sns.repository.UserRepository;
+import com.example.sns.repository.DmMemberRepository;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +36,7 @@ class ChatServiceTest {
     private ChatMessageRepository chatMessageRepository;
 
     @Mock
-    private UserRepository userRepository;
+    private DmMemberRepository dmMemberRepository;
 
     @Mock
     private PushPublisher pushPublisher;
@@ -46,24 +47,19 @@ class ChatServiceTest {
     @InjectMocks
     private ChatService chatService;
 
-    private User me;
-    private User other;
+    private DmMember me;
+    private DmMember other;
 
     @BeforeEach
     void setUp() {
-        me = new User();
-        me.setId(1L);
-        me.setUsername("me");
-
-        other = new User();
-        other.setId(2L);
-        other.setUsername("other");
+        me = member(1L, "me", null);
+        other = member(2L, "other", null);
     }
 
     @Test
     @DisplayName("상대와 방이 없으면 새로 만든다")
     void 방을_새로_만든다() {
-        when(userRepository.findById(2L)).thenReturn(Optional.of(other));
+        when(dmMemberRepository.findById(2L)).thenReturn(Optional.of(other));
         when(chatRoomRepository.findByUser1IdAndUser2Id(1L, 2L)).thenReturn(Optional.empty());
         when(chatRoomRepository.save(any(ChatRoom.class))).thenAnswer(inv -> {
             ChatRoom r = inv.getArgument(0);
@@ -85,7 +81,7 @@ class ChatServiceTest {
         existing.setUser1Id(me.getId());
         existing.setUser2Id(other.getId());
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(me));
+        when(dmMemberRepository.findById(1L)).thenReturn(Optional.of(me));
         // 상대(2L) 쪽에서 열어도 조회 순서는 (1L, 2L)로 정렬되어야 한다
         when(chatRoomRepository.findByUser1IdAndUser2Id(1L, 2L)).thenReturn(Optional.of(existing));
 
@@ -106,8 +102,8 @@ class ChatServiceTest {
     @Test
     @DisplayName("정지된 유저와는 방을 만들 수 없다")
     void 정지된_유저와는_대화할_수_없다() {
-        other.setSuspendedUntil(LocalDateTime.now().plusDays(1));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(other));
+        other = member(2L, "other", LocalDateTime.now().plusDays(1));
+        when(dmMemberRepository.findById(2L)).thenReturn(Optional.of(other));
 
         assertThatThrownBy(() -> chatService.openRoom(1L, 2L))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -181,11 +177,15 @@ class ChatServiceTest {
         room.setLastMessageAt(before);
 
         when(chatRoomRepository.findById(10L)).thenReturn(Optional.of(room));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(other));
+        when(dmMemberRepository.findById(2L)).thenReturn(Optional.of(other));
 
         chatService.sendMessage(1L, 10L, "안녕");
 
         verify(chatMessageRepository).save(any(ChatMessage.class));
         assertThat(room.getLastMessageAt()).isAfter(before);
+    }
+
+    private static DmMember member(Long id, String username, LocalDateTime suspendedUntil) {
+        return new DmMember(MemberEvent.of(id, 0, username, null, suspendedUntil));
     }
 }

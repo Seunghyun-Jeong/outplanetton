@@ -6,6 +6,7 @@ import com.example.sns.exception.NotificationUnavailableException;
 import com.example.sns.exception.StorageUnavailableException;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindException;
@@ -37,6 +38,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<Map<String, String>> handleForbidden(ForbiddenException e) {
         return body(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
+    /** 같은 회원을 동시에 고쳐 낙관적 락에 걸린 경우. 늦은 쪽을 버려야 먼저 저장한 정지 같은 값이 덮이지 않는다 */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, String>> handleConflict(OptimisticLockingFailureException e) {
+        return body(HttpStatus.CONFLICT, "다른 변경과 겹쳤습니다. 다시 시도해 주세요.");
     }
 
     @ExceptionHandler(NotificationUnavailableException.class)

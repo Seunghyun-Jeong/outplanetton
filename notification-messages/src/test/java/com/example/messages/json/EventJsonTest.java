@@ -1,9 +1,13 @@
-package com.example.messages.notification;
+package com.example.messages.json;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.example.messages.member.MemberEvent;
+import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.Action;
 import com.example.messages.notification.NotificationEvent.DeletedTarget.Kind;
+import com.example.messages.notification.NotificationType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import java.time.LocalDateTime;
@@ -13,10 +17,10 @@ import org.junit.jupiter.api.Test;
 /**
  * 배포하는 순간 Outbox와 Kafka에 남아 있던 이벤트를 새 앱이 이어서 읽어야 하므로 JSON 모양을 확인한다.
  */
-class NotificationEventJsonTest {
+class EventJsonTest {
 
     // Spring Boot가 만드는 ObjectMapper처럼 시각을 ISO 문자열로 적는다
-    private final NotificationEventJson eventJson = new NotificationEventJson(new ObjectMapper()
+    private final EventJson eventJson = new EventJson(new ObjectMapper()
             .findAndRegisterModules()
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
 
@@ -25,7 +29,7 @@ class NotificationEventJsonTest {
     void 옛_JSON을_읽는다() {
         NotificationEvent event = eventJson.read("""
                 {"eventId":"0f8fad5b-d9cb-469f-a165-70867728950e","action":"CREATE","type":"FOLLOW",\
-                "recipientId":1,"actorId":2,"postId":null,"commentId":null,"occurredAt":"2026-12-20T10:00:00"}""");
+                "recipientId":1,"actorId":2,"postId":null,"commentId":null,"occurredAt":"2026-12-20T10:00:00"}""", NotificationEvent.class);
 
         assertThat(event.action()).isEqualTo(Action.CREATE);
         assertThat(event.recipientId()).isEqualTo(1L);
@@ -44,10 +48,25 @@ class NotificationEventJsonTest {
     }
 
     @Test
-    @DisplayName("삭제 이벤트는 JSON으로 적었다가 읽어도 같다")
+    @DisplayName("삭제 이벤트는 직렬화했다가 역직렬화해도 같다")
     void 삭제_이벤트_JSON() {
         NotificationEvent event = NotificationEvent.targetDeleted(Kind.COMMENT, 5L);
 
-        assertThat(eventJson.read(eventJson.write(event))).isEqualTo(event);
+        assertThat(eventJson.read(eventJson.write(event), NotificationEvent.class)).isEqualTo(event);
+    }
+
+    @Test
+    @DisplayName("회원 이벤트는 직렬화했다가 역직렬화해도 같다")
+    void 회원_이벤트_JSON() {
+        MemberEvent event = MemberEvent.of(1L, 3, "name", "/uploads/a.png", LocalDateTime.of(2026, 12, 23, 10, 0));
+
+        assertThat(eventJson.read(eventJson.write(event), MemberEvent.class)).isEqualTo(event);
+    }
+
+    @Test
+    @DisplayName("JSON이 아니면 EventFormatException을 던진다")
+    void 읽지_못하면_형식_예외() {
+        assertThatThrownBy(() -> eventJson.read("not json", MemberEvent.class))
+                .isInstanceOf(EventFormatException.class);
     }
 }

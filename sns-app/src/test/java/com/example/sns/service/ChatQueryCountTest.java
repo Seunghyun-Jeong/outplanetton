@@ -2,6 +2,7 @@ package com.example.sns.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.messages.member.MemberEvent;
 import com.example.sns.dto.ChatRoomDto;
 import com.example.sns.entity.ChatRoom;
 import com.example.sns.entity.User;
@@ -19,7 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 방 목록과 회원 탈퇴의 DM 쿼리 테스트.
+ * 방 목록과 회원 탈퇴 이벤트 반영의 DM 쿼리 테스트.
  *
  * 채팅 엔티티는 회원을 id로만 가져서, 상대 정보를 방마다 읽거나 메시지를 한 건씩 지우면
  * 방과 메시지 수만큼 쿼리가 늘어난다. 대상이 적을 때와 많을 때 쿼리 수가 같은지로 확인한다.
@@ -35,7 +36,7 @@ class ChatQueryCountTest {
     private ChatService chatService;
 
     @Autowired
-    private UserService userService;
+    private DmMemberService dmMemberService;
 
     @Autowired
     private ChatRoomRepository chatRoomRepository;
@@ -78,7 +79,7 @@ class ChatQueryCountTest {
         Long others = talk(friend, third, 2);
         flushAndClear();
 
-        userService.deleteUser(leaver.getUsername());
+        dmMemberService.apply(MemberEvent.withdrawn(leaver.getId(), leaver.getVersion()));
         flushAndClear();
 
         assertThat(chatRoomRepository.findById(withFriend)).isEmpty();
@@ -99,7 +100,7 @@ class ChatQueryCountTest {
     }
 
     @Test
-    @DisplayName("상대 회원이 없는 방은 목록에서 빠진다")
+    @DisplayName("상대의 사본이 없거나 탈퇴한 방은 목록에서 빠진다")
     void 상대가_없는_방은_목록에서_빠진다() {
         User me = testUsers.create("me");
         Long roomId = talk(me, testUsers.create("stay"), 1);
@@ -107,6 +108,13 @@ class ChatQueryCountTest {
         orphan.setUser1Id(me.getId());
         orphan.setUser2Id(me.getId() + 1000);
         chatRoomRepository.save(orphan);
+        // 탈퇴 이벤트를 반영한 뒤에 열린 방이 남은 경우
+        User gone = testUsers.create("gone");
+        dmMemberService.apply(MemberEvent.withdrawn(gone.getId(), 0));
+        ChatRoom afterWithdrawal = new ChatRoom();
+        afterWithdrawal.setUser1Id(me.getId());
+        afterWithdrawal.setUser2Id(gone.getId());
+        chatRoomRepository.save(afterWithdrawal);
         flushAndClear();
 
         assertThat(chatService.getRooms(me.getId())).extracting(ChatRoomDto::getRoomId).containsExactly(roomId);
@@ -130,7 +138,7 @@ class ChatQueryCountTest {
         flushAndClear();
 
         Statistics statistics = statistics();
-        userService.deleteUser(leaver.getUsername());
+        dmMemberService.apply(MemberEvent.withdrawn(leaver.getId(), leaver.getVersion()));
         entityManager.flush();
         return statistics.getPrepareStatementCount();
     }

@@ -1,5 +1,6 @@
 package com.example.sns.entity;
 
+import com.example.messages.member.MemberEvent;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,6 +10,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.Version;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +19,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 
 @Getter
 @Setter
@@ -28,6 +31,16 @@ public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    /**
+     * DM 회원 사본이 늦게 온 옛 이벤트를 거르는 기준. 같은 회원을 동시에 고치면 늦게 저장하는 쪽이 실패하는 낙관적 락이기도 하다.
+     * primitive여야 새 회원 판단이 id 기준으로 남는다. DB 기본값은 이 컬럼이 생기기 전의 행과
+     * SQL로 직접 넣는 행(perf/)을 0으로 채우려는 것
+     */
+    @Version
+    @ColumnDefault("0")
+    @Column(nullable = false)
+    private long version;
 
     @Column
     private String profileImageUrl;
@@ -85,6 +98,6 @@ public class User {
     }
 
     public boolean isSuspended() {
-        return suspendedUntil != null && suspendedUntil.isAfter(LocalDateTime.now());
+        return MemberEvent.isSuspensionActive(suspendedUntil);
     }
 }
