@@ -3,9 +3,9 @@ package com.example.sns.service;
 import com.example.sns.dto.FollowPageDto;
 import com.example.sns.dto.FollowUserDto;
 import com.example.sns.entity.Follow;
-import com.example.sns.entity.Notification;
 import com.example.sns.entity.User;
-import com.example.sns.event.NotificationEvent;
+import com.example.messages.notification.NotificationEvent;
+import com.example.messages.notification.NotificationType;
 import com.example.sns.exception.NotFoundException;
 import com.example.sns.repository.FollowRepository;
 import com.example.sns.repository.UserRepository;
@@ -52,7 +52,8 @@ public class FollowService {
         Optional<Follow> existing = followRepository.findByFollowerAndFollowing(follower, target);
         if (existing.isPresent()) {
             followRepository.delete(existing.get());
-            eventPublisher.publishEvent(NotificationEvent.cancelled(target, follower, Notification.Type.FOLLOW, null));
+            eventPublisher.publishEvent(NotificationEvent.cancelled(
+                    target.getId(), follower.getId(), NotificationType.FOLLOW, null));
             return false;
         }
 
@@ -62,7 +63,8 @@ public class FollowService {
         followRepository.save(follow);
 
         // 팔로우 당한 사람에게 알림
-        eventPublisher.publishEvent(NotificationEvent.created(target, follower, Notification.Type.FOLLOW, null));
+        eventPublisher.publishEvent(NotificationEvent.created(
+                target.getId(), follower.getId(), NotificationType.FOLLOW, null));
         return true;
     }
 

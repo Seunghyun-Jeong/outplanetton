@@ -4,11 +4,11 @@ import com.example.sns.dto.AdminCommentDto;
 import com.example.sns.dto.CommentDto;
 import com.example.sns.dto.CommentUpdateRequest;
 import com.example.sns.entity.Comment;
-import com.example.sns.entity.Notification;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
-import com.example.sns.event.NotificationEvent;
-import com.example.sns.event.NotificationEvent.DeletedTarget;
+import com.example.messages.notification.NotificationEvent;
+import com.example.messages.notification.NotificationType;
+import com.example.messages.notification.NotificationEvent.DeletedTarget;
 import com.example.sns.exception.ForbiddenException;
 import com.example.sns.exception.NotFoundException;
 import com.example.sns.repository.CommentRepository;
@@ -57,13 +57,15 @@ public class CommentService {
 
         Set<User> mentioned = collectMentionTargets(comment, parent, user);
         for (User target : mentioned) {
-            eventPublisher.publishEvent(NotificationEvent.created(target, user, Notification.Type.MENTION, post, comment));
+            eventPublisher.publishEvent(NotificationEvent.created(
+                    target.getId(), user.getId(), NotificationType.MENTION, post.getId(), comment.getId()));
         }
 
         // 게시글 작성자에게 알림 (어떤 댓글인지도 함께 남긴다).
         // 이미 멘션으로 알림을 받는 사람이면 같은 댓글로 두 번 알리지 않는다.
         if (!mentioned.contains(post.getAuthor())) {
-            eventPublisher.publishEvent(NotificationEvent.created(post.getAuthor(), user, Notification.Type.COMMENT, post, comment));
+            eventPublisher.publishEvent(NotificationEvent.created(
+                    post.getAuthor().getId(), user.getId(), NotificationType.COMMENT, post.getId(), comment.getId()));
         }
         return comment.getId();
     }

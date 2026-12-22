@@ -1,5 +1,7 @@
 package com.example.sns.event;
 
+import com.example.messages.notification.NotificationEventJson;
+import com.example.messages.notification.NotificationEvent;
 import com.example.sns.entity.NotificationOutbox;
 import com.example.sns.repository.NotificationOutboxRepository;
 import lombok.RequiredArgsConstructor;
@@ -10,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 좋아요, 댓글, 팔로우, 삭제가 발행한 알림 이벤트를 같은 트랜잭션에서 Outbox에 적는다.
- * 알림 반영은 여기서 하지 않는다. NotificationOutboxRelay가 Kafka로 보내고 NotificationEventConsumer가 반영한다.
+ * 알림 반영은 여기서 하지 않는다. NotificationOutboxRelay가 Kafka로 보내고 알림 앱의 NotificationEventConsumer가 반영한다.
  *
  * 같은 트랜잭션이어야 하는 이유: 좋아요와 Outbox 줄이 함께 커밋되거나 함께 롤백돼야
  * "좋아요는 남았는데 알림은 영영 안 온다"가 생기지 않는다.

@@ -1,5 +1,6 @@
 package com.example.sns.push;
 
+import com.example.messages.push.PushMessage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -18,6 +19,7 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
  * 같은 사람에게 간 DM 두 개가 뒤바뀌거나, 배지를 동시에 세어 옛 숫자가 나중에 나갈 수 있고, 몰리면 스레드도 끝없이 늘어난다.
  * 서버당 받는 푸시가 초당 수십~수백 건이고 세는 쿼리는 인덱스로 ms 단위라 한 스레드로 충분하다.
  * 대가는 느린 쿼리 하나가 뒤의 푸시를 모두 늦추는 것이다. 그만큼 몰리게 되면 사용자 id로 나눈 여러 단일 스레드로 바꾼다.
+ * 알림 수는 다른 앱을 HTTP로 불러 세므로 이 스레드에서 세지 않는다(PushSubscriber).
  *
  * 시작할 때 Redis에 못 붙으면 컨테이너는 예외를 던져 앱을 죽인다(재시도는 한 번 붙은 뒤 끊겼을 때만 한다).
  * 푸시는 부가 기능이라 Redis가 없어도 서버는 떠야 하므로, 실패하면 경고만 남기고 붙을 때까지 주기적으로 다시 시작한다.

@@ -1,7 +1,9 @@
 package com.example.sns.event;
 
+import com.example.messages.notification.NotificationDeliveryMetrics;
+import com.example.messages.notification.NotificationTopic;
 import com.example.sns.entity.NotificationOutbox;
-import com.example.sns.event.NotificationDeliveryMetrics.Stage;
+import com.example.messages.notification.NotificationDeliveryMetrics.Stage;
 import com.example.sns.repository.NotificationOutboxRepository;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -21,7 +23,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Outbox에 쌓인 알림 이벤트를 id 순으로 꺼내 Kafka로 보낸다. 반영은 NotificationEventConsumer가 한다.
+ * Outbox에 쌓인 알림 이벤트를 id 순으로 꺼내 Kafka로 보낸다. 반영은 알림 앱의 NotificationEventConsumer가 한다.
  * "처리됨"은 Kafka가 받았다고 답했다는 뜻이다(acks=all이라 복제본까지 적힌 뒤).
  *
  * 한 묶음을 먼저 모두 보내 놓고 응답을 한꺼번에 기다린다. 줄마다 응답을 기다리면 묶음 하나에

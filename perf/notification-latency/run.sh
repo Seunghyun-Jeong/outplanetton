@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# 알림 지연 측정 1회. 사용: ./run.sh <main|multi|819736f> <회차> [smoke]
-#   main: 지금 코드, 서버 한 대. multi: 지금 코드, 서버 두 대(받는 사람은 A에 접속하고 좋아요는 B로 보내
-#         모든 푸시가 서버를 건너간다). 819736f: 옛 코드, 서버 한 대
+# 알림 지연 측정 1회. 사용: ./run.sh <main|multi|f2fa5c3|819736f> <회차> [smoke]
+#   main: 지금 코드, 본 앱 한 대 + 알림 앱 한 대. multi: 지금 코드, 본 앱 두 대 + 알림 앱 한 대(받는 사람은 A에 접속하고
+#         좋아요는 B로 보내 모든 푸시가 서버를 건너간다). f2fa5c3: 알림 앱을 나누기 전, 앱 하나. 819736f: 옛 코드, 서버 한 대
 #   smoke: 평소 30초 + 몰림 10초로 줄여 파일이 다 나오는지만 본다
 # 환경 변수 RESULTS_DIR로 결과를 둘 폴더를 바꿀 수 있다(스모크 결과를 저장소 밖에 두려고).
 #
-# 하는 일: 1) MySQL, Prometheus(, Kafka) 준비 2) sns_perf DB를 비우고 앱 기동 3) 시드 4) k6
+# 하는 일: 1) MySQL, Prometheus(, Kafka) 준비 2) 측정용 DB를 비우고 앱 기동 3) 시드 4) k6
 #         5) 알림이 다 만들어질 때까지 대기 6) 결과 저장 7) 앱 종료
 # multi는 같은 sns_perf DB, Kafka, Redis를 두 앱이 나눠 쓴다. 앱 A가 스키마를 만든 뒤에 B를 띄운다(ddl update가 동시에 돌지 않게).
-# 앱은 819736f이면 git archive로 풀어 계측 패치를 적용해 쓰고, main이면 작업 폴더 그대로 쓴다.
+# 알림 앱은 자기 스키마(sns_perf_notification)를 쓴다. latency.csv와 건수 확인은 두 스키마를 걸쳐 읽으므로 root로 붙는다.
+# 앱은 옛 커밋이면 git archive로 풀어 쓰고(819736f는 계측 패치도 적용), main과 multi면 작업 폴더 그대로 쓴다.
 set -euo pipefail
 
-VERSION=${1:?판(main 또는 819736f)을 넘겨 주세요}
+VERSION=${1:?판(main, multi, f2fa5c3, 819736f 중 하나)을 넘겨 주세요}
 ROUND=${2:?회차 번호를 넘겨 주세요}
 PROFILE=${3:-full}
 
@@ -19,13 +20,17 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 WORK=$HERE/.work
 RESULTS=${RESULTS_DIR:-$HERE/results}/$VERSION-$ROUND
-OLD_COMMIT=819736f
+NO_KAFKA_COMMIT=819736f   # Kafka를 쓰기 전
+MONOLITH_COMMIT=f2fa5c3   # 알림 앱을 나누기 전
 
 APP_PORT=8091
 MANAGEMENT_PORT=8093   # prometheus.yml의 타깃과 같은 값
 # 앱 B(multi). 8095~8098은 시연 앱이 쓰고 있어 피한다. 관리 포트는 prometheus.yml의 타깃과 같은 값
 APP_B_PORT=8101
 MANAGEMENT_B_PORT=8103
+# 알림 앱. 관리 포트는 prometheus.yml의 타깃과 같은 값
+NOTIFICATION_PORT=8104
+NOTIFICATION_MANAGEMENT_PORT=8105
 PROM_PORT=9099
 MYSQL_PORT=3307
 
@@ -39,14 +44,18 @@ SPIKE_RPS=300
 LIKE_START_SECONDS=15   # load.js의 LIKE_START_SECONDS와 같은 값
 
 SERVERS=1
+OLD_COMMIT=            # 작업 폴더가 아니라 이 커밋을 잰다
+NOTI_SCHEMA=sns_perf   # notification 테이블이 있는 스키마
 case "$VERSION" in
-  main|"$OLD_COMMIT") ;;
-  multi) SERVERS=2 ;;
-  *) echo "판은 main, multi, $OLD_COMMIT 중 하나여야 합니다: $VERSION" >&2; exit 1 ;;
+  main) NOTI_SCHEMA=sns_perf_notification ;;
+  multi) NOTI_SCHEMA=sns_perf_notification; SERVERS=2 ;;
+  "$MONOLITH_COMMIT"|"$NO_KAFKA_COMMIT") OLD_COMMIT=$VERSION ;;
+  *) echo "판은 main, multi, $MONOLITH_COMMIT, $NO_KAFKA_COMMIT 중 하나여야 합니다: $VERSION" >&2; exit 1 ;;
 esac
 [ -e "$RESULTS" ] && { echo "이미 있습니다: $RESULTS" >&2; exit 1; }
 PORTS="$APP_PORT $MANAGEMENT_PORT"
 [ "$SERVERS" -eq 2 ] && PORTS="$PORTS $APP_B_PORT $MANAGEMENT_B_PORT"
+[ -z "$OLD_COMMIT" ] && PORTS="$PORTS $NOTIFICATION_PORT $NOTIFICATION_MANAGEMENT_PORT"
 for port in $PORTS; do
   if lsof -iTCP:"$port" -sTCP:LISTEN -nP >/dev/null 2>&1; then
     echo "포트 $port 를 이미 쓰고 있습니다" >&2; exit 1
@@ -71,7 +80,8 @@ mkdir -p "$RESULTS" "$WORK/cwd"
 
 echo "[1/7] MySQL, Prometheus 준비"
 perf_compose up -d --wait
-if [ "$VERSION" != "$OLD_COMMIT" ]; then
+perf_compose restart prometheus >/dev/null 2>&1   # 이미 떠 있던 컨테이너는 바뀐 prometheus.yml을 읽지 않는다
+if [ "$VERSION" != "$NO_KAFKA_COMMIT" ]; then
   # 이전 회차의 메시지와 오프셋이 남지 않도록 Kafka를 매번 새로 띄운다. 같은 compose의 Redis도 같이 다시 뜬다(푸시 채널을 비우려는 것)
   docker compose -f "$ROOT/docker-compose.yml" down >/dev/null 2>&1 || true
   docker compose -f "$ROOT/docker-compose.yml" up -d >/dev/null
@@ -79,39 +89,42 @@ if [ "$VERSION" != "$OLD_COMMIT" ]; then
 fi
 
 echo "[2/7] 코드 준비와 빌드 ($VERSION)"
-if [ "$VERSION" != "$OLD_COMMIT" ]; then
+if [ -z "$OLD_COMMIT" ]; then
   APP_DIR=$ROOT
   LIBS=$ROOT/sns-app/build/libs
-  COMMIT=$(git -C "$ROOT" rev-parse --short HEAD)$(git -C "$ROOT" diff --quiet HEAD -- sns-app settings.gradle || echo "+uncommitted")
+  CHANGED=$(git -C "$ROOT" status --porcelain -- sns-app notification-app notification-messages build.gradle settings.gradle)
+  COMMIT=$(git -C "$ROOT" rev-parse --short HEAD)${CHANGED:++uncommitted}
 else
   APP_DIR=$WORK/old-$OLD_COMMIT
   LIBS=$APP_DIR/build/libs
   if [ ! -d "$APP_DIR" ]; then
     mkdir -p "$APP_DIR"
     git -C "$ROOT" archive "$OLD_COMMIT" | tar -x -C "$APP_DIR"
-    (cd "$APP_DIR" && patch -p1 < "$HERE/instrument-819736f.patch" >/dev/null)
+    if [ "$OLD_COMMIT" = "$NO_KAFKA_COMMIT" ]; then
+      (cd "$APP_DIR" && patch -p1 < "$HERE/instrument-819736f.patch" >/dev/null)
+    fi
   fi
   COMMIT=$OLD_COMMIT
 fi
 (cd "$APP_DIR" && ./gradlew bootJar -x test --console=plain -q)
-JAR=$(ls "$LIBS"/*.jar | grep -v -- '-plain.jar' | head -1)
+boot_jar() { ls "$1"/*.jar | grep -v -- '-plain.jar' | head -1; }
+JAR=$(boot_jar "$LIBS")
 
-echo "[3/7] sns_perf DB를 비우고 앱 기동"
-mysql_perf -e "DROP DATABASE IF EXISTS sns_perf; CREATE DATABASE sns_perf" >/dev/null 2>&1
+echo "[3/7] 측정용 DB를 비우고 앱 기동"
+mysql_perf -e "DROP DATABASE IF EXISTS sns_perf; DROP DATABASE IF EXISTS sns_perf_notification;
+  CREATE DATABASE sns_perf; CREATE DATABASE sns_perf_notification" >/dev/null 2>&1
 # 앱을 빈 폴더에서 띄운다. 저장소 루트의 secrets.properties(로컬 DB 계정)를 읽지 않고 환경 변수만 쓰게 하려는 것이다.
 # bootRun 대신 bootJar를 쓴다. bootRun은 devtools가 붙고 gradle이 부모 프로세스로 남아 측정에 끼어든다
-# 인자: 로그 파일 이름, 서비스 포트, 관리 포트. health가 UP이 될 때까지 기다린다
+# 인자: 로그 파일 이름, jar, 서비스 포트, 관리 포트, 그 앱에만 줄 환경 변수(이름=값)들. health가 UP이 될 때까지 기다린다
 start_app() {
-  local log=$1 port=$2 mgmt=$3
+  local log=$1 jar=$2 port=$3 mgmt=$4
+  shift 4
   (
     cd "$WORK/cwd"
     SERVER_PORT=$port \
     MANAGEMENT_PORT=$mgmt \
-    SPRING_DATASOURCE_URL="jdbc:mysql://localhost:$MYSQL_PORT/sns_perf?serverTimezone=UTC&characterEncoding=UTF-8" \
-    DB_USERNAME=root DB_PASSWORD=perf \
-    JWT_SECRET=perf-measure-secret-perf-measure-secret-0123456789 \
     SPRING_JPA_SHOW_SQL=false \
-    exec java -jar "$JAR"
+    exec env "$@" java -jar "$jar"
   ) > "$RESULTS/$log" 2>&1 &
   local pid=$!
   APP_PIDS+=("$pid")
@@ -123,16 +136,28 @@ start_app() {
   echo "health가 UP이 되지 않았습니다: $mgmt" >&2; exit 1
 }
 
-start_app app.log "$APP_PORT" "$MANAGEMENT_PORT"
+db_url() { echo "jdbc:mysql://localhost:$MYSQL_PORT/$1?serverTimezone=UTC&characterEncoding=UTF-8"; }
+# NOTIFICATION_CLIENT_BASE_URL은 나누기 전 코드에는 없는 설정이라 옛 판에서는 쓰이지 않는다
+SNS_ENV=(
+  SPRING_DATASOURCE_URL="$(db_url sns_perf)" DB_USERNAME=root DB_PASSWORD=perf
+  JWT_SECRET=perf-measure-secret-perf-measure-secret-0123456789
+  NOTIFICATION_CLIENT_BASE_URL="http://127.0.0.1:$NOTIFICATION_PORT"
+)
+
+if [ -z "$OLD_COMMIT" ]; then
+  start_app app-notification.log "$(boot_jar "$ROOT/notification-app/build/libs")" "$NOTIFICATION_PORT" "$NOTIFICATION_MANAGEMENT_PORT" \
+    SPRING_DATASOURCE_URL="$(db_url "$NOTI_SCHEMA")" NOTIFICATION_DB_USERNAME=root NOTIFICATION_DB_PASSWORD=perf
+fi
+start_app app.log "$JAR" "$APP_PORT" "$MANAGEMENT_PORT" "${SNS_ENV[@]}"
 LIKE_URL="http://localhost:$APP_PORT"
 if [ "$SERVERS" -eq 2 ]; then
-  start_app app-b.log "$APP_B_PORT" "$MANAGEMENT_B_PORT"
+  start_app app-b.log "$JAR" "$APP_B_PORT" "$MANAGEMENT_B_PORT" "${SNS_ENV[@]}"
   LIKE_URL="http://localhost:$APP_B_PORT"   # 받는 사람은 A에 접속하고 좋아요는 B로 보낸다
 fi
 
 echo "[4/7] 시드"
 mysql_perf < "$HERE/seed.sql" >/dev/null 2>&1
-mysql_perf -e "SHOW CREATE TABLE notification\G SHOW CREATE TABLE notification_outbox\G" > "$RESULTS/schema.txt" 2>/dev/null
+mysql_perf -e "SHOW CREATE TABLE $NOTI_SCHEMA.notification\G SHOW CREATE TABLE notification_outbox\G" > "$RESULTS/schema.txt" 2>/dev/null
 
 echo "[5/7] k6 ($PROFILE: 평소 ${BASE_RPS}/s ${BASE_SECONDS}초, ${SPIKE_START}초 지점에서 +${SPIKE_RPS}/s ${SPIKE_SECONDS}초)"
 set +e
@@ -161,7 +186,7 @@ echo "[6/7] 알림이 다 만들어질 때까지 대기 (기대 $LIKES_OK 건)"
 DRAINED=false
 DRAIN_START=$(date +%s)
 for _ in $(seq 1 180); do
-  DONE=$(mysql_perf -N -e "SELECT COUNT(*) FROM notification" 2>/dev/null | tr -d '[:space:]')
+  DONE=$(mysql_perf -N -e "SELECT COUNT(*) FROM $NOTI_SCHEMA.notification" 2>/dev/null | tr -d '[:space:]')
   PENDING=$(mysql_perf -N -e "SELECT COUNT(*) FROM notification_outbox WHERE processed_at IS NULL AND failed_at IS NULL" 2>/dev/null | tr -d '[:space:]')
   if [ "$DONE" -ge "$LIKES_OK" ] && [ "$PENDING" -eq 0 ]; then DRAINED=true; break; fi
   sleep 1
@@ -208,7 +233,7 @@ SELECT n.id AS notification_id, o.id AS outbox_id,
        DATE_FORMAT(o.processed_at, '%Y-%m-%d %H:%i:%s.%f') AS outbox_processed_at,
        DATE_FORMAT(n.created_at, '%Y-%m-%d %H:%i:%s.%f') AS notification_created_at,
        TIMESTAMPDIFF(MICROSECOND, o.created_at, n.created_at) / 1000 AS delay_ms
-FROM ox o JOIN notification n
+FROM ox o JOIN $NOTI_SCHEMA.notification n
   ON n.recipient_id = o.recipient_id AND n.actor_id = o.actor_id AND n.post_id = o.post_id
 ORDER BY o.id" 2>/dev/null | tr '\t' ',' > "$RESULTS/latency.csv"
 

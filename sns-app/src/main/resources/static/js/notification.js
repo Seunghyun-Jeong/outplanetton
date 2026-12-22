@@ -5,17 +5,20 @@
   const list = document.getElementById('notiList');
   if (!btn || !panel || !list) return;   // 비로그인 상태에는 알림 영역이 없다
 
-  // 실시간 연결이 끊겼다 다시 이어졌을 때만 부른다. 그 사이 놓친 숫자를 맞춘다
+  let badgeVersion = 0;   // 배지를 바꾼 횟수. 늦게 온 조회 응답이 그 사이의 새 값을 덮지 않게 본다
+
+  // 페이지를 연 뒤와, 실시간 연결이 끊겼다 다시 이어졌을 때(놓친 숫자 맞추기) 부른다
   async function loadUnreadCount() {
+    const version = badgeVersion;
     try {
       const res = await fetch('/api/notifications/unread-count', { credentials: 'include' });
-      if (!res.ok) return;
-      const data = await res.json();
-      setBadge(data.count || 0);
+      const count = res.ok ? (await res.json()).count : 0;   // 세지 못하면 배지를 숨긴다
+      if (version === badgeVersion) setBadge(count);
     } catch (e) { /* 배지는 실패해도 조용히 넘어간다 */ }
   }
 
   function setBadge(count) {
+    badgeVersion++;
     if (count > 0) {
       badge.textContent = count > 99 ? '99+' : count;
       badge.style.display = 'flex';
@@ -24,6 +27,7 @@
     }
   }
 
+  // 목록을 보여줬으면 true(빈 목록 포함). 못 불러왔으면 false
   async function loadNotifications() {
     list.innerHTML = '<div class="noti-empty">불러오는 중…</div>';
     try {
@@ -32,20 +36,22 @@
 
       if (!res.ok) {
         list.innerHTML = '<div class="noti-empty">알림을 불러오지 못했습니다.</div>';
-        return;
+        return false;
       }
 
       const items = data.notifications || [];
       if (items.length === 0) {
         list.innerHTML = '<div class="noti-empty">아직 받은 알림이 없습니다.</div>';
-        return;
+        return true;
       }
 
       list.innerHTML = '';
       items.forEach(n => list.appendChild(buildRow(n)));
+      return true;
     } catch (e) {
       console.error(e);
       list.innerHTML = '<div class="noti-empty">알림을 불러오지 못했습니다.</div>';
+      return false;
     }
   }
 
@@ -110,12 +116,12 @@
   // 여닫기와 바깥 클릭은 dropdown.js가 맡는다. 여기서는 열 때 할 일만 정한다
   dropdown.bind(btn, panel, {
     onOpen: async () => {
-      await loadNotifications();
+      if (!await loadNotifications()) return;   // 보지 못한 알림은 읽음으로 바꾸지 않는다
 
       // 열어서 확인했으므로 읽음 처리하고 배지를 지운다
       try {
-        await fetch('/api/notifications/read', { method: 'POST', credentials: 'include' });
-        setBadge(0);
+        const res = await fetch('/api/notifications/read', { method: 'POST', credentials: 'include' });
+        if (res.ok) setBadge(0);   // 읽음 처리가 안 됐으면 배지를 남긴다
       } catch (err) { /* 무시 */ }
     }
   });
@@ -126,6 +132,5 @@
   });
   document.addEventListener('socket-reconnected', loadUnreadCount);
 
-  // 첫 숫자는 헤더가 페이지를 그릴 때 넣어 두었다
-  setBadge(Number(badge.dataset.count) || 0);
+  loadUnreadCount();
 })();

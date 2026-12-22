@@ -1,5 +1,7 @@
 package com.example.sns.controller;
 
+import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -8,12 +10,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.messages.notification.NotificationEvent;
+import com.example.messages.notification.NotificationType;
 import com.example.sns.entity.Follow;
 import com.example.sns.entity.User;
 import com.example.sns.repository.FollowRepository;
 import com.example.sns.repository.UserRepository;
-import com.example.sns.service.NotificationService;
-import com.example.sns.support.RecordedNotifications;
 import com.example.sns.util.JwtUtil;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
@@ -42,9 +44,6 @@ class FollowApiTest {
 
     @Autowired
     private ApplicationEvents events;
-
-    @Autowired
-    private NotificationService notificationService;
 
     @Autowired
     private MockMvc mockMvc;
@@ -158,19 +157,17 @@ class FollowApiTest {
     }
 
     @Test
-    @DisplayName("팔로우하면 상대에게 알림이 생기고, 취소하면 사라진다")
+    @DisplayName("팔로우하면 상대에게 가는 알림 생성 이벤트가, 취소하면 취소 이벤트가 나간다")
     void 팔로우_알림() throws Exception {
-        Cookie otherCookie = createCookie(other);
-
         mockMvc.perform(post("/api/users/{id}/follow", other.getId()).cookie(myCookie));
-        RecordedNotifications.apply(events, notificationService);
-        mockMvc.perform(get("/api/notifications/unread-count").cookie(otherCookie))
-                .andExpect(jsonPath("$.count").value(1));
-
         mockMvc.perform(post("/api/users/{id}/follow", other.getId()).cookie(myCookie));
-        RecordedNotifications.apply(events, notificationService);
-        mockMvc.perform(get("/api/notifications/unread-count").cookie(otherCookie))
-                .andExpect(jsonPath("$.count").value(0));
+
+        assertThat(events.stream(NotificationEvent.class))
+                .extracting(NotificationEvent::action, NotificationEvent::type,
+                        NotificationEvent::recipientId, NotificationEvent::actorId)
+                .containsExactly(
+                        tuple(NotificationEvent.Action.CREATE, NotificationType.FOLLOW, other.getId(), me.getId()),
+                        tuple(NotificationEvent.Action.CANCEL, NotificationType.FOLLOW, other.getId(), me.getId()));
     }
 
     @Test

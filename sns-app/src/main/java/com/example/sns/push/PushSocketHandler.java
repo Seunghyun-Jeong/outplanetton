@@ -103,7 +103,7 @@ public class PushSocketHandler extends TextWebSocketHandler {
 
                 try {
                     if (session.isOpen()) {
-                        session.sendMessage(new TextMessage("{\"type\":\"ping\"}"));
+                        send(session, new TextMessage("{\"type\":\"ping\"}"));
                     }
                 } catch (IOException e) {
                     closeQuietly(session);
@@ -118,6 +118,22 @@ public class PushSocketHandler extends TextWebSocketHandler {
         } catch (IOException ignored) {
             // 이미 끊긴 세션이면 닫기도 실패할 수 있다. afterConnectionClosed 에서 정리된다.
         }
+    }
+
+    /**
+     * 푸시 수신 스레드, 알림 배지 스레드, 하트비트 스레드가 같은 세션에 보낼 수 있다. 세션은 동시 전송을 받지 않아
+     * (전송 중 상태 예외) 세션마다 한 번에 하나씩 보낸다.
+     */
+    private void send(WebSocketSession session, TextMessage message) throws IOException {
+        synchronized (session) {
+            session.sendMessage(message);
+        }
+    }
+
+    /** 이 사람의 세션이 이 서버에 있는지 */
+    boolean hasSession(Long userId) {
+        Set<WebSocketSession> userSessions = sessions.get(userId);
+        return userSessions != null && !userSessions.isEmpty();
     }
 
     /** 이 서버에 접속한 소켓 세션 수 */
@@ -150,7 +166,7 @@ public class PushSocketHandler extends TextWebSocketHandler {
         for (WebSocketSession session : userSessions) {
             try {
                 if (session.isOpen()) {
-                    session.sendMessage(new TextMessage(json));
+                    send(session, new TextMessage(json));
                     sent = true;
                 }
             } catch (IOException e) {

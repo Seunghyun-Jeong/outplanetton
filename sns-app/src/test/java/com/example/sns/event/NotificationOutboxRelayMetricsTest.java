@@ -7,8 +7,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.example.messages.notification.NotificationDeliveryMetrics;
+import com.example.messages.notification.NotificationDeliveryMetrics.Stage;
 import com.example.sns.entity.NotificationOutbox;
-import com.example.sns.event.NotificationDeliveryMetrics.Stage;
 import com.example.sns.repository.NotificationOutboxRepository;
 import java.time.LocalDateTime;
 import java.util.List;

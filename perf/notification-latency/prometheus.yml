@@ -1,6 +1,6 @@
 # 5초 간격으로 긁는다. 지연 구간이 수 초라 더 길면 몰릴 때의 변화를 놓친다.
 # 관리 포트 8093은 run.sh의 MANAGEMENT_PORT, 8103은 MANAGEMENT_B_PORT(multi의 앱 B)와 같은 값이다.
-# 한 대만 띄우는 판에서는 8103 타깃이 내려가 있을 뿐이고, 분위수는 sum by (le, stage)로 서버를 합쳐 계산한다.
+# 8105는 알림 앱(run.sh의 NOTIFICATION_MANAGEMENT_PORT). 띄우지 않는 앱의 타깃은 내려가 있을 뿐이고, 분위수는 sum by (le, stage)로 서버를 합쳐 계산한다.
 global:
   scrape_interval: 5s
 
@@ -8,4 +8,4 @@ scrape_configs:
   - job_name: sns
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ["host.docker.internal:8093", "host.docker.internal:8103"]
+      - targets: ["host.docker.internal:8093", "host.docker.internal:8103", "host.docker.internal:8105"]

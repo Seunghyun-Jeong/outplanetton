@@ -4,16 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.messages.notification.NotificationEvent;
+import com.example.messages.notification.NotificationType;
 import com.example.sns.entity.Comment;
-import com.example.sns.entity.Notification;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.CommentRepository;
-import com.example.sns.repository.NotificationRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
-import com.example.sns.service.NotificationService;
-import com.example.sns.support.RecordedNotifications;
 import com.example.sns.util.JwtUtil;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
@@ -48,9 +46,6 @@ class ReplyMentionApiTest {
     private ApplicationEvents events;
 
     @Autowired
-    private NotificationService notificationService;
-
-    @Autowired
     private MockMvc mockMvc;
 
     @Autowired
@@ -61,9 +56,6 @@ class ReplyMentionApiTest {
 
     @Autowired
     private CommentRepository commentRepository;
-
-    @Autowired
-    private NotificationRepository notificationRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -129,7 +121,6 @@ class ReplyMentionApiTest {
                         .content(body))
                 .andExpect(status().isOk());
 
-        RecordedNotifications.apply(events, notificationService);
         endRequest();
     }
 
@@ -147,9 +138,11 @@ class ReplyMentionApiTest {
         rootComment = commentRepository.findById(rootComment.getId()).orElseThrow();
     }
 
-    private List<Notification> notificationsFor(User user, Notification.Type type) {
-        return notificationRepository.findAll().stream()
-                .filter(n -> n.getRecipientId().equals(user.getId()) && n.getType() == type)
+    /** user에게 가는 알림 생성 이벤트. 이벤트가 알림이 되는 것은 notification-app의 테스트가 본다 */
+    private List<NotificationEvent> notificationsFor(User user, NotificationType type) {
+        return events.stream(NotificationEvent.class)
+                .filter(e -> e.action() == NotificationEvent.Action.CREATE
+                        && e.recipientId().equals(user.getId()) && e.type() == type)
                 .toList();
     }
 
@@ -193,7 +186,7 @@ class ReplyMentionApiTest {
     void 답글은_원_댓글_작성자에게_알린다() throws Exception {
         writeComment(replier, "@commenter 답글입니다", rootComment.getId());
 
-        assertThat(notificationsFor(commenter, Notification.Type.MENTION)).hasSize(1);
+        assertThat(notificationsFor(commenter, NotificationType.MENTION)).hasSize(1);
     }
 
     @Test
@@ -202,7 +195,7 @@ class ReplyMentionApiTest {
         // 본문만 보고 판단하면 여기서 알림이 사라져 답을 받은 사람이 모르게 된다
         writeComment(replier, "멘션을 지운 답글", rootComment.getId());
 
-        assertThat(notificationsFor(commenter, Notification.Type.MENTION)).hasSize(1);
+        assertThat(notificationsFor(commenter, NotificationType.MENTION)).hasSize(1);
     }
 
     @Test
@@ -210,7 +203,7 @@ class ReplyMentionApiTest {
     void 일반_댓글의_멘션도_알린다() throws Exception {
         writeComment(replier, "@commenter 확인해주세요", null);
 
-        assertThat(notificationsFor(commenter, Notification.Type.MENTION)).hasSize(1);
+        assertThat(notificationsFor(commenter, NotificationType.MENTION)).hasSize(1);
     }
 
     @Test
@@ -220,7 +213,7 @@ class ReplyMentionApiTest {
         writeComment(replier, "@commenter 첫번째", null);
         writeComment(replier, "@commenter 두번째", null);
 
-        assertThat(notificationsFor(commenter, Notification.Type.MENTION)).hasSize(2);
+        assertThat(notificationsFor(commenter, NotificationType.MENTION)).hasSize(2);
     }
 
     @Test
@@ -228,8 +221,8 @@ class ReplyMentionApiTest {
     void 멘션과_댓글_알림이_겹치지_않는다() throws Exception {
         writeComment(replier, "@poster 보세요", null);
 
-        assertThat(notificationsFor(poster, Notification.Type.MENTION)).hasSize(1);
-        assertThat(notificationsFor(poster, Notification.Type.COMMENT)).isEmpty();
+        assertThat(notificationsFor(poster, NotificationType.MENTION)).hasSize(1);
+        assertThat(notificationsFor(poster, NotificationType.COMMENT)).isEmpty();
     }
 
     @Test
@@ -237,7 +230,7 @@ class ReplyMentionApiTest {
     void 자기_멘션은_알리지_않는다() throws Exception {
         writeComment(replier, "@replier 혼잣말", null);
 
-        assertThat(notificationsFor(replier, Notification.Type.MENTION)).isEmpty();
+        assertThat(notificationsFor(replier, NotificationType.MENTION)).isEmpty();
     }
 
     @Test
@@ -245,8 +238,8 @@ class ReplyMentionApiTest {
     void 없는_아이디는_알림이_없다() throws Exception {
         writeComment(replier, "@nobody 있나요", null);
 
-        assertThat(notificationRepository.findAll().stream()
-                .filter(n -> n.getType() == Notification.Type.MENTION)
+        assertThat(events.stream(NotificationEvent.class)
+                .filter(e -> e.type() == NotificationType.MENTION)
                 .toList()).isEmpty();
     }
 
@@ -258,7 +251,7 @@ class ReplyMentionApiTest {
 
         writeComment(replier, "@commenter 보세요", null);
 
-        assertThat(notificationsFor(commenter, Notification.Type.MENTION)).isEmpty();
+        assertThat(notificationsFor(commenter, NotificationType.MENTION)).isEmpty();
     }
 
     @Test

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 
+import com.example.messages.push.PushPublisher;
 import com.example.sns.SnsApplication;
 import com.example.sns.support.RedisTestContainer;
 import io.micrometer.core.instrument.MeterRegistry;

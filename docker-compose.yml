@@ -47,7 +47,7 @@ services:
   # 파티션 3개: 파티션 수가 소비자를 나눠 돌릴 수 있는 최대 수다. 서버 2~3대를 생각해 잡았다.
   # 나중에 늘릴 수는 있지만, 늘리면 키가 들어가는 파티션이 바뀌어 그 순간 쌓여 있던 이벤트의 순서가 섞일 수 있다.
   # DLT(반영하지 못한 메시지를 모으는 토픽)는 원래 토픽과 같은 파티션 수로 두고 14일 보관한다(retention.ms).
-  # 앱의 NotificationOutboxScheduler가 처리 기록을 14일 뒤 지우는 것과 맞춘 값이다.
+  # 알림 앱의 NotificationRecordCleanupScheduler가 처리 기록을 14일 뒤 지우는 것과 맞춘 값이다.
   # kafka 컨테이너의 네트워크를 같이 써서 localhost:9092로 붙는다(브로커가 localhost로 광고하므로).
   kafka-init:
     image: apache/kafka:3.8.1

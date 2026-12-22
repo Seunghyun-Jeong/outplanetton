@@ -8,7 +8,7 @@ import com.example.sns.entity.ChatRoom;
 import com.example.sns.entity.User;
 import com.example.sns.exception.ForbiddenException;
 import com.example.sns.exception.NotFoundException;
-import com.example.sns.push.PushPublisher;
+import com.example.messages.push.PushPublisher;
 import com.example.sns.repository.ChatMessageRepository;
 import com.example.sns.repository.ChatRoomRepository;
 import com.example.sns.repository.UserRepository;

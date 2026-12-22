@@ -2,9 +2,6 @@ package com.example.sns.event;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import com.example.sns.repository.DeletedNotificationTargetRepository;
-import com.example.sns.repository.NotificationLatestActionRepository;
-import com.example.sns.repository.ProcessedNotificationEventRepository;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,16 +30,7 @@ public class NotificationOutboxScheduler {
     /** 지난 줄을 이 기간 동안 남겨 문의 추적과 지연 측정에 쓴다 */
     private static final Duration RETENTION = Duration.ofDays(7);
 
-    /**
-     * 처리한 이벤트, 마지막 행동, 지워진 대상 기록을 이 기간 동안 남긴다. DLT 보관 기간(docker-compose.yml의 retention.ms)과 같다.
-     * DLT에서 다시 보낼 수 있는 동안은 같은 이벤트의 중복과 순서, 지워진 대상의 알림 생성을 막아야 해서 그 전에 지우면 안 된다.
-     */
-    private static final Duration CONSUMPTION_RETENTION = Duration.ofDays(14);
-
     private final NotificationOutboxRelay relay;
-    private final ProcessedNotificationEventRepository processedEventRepository;
-    private final NotificationLatestActionRepository latestActionRepository;
-    private final DeletedNotificationTargetRepository deletedTargetRepository;
 
     /**
      * fixedDelay: 앞 차례가 끝나고 1초 뒤에 다음 차례를 돈다. 한 서버 안에서 차례가 겹치지 않는다.
@@ -60,15 +48,5 @@ public class NotificationOutboxScheduler {
     @SchedulerLock(name = "notificationOutboxCleanup", lockAtMostFor = "PT10M")
     public void cleanUp() {
         relay.deleteProcessedBefore(LocalDateTime.now().minus(RETENTION));
-    }
-
-    /** 서버가 여러 대여도 한 대만 지운다. 벌크 DELETE 한 번이라 같은 줄을 두 번 지워도 결과는 같지만 DB 부하를 나누지 않으려는 것이다 */
-    @Scheduled(cron = "0 40 4 * * *")
-    @SchedulerLock(name = "notificationConsumptionCleanup", lockAtMostFor = "PT10M")
-    public void cleanUpConsumptionRecords() {
-        LocalDateTime cutoff = LocalDateTime.now().minus(CONSUMPTION_RETENTION);
-        processedEventRepository.deleteProcessedBefore(cutoff);
-        latestActionRepository.deleteUpdatedBefore(cutoff);
-        deletedTargetRepository.deleteDeletedBefore(cutoff);
     }
 }

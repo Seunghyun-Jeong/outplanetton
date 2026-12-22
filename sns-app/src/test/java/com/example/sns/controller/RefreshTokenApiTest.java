@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.sns.client.NotificationClient;
 import com.example.sns.config.AuthTokenIssuer;
 import com.example.sns.entity.User;
 import com.example.sns.repository.UserRepository;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
 @AutoConfigureMockMvc
 @Transactional
 class RefreshTokenApiTest {
+
+    /** 로그인이 필요한 주소로 알림 목록을 쓴다. 알림 앱은 없으므로 빈 목록을 주는 mock으로 바꾼다 */
+    @MockitoBean
+    private NotificationClient notificationClient;
 
     @Autowired
     private MockMvc mockMvc;

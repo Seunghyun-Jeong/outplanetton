@@ -3,40 +3,46 @@ package com.example.sns.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.verify;
 
 
-import com.example.sns.entity.Notification;
+import com.example.messages.notification.NotificationEvent;
+import com.example.messages.notification.NotificationEvent.DeletedTarget;
+import com.example.messages.notification.NotificationEvent.DeletedTarget.Kind;
+import com.example.messages.notification.NotificationEventJson;
+import com.example.messages.notification.NotificationTopic;
+import com.example.messages.notification.NotificationType;
 import com.example.sns.entity.NotificationOutbox;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
-import com.example.sns.event.NotificationEvent;
 import com.example.sns.event.NotificationOutboxRelay;
-import com.example.sns.event.NotificationTopic;
 import com.example.sns.repository.NotificationOutboxRepository;
-import com.example.sns.repository.NotificationRepository;
 import com.example.sns.repository.PostLikeRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
 import net.javacrumbs.shedlock.core.SimpleLock;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.TimeoutException;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,27 +52,26 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.kafka.KafkaException;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
+import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 알림 이벤트가 같은 트랜잭션에서 Outbox에 적히고, 릴레이가 Kafka로 보내 소비자가 순서대로 반영하는지 확인한다.
+ * 알림 이벤트가 같은 트랜잭션에서 Outbox에 적히고, 릴레이가 Kafka에 순서대로 넣는지 확인한다.
+ * 받아서 반영하는 것은 notification-app의 테스트가, 두 앱을 잇는 것은 NotificationSplitTest가 본다.
  *
  * 커밋이 있어야 Outbox 줄이 보이므로 이 테스트는 트랜잭션으로 감싸지 않는다.
  * 대신 만든 데이터를 끝나고 직접 지운다. 스케줄러는 테스트 설정에서 꺼 두고 릴레이를 직접 부른다.
  *
- * Kafka는 테스트 안에 띄우는 브로커(@EmbeddedKafka)를 쓴다. Docker 없이 ./gradlew test로 돈다.
- * 소비자는 따로 돌므로 반영 결과는 await로 기다려서 확인한다. verify(timeout)은 apply가 불린 순간 통과해서
- * 커밋 전에 읽을 수 있다. 기다리지 않고 끝내면 정리 중에 소비자가 늦게 반영해 지운 사용자를 가리키는 알림이 생길 수 있다.
+ * Kafka는 테스트 안에 띄우는 브로커(@EmbeddedKafka)를 쓴다. 토픽에 들어간 것을 테스트 소비자로 직접 읽는다.
  */
-@SpringBootTest(properties = {
-        "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
-        "spring.kafka.listener.auto-startup=true"
-})
+@SpringBootTest(properties = "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}")
 // 토픽은 앱이 만들지 않으므로 docker-compose.yml과 같은 조건(자동 생성 끔, 파티션 3)으로 여기서 만든다
 @EmbeddedKafka(topics = NotificationTopic.NAME, partitions = 3,
         brokerProperties = "auto.create.topics.enable=false")
@@ -96,7 +101,10 @@ class NotificationOutboxTest {
     private PostLikeRepository postLikeRepository;
 
     @Autowired
-    private NotificationRepository notificationRepository;
+    private NotificationEventJson eventJson;
+
+    @Autowired
+    private EmbeddedKafkaBroker embeddedKafka;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -106,9 +114,6 @@ class NotificationOutboxTest {
 
     @Autowired
     private LockProvider lockProvider;
-
-    @MockitoSpyBean
-    private NotificationService notificationService;
 
     // Spring Boot가 KafkaTemplate<?, ?>로 등록해서 KafkaTemplate<String, String>으로는 감쌀 빈을 못 찾는다
     @SuppressWarnings("rawtypes")
@@ -137,8 +142,6 @@ class NotificationOutboxTest {
     void tearDown() {
         // 한 트랜잭션 안에서 다시 읽어 지운다. 밖에서 읽은 엔티티를 지우면 이미 닫힌 컨텍스트의 것이라 실패한다
         transactionTemplate.executeWithoutResult(status -> {
-            notificationRepository.deleteAll(likeNotifications(author, post));
-            notificationRepository.deleteAll(likeNotifications(other, otherPost));
             postRepository.deleteById(post.getId());
             postRepository.deleteById(otherPost.getId());
             userRepository.deleteById(liker.getId());
@@ -149,15 +152,19 @@ class NotificationOutboxTest {
     }
 
     @Test
-    @DisplayName("좋아요가 커밋되면 Outbox에 한 줄이 남고, 릴레이가 Kafka로 보낸 뒤 소비자가 알림을 만든다")
-    void 커밋되면_Outbox에_남고_Kafka를_거쳐_반영한다() {
+    @DisplayName("좋아요가 커밋되면 Outbox에 한 줄이 남고, 릴레이가 받는 사람 id를 키로 Kafka에 넣는다")
+    void 커밋되면_Outbox에_남고_Kafka로_보낸다() {
         postLikeService.toggleLike(post.getId(), liker.getUsername());
 
         assertThat(outboxRepository.findAll()).hasSize(1);
-        assertThat(likeNotifications(author, post)).isEmpty();
 
         assertThat(relay.relayPending()).isEqualTo(1);
-        awaitConsumed(() -> assertThat(likeNotifications(author, post)).hasSize(1));
+        assertThat(published(author, 1)).singleElement().satisfies(event -> {
+            assertThat(event.action()).isEqualTo(NotificationEvent.Action.CREATE);
+            assertThat(event.type()).isEqualTo(NotificationType.POST_LIKE);
+            assertThat(event.actorId()).isEqualTo(liker.getId());
+            assertThat(event.postId()).isEqualTo(post.getId());
+        });
 
         assertThat(outboxRepository.findAll()).allSatisfy(row -> assertThat(row.getProcessedAt()).isNotNull());
         assertThat(relay.relayPending()).isZero();   // Kafka가 받은 줄은 다시 보내지 않는다
@@ -176,17 +183,15 @@ class NotificationOutboxTest {
     }
 
     @Test
-    @DisplayName("글 삭제가 커밋되면 삭제 이벤트가 Outbox, Kafka를 거쳐 그 글의 알림을 지운다")
-    void 글_삭제는_Kafka를_거쳐_알림을_지운다() {
-        postLikeService.toggleLike(post.getId(), liker.getUsername());
-        relay.relayPending();
-        awaitConsumed(() -> assertThat(likeNotifications(author, post)).hasSize(1));
-
+    @DisplayName("글 삭제가 커밋되면 삭제 이벤트가 Outbox를 거쳐 키 없이 Kafka로 간다")
+    void 글_삭제는_Kafka로_간다() {
         postService.deletePost(post.getId(), author.getUsername(), "USER");
 
-        assertThat(likeNotifications(author, post)).hasSize(1);
         assertThat(relay.relayPending()).isEqualTo(1);
-        awaitConsumed(() -> assertThat(likeNotifications(author, post)).isEmpty());
+        await().atMost(CONSUME_TIMEOUT).untilAsserted(() -> assertThat(records())
+                .filteredOn(r -> r.key() == null)
+                .extracting(r -> eventJson.read(r.value()).deletedTarget())
+                .contains(new DeletedTarget(Kind.POST, post.getId())));
     }
 
     @Test
@@ -204,7 +209,8 @@ class NotificationOutboxTest {
     @Test
     @DisplayName("트랜잭션 밖에서 알림 이벤트를 발행하면 조용히 넘어가지 않고 예외가 난다")
     void 트랜잭션_밖_발행은_예외() {
-        NotificationEvent event = NotificationEvent.created(author, liker, Notification.Type.POST_LIKE, post);
+        NotificationEvent event = NotificationEvent.created(
+                author.getId(), liker.getId(), NotificationType.POST_LIKE, post.getId());
 
         assertThatThrownBy(() -> eventPublisher.publishEvent(event))
                 .isInstanceOf(IllegalTransactionStateException.class);
@@ -232,7 +238,7 @@ class NotificationOutboxTest {
 
         Mockito.reset(kafkaTemplate);
         assertThat(relay.relayPending()).isEqualTo(1);
-        awaitConsumed(() -> assertThat(likeNotifications(author, post)).hasSize(1));
+        assertThat(published(author, 1)).hasSize(1);
     }
 
     @Test
@@ -252,7 +258,7 @@ class NotificationOutboxTest {
     }
 
     @Test
-    @DisplayName("한 사람의 전송이 실패하면 그 사람의 뒤 줄은 Kafka에 들어갔어도 다시 보내고, 소비자는 결국 순서대로 반영한다")
+    @DisplayName("한 사람의 전송이 실패하면 그 사람의 뒤 줄은 Kafka에 들어갔어도 다시 보내, 마지막에 순서가 맞는다")
     void 실패한_사람의_뒤_줄은_다시_보낸다() {
         // author에게 가는 첫 메시지만 응답이 조금 늦게 실패로 온다. 나머지는 실제로 보낸다
         CompletableFuture<SendResult<String, String>> lateFailure = CompletableFuture.supplyAsync(() -> {
@@ -271,13 +277,11 @@ class NotificationOutboxTest {
         Mockito.reset(kafkaTemplate);
         assertThat(relay.relayPending()).isEqualTo(2);   // author의 좋아요, 취소를 순서대로 다시 보냄
 
-        // 파티션에는 author의 취소, 좋아요, 취소가 차례로 있다. 소비자가 넷(other 포함)을 모두 집어 들길 기다린다.
-        // 네 번째가 불렸다면 앞의 좋아요는 이미 반영됐으므로, 그 뒤로 알림이 비는 것은 마지막 취소 덕이다
-        verify(notificationService, timeout(CONSUME_TIMEOUT.toMillis()).times(4)).apply(any());
-
-        // 취소를 다시 보내지 않았다면 좋아요 알림이 남아 여기서 시간 초과로 실패한다
-        awaitConsumed(() -> assertThat(likeNotifications(author, post)).isEmpty());
-        awaitConsumed(() -> assertThat(likeNotifications(other, otherPost)).hasSize(1));
+        // 파티션에는 author의 취소, 좋아요, 취소가 차례로 있다. 이 순서를 받은 알림 앱이 알림을 남기지 않는 것은
+        // notification-app의 NotificationConsumeTest가 본다
+        assertThat(published(author, 3)).extracting(NotificationEvent::action).containsExactly(
+                NotificationEvent.Action.CANCEL, NotificationEvent.Action.CREATE, NotificationEvent.Action.CANCEL);
+        assertThat(published(other, 1)).hasSize(1);
     }
 
     @Test
@@ -285,7 +289,6 @@ class NotificationOutboxTest {
     void 처리된_오래된_줄만_지운다() {
         postLikeService.toggleLike(post.getId(), liker.getUsername());
         relay.relayPending();
-        awaitConsumed(() -> assertThat(likeNotifications(author, post)).hasSize(1));
         postLikeService.toggleLike(otherPost.getId(), liker.getUsername());   // 아직 처리 안 됨
 
         int deleted = relay.deleteProcessedBefore(LocalDateTime.now().plusSeconds(1));
@@ -313,17 +316,41 @@ class NotificationOutboxTest {
         afterRelease.get().unlock();
     }
 
-    private void awaitConsumed(Runnable assertion) {
-        await().atMost(CONSUME_TIMEOUT).untilAsserted(assertion::run);
-    }
-
     private static CompletableFuture<SendResult<String, String>> failed(Throwable cause) {
         return CompletableFuture.failedFuture(cause);
     }
 
-    private List<Notification> likeNotifications(User recipient, Post target) {
-        return notificationRepository.findByRecipientIdAndActorIdAndTypeAndPostId(
-                recipient.getId(), liker.getId(), Notification.Type.POST_LIKE, target.getId());
+    /** recipient에게 가는 이벤트가 토픽에 count건 들어올 때까지 기다려, 들어간 순서대로 돌려준다 */
+    private List<NotificationEvent> published(User recipient, int count) {
+        List<NotificationEvent> events = new ArrayList<>();
+        await().atMost(CONSUME_TIMEOUT).untilAsserted(() -> {
+            events.clear();
+            records().stream()
+                    .filter(r -> recipient.getId().toString().equals(r.key()))
+                    .forEach(r -> events.add(eventJson.read(r.value())));
+            assertThat(events).hasSizeGreaterThanOrEqualTo(count);
+        });
+        return events;
+    }
+
+    /** 토픽에 지금까지 들어간 것을 처음부터 읽는다 */
+    private List<ConsumerRecord<String, String>> records() {
+        var consumerFactory = new DefaultKafkaConsumerFactory<>(
+                KafkaTestUtils.consumerProps(UUID.randomUUID().toString(), "false", embeddedKafka),
+                new StringDeserializer(), new StringDeserializer());
+        try (Consumer<String, String> consumer = consumerFactory.createConsumer()) {
+            List<TopicPartition> partitions = consumer.partitionsFor(NotificationTopic.NAME).stream()
+                    .map(p -> new TopicPartition(p.topic(), p.partition()))
+                    .toList();
+            consumer.assign(partitions);
+            consumer.seekToBeginning(partitions);
+            Map<TopicPartition, Long> ends = consumer.endOffsets(partitions);
+            List<ConsumerRecord<String, String>> records = new ArrayList<>();
+            while (partitions.stream().anyMatch(p -> consumer.position(p) < ends.get(p))) {
+                consumer.poll(Duration.ofMillis(100)).forEach(records::add);
+            }
+            return records;
+        }
     }
 
     private Post createPost(User writer) {

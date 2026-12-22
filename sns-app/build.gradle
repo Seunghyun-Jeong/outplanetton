@@ -1,32 +1,9 @@
 plugins {
-	id 'java'
-	id 'org.springframework.boot' version '3.4.5'
-	id 'io.spring.dependency-management' version '1.1.7'
+	id 'org.springframework.boot'
 }
-
-group = 'com.example'
-version = '0.0.1-SNAPSHOT'
-
-java {
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(21)
-	}
-}
-
-configurations {
-	compileOnly {
-		extendsFrom annotationProcessor
-	}
-}
-
-repositories {
-	mavenCentral()
-}
-
-// Boot 3.4.5가 정한 Testcontainers 1.20.6은 Docker 29가 받지 않는 오래된 API 버전(1.32)으로 요청해 컨테이너를 못 띄운다
-ext['testcontainers.version'] = '1.21.4'
 
 dependencies {
+	implementation project(':notification-messages')
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
@@ -41,10 +18,7 @@ dependencies {
 	testImplementation 'org.springframework.security:spring-security-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
-	// 알림 Outbox 릴레이를 서버 여러 대 중 한 대만 돌리기 위한 DB 잠금. 7.x는 Spring 7용이라 6.x를 쓴다
-	implementation 'net.javacrumbs.shedlock:shedlock-spring:6.10.0'
-	implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:6.10.0'
-	// 알림 이벤트를 Outbox에서 꺼내 Kafka로 보내고 받는다. 버전은 Spring Boot가 맞춘다
+	// 알림 이벤트를 Outbox에서 꺼내 Kafka로 보낸다. 받는 쪽은 notification-app이다. 버전은 Spring Boot가 맞춘다
 	implementation 'org.springframework.kafka:spring-kafka'
 	testImplementation 'org.springframework.kafka:spring-kafka-test'
 	// 알림 지연을 Prometheus가 긁어 가도록 노출한다. 관리 포트를 따로 연다(application.properties)
@@ -60,8 +34,15 @@ dependencies {
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.5'
 }
 
+// 분리 통합 테스트(NotificationSplitTest)가 알림 앱을 별도 프로세스로 띄운다
+evaluationDependsOn(':notification-app')
+def notificationJar = project(':notification-app').tasks.named('bootJar').flatMap { it.archiveFile }
+
 tasks.named('test') {
-	useJUnitPlatform()
+	inputs.file(notificationJar)
+	doFirst {
+		systemProperty 'notification.app.jar', notificationJar.get().asFile.absolutePath
+	}
 }
 
 // 실행 위치를 저장소 루트로 둔다. 기본값(이 폴더)이면 루트의 secrets.properties와 uploads/를 찾지 못한다

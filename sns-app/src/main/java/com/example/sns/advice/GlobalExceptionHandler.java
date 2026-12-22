@@ -2,7 +2,9 @@ package com.example.sns.advice;
 
 import com.example.sns.exception.ForbiddenException;
 import com.example.sns.exception.NotFoundException;
+import com.example.sns.exception.NotificationUnavailableException;
 import java.util.Map;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindException;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * 본문은 전부 {"message": ...} 한 가지 모양으로 맞춘다. 예전에는 어떤 곳은 JSON을,
  * 어떤 곳은 문자열만 내보내서 화면이 문구를 읽지 못하고 기본 문구를 띄우는 곳이 있었다.
  */
+@Slf4j
 @RestControllerAdvice(annotations = RestController.class)
 public class GlobalExceptionHandler {
 
@@ -33,6 +36,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<Map<String, String>> handleForbidden(ForbiddenException e) {
         return body(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
+    @ExceptionHandler(NotificationUnavailableException.class)
+    public ResponseEntity<Map<String, String>> handleNotificationUnavailable(NotificationUnavailableException e) {
+        log.warn("알림 앱을 부르지 못했다: {}", e.getCause().toString());
+        return body(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 
     /** 요청 DTO의 @Size, @Pattern 같은 검증에 걸린 경우 */

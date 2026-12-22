@@ -1,10 +1,10 @@
 package com.example.sns.service;
 
-import com.example.sns.entity.Notification;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.PostLike;
 import com.example.sns.entity.User;
-import com.example.sns.event.NotificationEvent;
+import com.example.messages.notification.NotificationEvent;
+import com.example.messages.notification.NotificationType;
 import com.example.sns.exception.NotFoundException;
 import com.example.sns.repository.PostLikeRepository;
 import com.example.sns.repository.PostRepository;
@@ -39,7 +39,8 @@ public class PostLikeService {
 
         if (existingLike.isPresent()) {
             postLikeRepository.delete(existingLike.get());
-            eventPublisher.publishEvent(NotificationEvent.cancelled(post.getAuthor(), user, Notification.Type.POST_LIKE, post));
+            eventPublisher.publishEvent(NotificationEvent.cancelled(
+                    post.getAuthor().getId(), user.getId(), NotificationType.POST_LIKE, post.getId()));
             return false;
         } else {
             PostLike like = new PostLike();
@@ -48,7 +49,8 @@ public class PostLikeService {
             postLikeRepository.save(like);
 
             // 게시글 작성자에게 알림
-            eventPublisher.publishEvent(NotificationEvent.created(post.getAuthor(), user, Notification.Type.POST_LIKE, post));
+            eventPublisher.publishEvent(NotificationEvent.created(
+                    post.getAuthor().getId(), user.getId(), NotificationType.POST_LIKE, post.getId()));
             return true;
         }
     }
