@@ -18,6 +18,15 @@
     return div.innerHTML;
   }
 
+  const CHECK_ICON = '<svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+
+  // 641px 이상에서는 안 읽힌 표시도 보이므로, "읽음"은 읽힌 것에만 붙여 스크린 리더에 잘못 전달되지 않게 한다
+  function readCheckHtml(read) {
+    return read
+      ? `<span class="chat-read-check on" role="img" aria-label="읽음">${CHECK_ICON}</span>`
+      : `<span class="chat-read-check" aria-hidden="true">${CHECK_ICON}</span>`;
+  }
+
   const badge = document.getElementById('chatBadge');
 
   function setBadgeCount(count) {
@@ -220,11 +229,7 @@
   function messageHtml(m) {
     const mine = m.senderId === myId;
     // 삭제된 메시지는 읽음 체크를 보여줄 이유가 없다
-    const readMark = (mine && !m.deleted)
-      ? `<span class="chat-read-check${m.read ? ' on' : ''}" aria-label="읽음">
-           <svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-         </span>`
-      : '';
+    const readMark = (mine && !m.deleted) ? readCheckHtml(m.read) : '';
     const bubble = m.deleted
       ? `<div class="chat-bubble deleted">삭제된 메시지입니다.</div>`
       : `<div class="chat-bubble">${escapeHtml(m.content)}</div>`;
@@ -232,7 +237,7 @@
     const editedMark = (m.edited && !m.deleted) ? ' (수정됨)' : '';
     return `
       <div class="chat-msg ${mine ? 'mine' : 'theirs'}" data-id="${m.id}"
-           data-read="${m.read}" data-deleted="${m.deleted}">
+           data-created-at="${m.createdAt}" data-read="${m.read}" data-deleted="${m.deleted}">
         ${bubble}
         ${readMark}
         <span class="chat-msg-time">${timeShort(m.createdAt)}${editedMark}</span>
@@ -251,12 +256,33 @@
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
 
+  // 이전 페이지를 붙이거나 새 메시지가 끼어들면 경계가 옮겨 가므로, 매번 지우고 화면의 메시지 전체로 다시 넣는다
+  function syncDaySeparators() {
+    messagesEl.querySelectorAll('.chat-day').forEach(el => el.remove());
+    const messages = messagesEl.querySelectorAll('.chat-msg');
+    const now = new Date();
+    chatDays.dayStarts(Array.from(messages, el => el.dataset.createdAt)).forEach(i => {
+      const label = chatDays.dayLabel(messages[i].dataset.createdAt, now);
+      messages[i].insertAdjacentHTML('beforebegin', `<div class="chat-day">${label}</div>`);
+    });
+  }
+
+  // 맨 뒤에 붙이지 않고 보낸 순서의 자리에 넣는다. 자정 근처에서 내 전송 응답과 상대 푸시가
+  // 뒤바뀌어 도착하면 날짜가 섞여 구분선이 두 번 생긴다
+  function insertMessage(m) {
+    const later = Array.from(messagesEl.querySelectorAll('.chat-msg')).find(el =>
+      chatDays.compareSent({ createdAt: el.dataset.createdAt, id: Number(el.dataset.id) }, m) > 0);
+    if (later) later.insertAdjacentHTML('beforebegin', messageHtml(m));
+    else messagesEl.insertAdjacentHTML('beforeend', messageHtml(m));
+    remember(m);
+    lastMessageId = Math.max(lastMessageId, m.id);
+  }
+
   function appendMessages(list) {
     if (list.length === 0) return;
     const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
-    messagesEl.insertAdjacentHTML('beforeend', list.map(messageHtml).join(''));
-    list.forEach(remember);
-    lastMessageId = Math.max(lastMessageId, list[list.length - 1].id);
+    list.forEach(insertMessage);
+    syncDaySeparators();
     if (nearBottom) scrollToBottom();
   }
 
@@ -281,7 +307,12 @@
   // 상대가 읽으면 내 메시지의 읽음 체크를 켠다
   handleChatRead = (rid) => {
     if (String(rid) !== String(roomId)) return;
-    messagesEl.querySelectorAll('.chat-msg.mine .chat-read-check').forEach(el => el.classList.add('on'));
+    messagesEl.querySelectorAll('.chat-msg.mine .chat-read-check:not(.on)').forEach(el => {
+      const msg = el.parentElement;
+      el.outerHTML = readCheckHtml(true);
+      // 지금 읽힌 것에만 빛이 퍼진다. 방을 열 때 이미 읽힌 것에는 붙이지 않는다
+      msg.querySelector('.chat-read-check').classList.add('lit');
+    });
     // 읽힌 뒤에는 수정·삭제가 불가능하므로 메뉴 판단용 상태도 같이 갱신한다
     messagesEl.querySelectorAll('.chat-msg.mine').forEach(el => el.dataset.read = 'true');
     closeMenu();
@@ -312,6 +343,7 @@
       hasPrev = data.hasNext;
       loadPrevBtn.style.display = hasPrev ? 'block' : 'none';
       if (asc.length > 0) lastMessageId = asc[asc.length - 1].id;
+      syncDaySeparators();
       scrollToBottom();
       markRead();
     } catch (e) {
@@ -330,6 +362,7 @@
       asc.forEach(remember);
       hasPrev = data.hasNext;
       loadPrevBtn.style.display = hasPrev ? 'block' : 'none';
+      syncDaySeparators();
       // 붙인 만큼 스크롤을 보정해서 보던 위치를 유지한다
       messagesEl.scrollTop = messagesEl.scrollHeight - prevHeight;
     } catch (e) { /* 실패 시 버튼을 다시 누르면 된다 */ }
@@ -473,11 +506,11 @@
         showToast(data.message || '메시지를 보내지 못했습니다.', 'error');
         return;
       }
-      messagesEl.insertAdjacentHTML('beforeend', messageHtml(data));
-      remember(data);
-      lastMessageId = Math.max(lastMessageId, data.id);
+      insertMessage(data);
+      syncDaySeparators();
       input.value = '';
       scrollToBottom();
+      sendLight(input, messagesEl.querySelector(`.chat-msg[data-id="${data.id}"]`));
     } catch (err) {
       showToast('메시지를 보내지 못했습니다.', 'error');
     } finally {

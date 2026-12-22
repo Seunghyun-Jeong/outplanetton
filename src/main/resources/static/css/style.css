@@ -70,6 +70,10 @@
     --star-glow-flash:
         0 0 0 2px color-mix(in srgb, var(--starlight) 70%, transparent),
         0 0 56px 14px color-mix(in srgb, var(--starlight) 60%, transparent);
+    /* 채팅의 작은 빛(안 읽은 수 배지, 보낸 말풍선). 메시지 영역 안쪽 여백(16px)을 넘지 않아야 잘려 보이지 않는다 */
+    --star-glow-small: 0 0 12px 3px color-mix(in srgb, var(--starlight) 50%, transparent);
+    /* 별의 둥근 빛무리(피드 별, 좋아요 번짐, 읽음 표시) */
+    --star-halo: radial-gradient(circle, color-mix(in srgb, var(--starlight) 55%, transparent), transparent 70%);
 
     --font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', sans-serif;
     --radius-sm: 6px;
@@ -892,7 +896,7 @@ button:disabled {
     height: 24px;
     margin: -12px 0 0 -12px;
     border-radius: 50%;
-    background: radial-gradient(circle, color-mix(in srgb, var(--starlight) 55%, transparent), transparent 70%);
+    background: var(--star-halo);
     pointer-events: none;
 }
 
@@ -2494,6 +2498,8 @@ button:disabled {
 }
 
 .chat-room-bottom {
+    /* 안 읽은 수 배지가 있든 없든 줄 높이가 같게 배지 높이만큼 잡는다 */
+    min-height: 18px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -2518,9 +2524,9 @@ button:disabled {
     min-width: 18px;
     height: 18px;
     padding: 0 5px;
-    border-radius: var(--radius-md);
-    background: var(--danger);
-    color: var(--ink);
+    border-radius: var(--radius-pill);
+    background: var(--ink);
+    color: var(--inverse-ink);
     font-size: 11px;
     font-weight: 700;
     display: inline-flex;
@@ -2607,6 +2613,27 @@ body:has(.chat-room-container) {
 
 .chat-load-prev:hover {
     background: var(--surface-2);
+}
+
+.chat-day {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 0 6px;
+    color: var(--ink-subtle);
+    font-size: 12px;
+}
+
+.chat-day::before,
+.chat-day::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(to right, transparent, color-mix(in srgb, var(--starlight) 35%, transparent));
+}
+
+.chat-day::after {
+    scale: -1 1;
 }
 
 .chat-msg {
@@ -2743,6 +2770,97 @@ body:has(.chat-room-container) {
 
 .chat-read-check.on {
     display: inline-flex;
+}
+
+/* 데스크톱 채팅: 창을 걷어 목록과 대화를 하늘에 띄운다(휴대폰은 위의 일반 화면 그대로) */
+@media (min-width: 641px) {
+    .chat-container {
+        background: none;
+        box-shadow: none;
+        /* 프로필 사진과 배지의 빛이 잘리지 않게 한다 */
+        overflow: visible;
+    }
+
+    .chat-title,
+    .chat-room-item,
+    .chat-room-header,
+    .chat-send-form {
+        border: none;
+    }
+
+    .chat-room-item {
+        border-radius: var(--radius-lg);
+    }
+
+    .chat-room-item:has(.chat-room-unread) .chat-avatar {
+        box-shadow: var(--star-glow-4);
+    }
+
+    .chat-room-unread {
+        box-shadow: var(--star-glow-small);
+    }
+
+    .chat-messages {
+        /* 창 테두리가 없어 말풍선이 위아래에서 칼같이 끊겨 보인다. 안쪽 여백(16px)만큼만 흐려서
+           끝까지 스크롤했을 때 첫 메시지와 마지막 메시지는 또렷하게 남는다. 마스크라 색은 불투명하면 된다 */
+        mask-image: linear-gradient(to bottom, transparent, var(--canvas) 16px, var(--canvas) calc(100% - 16px), transparent);
+        scrollbar-width: thin;
+        scrollbar-color: var(--hairline-strong) transparent;
+    }
+
+    /* 창 바탕이 없으니 하늘 위에서도 보이게 한 단계 밝은 판을 쓴다 */
+    .chat-msg.theirs .chat-bubble {
+        background: var(--surface-3);
+    }
+
+    /* 읽음 표시는 별: 안 읽음은 흐린 작은 점, 읽음은 밝은 점과 둥근 빛무리.
+       안 읽혀도 같은 14px 자리를 차지해서 읽히는 순간 시각이 밀리지 않는다 */
+    .chat-read-check,
+    .chat-read-check.on {
+        display: inline-flex;
+        position: relative;
+        background: none;
+    }
+
+    .chat-read-check svg {
+        display: none;
+    }
+
+    .chat-read-check::before {
+        content: "";
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: var(--starlight);
+        opacity: 0.35;
+    }
+
+    .chat-read-check.on::before {
+        width: 4px;
+        height: 4px;
+        box-shadow: 0 0 4px var(--starlight);
+        opacity: 1;
+    }
+
+    .chat-read-check.on::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: var(--star-halo);
+    }
+}
+
+@media (min-width: 641px) and (prefers-reduced-motion: no-preference) {
+    .chat-read-check.lit::after {
+        animation: chat-read-lit 0.7s ease-out;
+    }
+}
+
+@keyframes chat-read-lit {
+    0%   { scale: 0.4; opacity: 0; }
+    35%  { scale: 2.6; opacity: 1; }
+    100% { scale: 1; opacity: 1; }
 }
 
 /* 메시지 우클릭 메뉴 */
@@ -3414,7 +3532,7 @@ body:has(.chat-room-container) {
     width: var(--halo);
     height: var(--halo);
     border-radius: 50%;
-    background: radial-gradient(circle, color-mix(in srgb, var(--starlight) 55%, transparent), transparent 70%);
+    background: var(--star-halo);
     animation: feed-star-twinkle var(--ft) ease-in-out var(--fd) infinite;
 }
 
@@ -3448,6 +3566,14 @@ body:has(.chat-room-container) {
     --twinkle-scale: 0.6;
     opacity: 1;
     box-shadow: 0 0 5px 1px var(--starlight);
+}
+
+/* 보낸 메시지의 빛 점(sendLight.js). 모양은 .feed-star 그대로, 위치만 화면 기준으로 잡는다.
+   뒤에 오는 .feed-star의 position: absolute에 지지 않게 클래스 두 개로 지정한다 */
+.feed-star.chat-send-spark {
+    position: fixed;
+    z-index: 20;
+    pointer-events: none;
 }
 
 @keyframes feed-star-twinkle {
