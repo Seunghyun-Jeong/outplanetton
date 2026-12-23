@@ -21,7 +21,7 @@ public class AccessTokenVerifier {
     public Optional<AccessToken> verify(String token) {
         try {
             Claims claims = parser.parseSignedClaims(token).getPayload();
-            return Optional.of(new AccessToken(claims.get("userId", Long.class), claims.getSubject()));
+            return Optional.of(new AccessToken(claims.get("userId", Long.class)));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }

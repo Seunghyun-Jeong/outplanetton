@@ -31,10 +31,7 @@ public class AuthTokenIssuer {
         writeRefreshCookie(refreshTokenService.issue(user), response);
     }
 
-    /**
-     * 액세스 토큰만 새로 굽는다.
-     * 자동 갱신과 닉네임 변경(토큰에 든 닉네임이 옛것이 되므로)에서 쓴다.
-     */
+    /** 액세스 토큰만 새로 굽는다. 로그인과 자동 갱신에서 쓴다 */
     public void writeAccessToken(User user, HttpServletResponse response) {
         String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name());
         write(response, AuthCookies.ACCESS, token, JwtUtil.VALIDITY);

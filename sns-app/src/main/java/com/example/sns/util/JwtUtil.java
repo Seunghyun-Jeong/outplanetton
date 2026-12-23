@@ -27,6 +27,7 @@ public class JwtUtil {
         Date expiryDate = new Date(now.getTime() + VALIDITY.toMillis());
 
         return Jwts.builder()
+                // 본 앱은 회원 id로 인증하지만, 롤링 배포 중에는 옛 서버가 새 토큰의 닉네임을 읽으므로 남긴다
                 .subject(username)
                 .claim("userId", userId)
                 .claim("role", role)

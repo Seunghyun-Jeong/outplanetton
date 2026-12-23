@@ -29,9 +29,9 @@ class AccessTokenVerifierTest {
     }
 
     @Test
-    @DisplayName("정상 토큰이면 회원 id와 username을 돌려준다")
+    @DisplayName("정상 토큰이면 회원 id를 돌려준다")
     void 정상_토큰() {
-        assertThat(verifier.verify(signed(keys, 60_000))).contains(new AccessToken(7L, "alice"));
+        assertThat(verifier.verify(signed(keys, 60_000))).contains(new AccessToken(7L));
     }
 
     @Test

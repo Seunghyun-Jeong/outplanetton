@@ -41,7 +41,7 @@ public class JwtAuthEntryPoint implements AuthenticationEntryPoint {
         String message = AuthFailureMessages.LOGIN_REQUIRED;
         int status = HttpServletResponse.SC_UNAUTHORIZED;
 
-        if (isSuspended(resolveUsername(request))) {
+        if (resolveUser(request).map(User::isSuspended).orElse(false)) {
             message = AuthFailureMessages.SUSPENDED;
             status = HttpServletResponse.SC_FORBIDDEN;
         }
@@ -56,25 +56,14 @@ public class JwtAuthEntryPoint implements AuthenticationEntryPoint {
      * 정상 경로이기 때문이다. 그 경우까지 보지 않으면 정지된 계정이 정지 안내 대신
      * "로그인이 필요합니다"를 받게 된다.
      */
-    private String resolveUsername(HttpServletRequest request) {
+    private Optional<User> resolveUser(HttpServletRequest request) {
         Optional<AccessToken> accessToken = accessTokenVerifier.verify(
                 AuthCookies.read(request, AuthCookies.ACCESS));
         if (accessToken.isPresent()) {
-            return accessToken.get().username();
+            return userRepository.findById(accessToken.get().userId());
         }
 
         // 여기서는 회전시키지 않는 조회만 쓴다. 에러 응답을 만들면서 토큰을 바꿔서는 안 된다.
-        return refreshTokenService.findOwner(AuthCookies.read(request, AuthTokenIssuer.REFRESH_COOKIE))
-                .map(User::getUsername)
-                .orElse(null);
-    }
-
-    private boolean isSuspended(String username) {
-        if (username == null) {
-            return false;
-        }
-        return userRepository.findByUsername(username)
-                .map(User::isSuspended)
-                .orElse(false);
+        return refreshTokenService.findOwner(AuthCookies.read(request, AuthTokenIssuer.REFRESH_COOKIE));
     }
 }
