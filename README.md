@@ -690,12 +690,12 @@ node --test sns-app/src/test/js/*.test.js
 
    토픽은 `docker compose up -d`가 만든다. 이미 띄워 둔 상태에서 코드를 받았다면 한 번 더 실행해야 `member-events` 토픽이 생긴다.
 
-4. 애플리케이션 실행 (터미널 세 개)
+4. 애플리케이션 실행 (앱 세 개를 한 번에)
    ```bash
-   ./gradlew :notification-app:bootRun
-   ./gradlew :dm-app:bootRun
-   ./gradlew :sns-app:bootRun
+   ./gradlew bootRun --parallel
    ```
+   `--parallel`이 없으면 첫 앱이 끝나기를 기다리느라 나머지가 뜨지 않는다. 로그는 한 터미널에 섞여 나오고 `[sns]`, `[sns-dm]`, `[sns-notification]`으로 구분한다. 하나만 띄울 때는 `./gradlew :dm-app:bootRun`처럼 모듈을 지정한다.
+
    실행 후 **`http://localhost:8000`** (nginx)로 접속한다. 본 앱 8080에 바로 접속하면 DM만 되지 않는다. 알림 앱은 `127.0.0.1:8120`(관리 포트 8121), DM 앱은 `127.0.0.1:8130`(관리 포트 8131)에 열린다. 알림 앱이나 DM 앱 없이도 본 앱은 뜨고, 그동안 그 배지와 목록만 안 보인다
 
 ---
