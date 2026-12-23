@@ -1,0 +1,98 @@
+package com.example.dm.event;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.example.dm.entity.DmMember;
+import com.example.dm.repository.ChatMessageRepository;
+import com.example.dm.repository.ChatRoomRepository;
+import com.example.dm.repository.DmMemberRepository;
+import com.example.dm.service.ChatService;
+import com.example.dm.support.TestMembers;
+import com.example.messages.json.EventJson;
+import com.example.messages.member.MemberEvent;
+import com.example.messages.member.MemberTopic;
+import java.time.Duration;
+import java.util.Map;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.test.EmbeddedKafkaBroker;
+import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.kafka.test.utils.KafkaTestUtils;
+import org.springframework.test.annotation.DirtiesContext;
+
+/**
+ * Kafka → 소비자 → DM 회원 사본까지의 경로. 본 앱의 Outbox부터 이어지는 경로는 sns-app의 DmSplitTest가 확인한다.
+ * 소비자를 켠 컨텍스트라 DB를 따로 쓰고 끝나면 버린다.
+ */
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:memberflow;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
+        "spring.kafka.listener.auto-startup=true"
+})
+@EmbeddedKafka(topics = {MemberTopic.NAME, MemberTopic.DLT}, partitions = 3,
+        brokerProperties = "auto.create.topics.enable=false")
+@DirtiesContext
+class MemberEventFlowTest {
+
+    private static final Duration WAIT = Duration.ofSeconds(30);
+
+    @Autowired private ChatService chatService;
+    @Autowired private DmMemberRepository dmMemberRepository;
+    @Autowired private ChatRoomRepository chatRoomRepository;
+    @Autowired private ChatMessageRepository chatMessageRepository;
+    @Autowired private KafkaTemplate<String, String> kafkaTemplate;
+    @Autowired private EmbeddedKafkaBroker embeddedKafka;
+    @Autowired private EventJson eventJson;
+    @Autowired private TestMembers testMembers;
+
+    @Test
+    @DisplayName("가입과 이름 변경이 사본에 반영되고, 탈퇴하면 사본이 비고 방과 메시지가 지워진다")
+    void 회원_변경이_사본에_닿는다() {
+        DmMember friend = testMembers.create("friend");
+        Long id = friend.getId() + 1000;
+
+        send(MemberEvent.of(id, 0, "joiner", null, null));
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(dmMemberRepository.findById(id)).map(DmMember::getUsername).contains("joiner"));
+
+        Long roomId = chatService.openRoom(friend.getId(), id);
+        chatService.sendMessage(friend.getId(), roomId, "안녕");
+        send(MemberEvent.of(id, 1, "joiner2", null, null));
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(dmMemberRepository.findById(id)).map(DmMember::getUsername).contains("joiner2"));
+
+        send(MemberEvent.withdrawn(id, 2));
+        await().atMost(WAIT).untilAsserted(() -> {
+            assertThat(dmMemberRepository.findById(id)).map(DmMember::isWithdrawn).contains(true);
+            assertThat(chatRoomRepository.findById(roomId)).isEmpty();
+            assertThat(chatMessageRepository.count()).isZero();
+        });
+    }
+
+    @Test
+    @DisplayName("읽을 수 없는 회원 이벤트는 같은 파티션 번호의 DLT로 간다")
+    void 읽을_수_없으면_DLT() {
+        kafkaTemplate.send(MemberTopic.NAME, 2, "7", "not json");
+
+        var factory = new DefaultKafkaConsumerFactory<>(
+                KafkaTestUtils.consumerProps("dlt-check", "false", embeddedKafka),
+                new StringDeserializer(), new StringDeserializer());
+        try (Consumer<String, String> consumer = factory.createConsumer()) {
+            embeddedKafka.consumeFromAnEmbeddedTopic(consumer, MemberTopic.DLT);
+            ConsumerRecord<String, String> dead = KafkaTestUtils.getSingleRecord(consumer, MemberTopic.DLT, WAIT);
+            assertThat(Map.entry(dead.partition(), dead.value())).isEqualTo(Map.entry(2, "not json"));
+        }
+    }
+
+    private void send(MemberEvent event) {
+        kafkaTemplate.send(MemberTopic.NAME, event.memberId().toString(), eventJson.write(event));
+    }
+}

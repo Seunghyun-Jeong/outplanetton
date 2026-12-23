@@ -8,7 +8,7 @@ import com.example.sns.entity.User;
 import com.example.messages.member.MemberEvent;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.DeletedTarget;
-import com.example.sns.exception.NotFoundException;
+import com.example.messages.web.NotFoundException;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;

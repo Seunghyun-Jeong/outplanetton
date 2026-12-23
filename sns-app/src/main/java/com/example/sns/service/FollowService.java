@@ -6,7 +6,7 @@ import com.example.sns.entity.Follow;
 import com.example.sns.entity.User;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationType;
-import com.example.sns.exception.NotFoundException;
+import com.example.messages.web.NotFoundException;
 import com.example.sns.repository.FollowRepository;
 import com.example.sns.repository.UserRepository;
 import java.time.LocalDateTime;

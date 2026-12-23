@@ -1,5 +1,5 @@
 rootProject.name = 'sns'
 
 // 루트에는 소스를 두지 않는다. 앱마다 폴더 하나(Gradle 하위 프로젝트)를 둔다
-// notification-messages는 두 앱이 함께 쓰는 형식과 규칙을 담은 일반 jar다
-include 'sns-app', 'notification-app', 'notification-messages'
+// messages는 앱들이 함께 쓰는 형식과 규칙을 담은 일반 jar다
+include 'sns-app', 'notification-app', 'dm-app', 'messages'

@@ -92,7 +92,7 @@ echo "[2/7] 코드 준비와 빌드 ($VERSION)"
 if [ -z "$OLD_COMMIT" ]; then
   APP_DIR=$ROOT
   LIBS=$ROOT/sns-app/build/libs
-  CHANGED=$(git -C "$ROOT" status --porcelain -- sns-app notification-app notification-messages build.gradle settings.gradle)
+  CHANGED=$(git -C "$ROOT" status --porcelain -- sns-app notification-app messages build.gradle settings.gradle)
   COMMIT=$(git -C "$ROOT" rev-parse --short HEAD)${CHANGED:++uncommitted}
 else
   APP_DIR=$WORK/old-$OLD_COMMIT

@@ -1,10 +1,9 @@
 package com.example.sns.config;
 
+import com.example.messages.auth.AuthCookies;
 import com.example.sns.entity.User;
 import com.example.sns.service.RefreshTokenService;
 import com.example.sns.util.JwtUtil;
-import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class AuthTokenIssuer {
-    public static final String ACCESS_COOKIE = "JWT_TOKEN";
     public static final String REFRESH_COOKIE = "REFRESH_TOKEN";
 
     private final JwtUtil jwtUtil;
@@ -39,7 +37,7 @@ public class AuthTokenIssuer {
      */
     public void writeAccessToken(User user, HttpServletResponse response) {
         String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name());
-        write(response, ACCESS_COOKIE, token, JwtUtil.VALIDITY);
+        write(response, AuthCookies.ACCESS, token, JwtUtil.VALIDITY);
     }
 
     /** 회전으로 새 리프레시 토큰이 나왔을 때 쓴다 */
@@ -49,20 +47,8 @@ public class AuthTokenIssuer {
 
     /** 로그아웃과 탈퇴. 브라우저에서 두 쿠키를 모두 지운다 */
     public void clear(HttpServletResponse response) {
-        write(response, ACCESS_COOKIE, "", Duration.ZERO);
+        write(response, AuthCookies.ACCESS, "", Duration.ZERO);
         write(response, REFRESH_COOKIE, "", Duration.ZERO);
-    }
-
-    public static String readCookie(HttpServletRequest request, String name) {
-        if (request.getCookies() == null) {
-            return null;
-        }
-        for (Cookie cookie : request.getCookies()) {
-            if (name.equals(cookie.getName())) {
-                return cookie.getValue();
-            }
-        }
-        return null;
     }
 
     /**

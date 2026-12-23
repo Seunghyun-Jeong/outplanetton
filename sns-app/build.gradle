@@ -3,7 +3,7 @@ plugins {
 }
 
 dependencies {
-	implementation project(':notification-messages')
+	implementation project(':messages')
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
@@ -35,18 +35,20 @@ dependencies {
 		exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
 	}
 	implementation 'software.amazon.awssdk:apache5-client'
-	// 토큰 발급(JwtUtil). 실행에 필요한 구현체는 notification-messages를 따라 들어온다
+	// 토큰 발급(JwtUtil). 실행에 필요한 구현체는 messages를 따라 들어온다
 	implementation "io.jsonwebtoken:jjwt-api:${jjwtVersion}"
 }
 
-// 분리 통합 테스트(NotificationSplitTest)가 알림 앱을 별도 프로세스로 띄운다
-evaluationDependsOn(':notification-app')
-def notificationJar = project(':notification-app').tasks.named('bootJar').flatMap { it.archiveFile }
+// 분리 통합 테스트(NotificationSplitTest, DmSplitTest)가 알림 앱과 DM 앱을 별도 프로세스로 띄운다
+['notification.app.jar': ':notification-app', 'dm.app.jar': ':dm-app'].each { property, module ->
+	evaluationDependsOn(module)
+	def jar = project(module).tasks.named('bootJar').flatMap { it.archiveFile }
 
-tasks.named('test') {
-	inputs.file(notificationJar)
-	doFirst {
-		systemProperty 'notification.app.jar', notificationJar.get().asFile.absolutePath
+	tasks.named('test') {
+		inputs.file(jar)
+		doFirst {
+			systemProperty property, jar.get().asFile.absolutePath
+		}
 	}
 }
 

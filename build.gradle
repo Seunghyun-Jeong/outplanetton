@@ -30,7 +30,7 @@ subprojects {
 	// Boot 3.4.5가 정한 Testcontainers 1.20.6은 Docker 29가 받지 않는 오래된 API 버전(1.32)으로 요청해 컨테이너를 못 띄운다
 	ext['testcontainers.version'] = '1.21.4'
 
-	// 토큰을 발급하는 본 앱과 검증하는 notification-messages가 같은 버전을 쓴다
+	// 토큰을 발급하는 본 앱과 검증하는 messages가 같은 버전을 쓴다
 	ext.jjwtVersion = '0.12.5'
 
 	tasks.withType(Test).configureEach {

@@ -307,7 +307,7 @@
             const userId = btn.getAttribute('data-user-id');
             btn.disabled = true;
             try {
-                const res = await fetch(`/api/chats/with/${userId}`, { method: 'POST', credentials: 'include' });
+                const res = await dmFetch(`/api/chats/with/${userId}`, { method: 'POST' });
                 const data = await res.json();
                 if (!res.ok) {
                     showToast(data.message || '대화를 시작하지 못했습니다.', 'error');

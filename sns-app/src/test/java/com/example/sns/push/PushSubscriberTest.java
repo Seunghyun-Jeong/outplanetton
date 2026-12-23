@@ -143,15 +143,14 @@ class PushSubscriberTest {
     }
 
     @Test
-    @DisplayName("DM 배지 신호는 DM 안 읽은 수를 세서 보낸다")
-    void DM_배지를_세서_보낸다() {
+    @DisplayName("DM 배지는 세지 않고 다시 세라는 신호만 보낸다")
+    void DM_배지는_신호만_보낸다() {
         FakeSocketSession session = connect(1L);
-        when(badgeService.unreadChats(1L)).thenReturn(2L);
 
         receive(PushMessage.chatBadge(1L));
 
-        assertThat(session.messages()).containsExactly(json("{\"type\":\"chat-badge\",\"count\":2}"));
-        verifyNoInteractions(deliveryMetrics);
+        assertThat(session.messages()).containsExactly(json("{\"type\":\"chat-badge\"}"));
+        verifyNoInteractions(badgeService, deliveryMetrics);
     }
 
     @Test

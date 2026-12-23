@@ -1,6 +1,6 @@
 package com.example.sns.service;
 
-import com.example.sns.exception.NotFoundException;
+import com.example.messages.web.NotFoundException;
 import com.example.sns.exception.StorageUnavailableException;
 import java.io.IOException;
 import java.io.UncheckedIOException;

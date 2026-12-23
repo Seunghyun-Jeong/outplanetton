@@ -96,5 +96,14 @@ services:
           --topic member-events.DLT --partitions 3 --replication-factor 1 \
           --config retention.ms=1209600000
 
+  # 브라우저가 접속하는 앞단(http://localhost:8000). /api/chats만 DM 앱으로, 나머지는 본 앱으로 보낸다(nginx.conf).
+  # 두 앱은 컨테이너 밖에서 뜬다. 꺼져 있어도 nginx는 뜨고 그 앱으로 가는 요청만 502가 된다
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "127.0.0.1:8000:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
 volumes:
   s3-data:

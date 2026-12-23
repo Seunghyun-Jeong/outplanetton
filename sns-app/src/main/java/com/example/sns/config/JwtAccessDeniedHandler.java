@@ -1,5 +1,6 @@
 package com.example.sns.config;
 
+import com.example.messages.web.JsonErrorWriter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -20,7 +21,7 @@ public class JwtAccessDeniedHandler implements AccessDeniedHandler {
     public void handle(HttpServletRequest request, HttpServletResponse response,
                        AccessDeniedException accessDeniedException) throws IOException {
         if (AuthFailureResponder.isApiRequest(request)) {
-            AuthFailureResponder.sendJson(response, HttpServletResponse.SC_FORBIDDEN, "권한이 없습니다.");
+            JsonErrorWriter.write(response, HttpServletResponse.SC_FORBIDDEN, "권한이 없습니다.");
             return;
         }
         AuthFailureResponder.redirectHome(response);

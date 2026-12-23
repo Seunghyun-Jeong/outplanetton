@@ -1,0 +1,27 @@
+plugins {
+	id 'org.springframework.boot'
+}
+
+dependencies {
+	implementation project(':messages')
+	implementation 'org.springframework.boot:spring-boot-starter-web'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.kafka:spring-kafka'
+	// 푸시 발행 건수(PushPublishMetrics)를 관리 포트로 노출한다
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'io.micrometer:micrometer-registry-prometheus'
+	runtimeOnly 'com.mysql:mysql-connector-j'
+	compileOnly 'org.projectlombok:lombok'
+	annotationProcessor 'org.projectlombok:lombok'
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.springframework.kafka:spring-kafka-test'
+	// 액세스 토큰 검증 테스트가 본 앱처럼 토큰을 만든다
+	testImplementation "io.jsonwebtoken:jjwt-api:${jjwtVersion}"
+	testRuntimeOnly 'com.h2database:h2'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// 실행 위치를 저장소 루트로 둔다. 기본값(이 폴더)이면 루트의 secrets.properties를 찾지 못한다
+tasks.named('bootRun') {
+	workingDir = rootDir
+}

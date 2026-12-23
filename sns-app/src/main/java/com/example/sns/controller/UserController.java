@@ -1,12 +1,13 @@
 package com.example.sns.controller;
 
+import com.example.messages.auth.AuthCookies;
 import com.example.sns.config.AuthTokenIssuer;
 import com.example.sns.config.MyUserDetails;
 import com.example.sns.dto.UserLoginRequest;
 import com.example.sns.dto.UserSignUpRequest;
 import com.example.sns.dto.UserUpdateRequestDto;
 import com.example.sns.entity.User;
-import com.example.sns.exception.NotFoundException;
+import com.example.messages.web.NotFoundException;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.RefreshTokenService;
 import com.example.sns.service.UserService;
@@ -81,7 +82,7 @@ public class UserController {
         // 쿠키만 지우면 브라우저에서만 사라지고 리프레시 토큰은 서버에 남는다.
         // 남아 있으면 그 값을 가진 쪽은 계속 재발급을 받을 수 있으므로 DB에서도 지운다.
         // 지우는 것은 이 기기의 것 하나뿐이라 다른 기기의 로그인은 유지된다.
-        refreshTokenService.revoke(AuthTokenIssuer.readCookie(request, AuthTokenIssuer.REFRESH_COOKIE));
+        refreshTokenService.revoke(AuthCookies.read(request, AuthTokenIssuer.REFRESH_COOKIE));
         authTokenIssuer.clear(response);
 
         return ResponseEntity.ok().build();

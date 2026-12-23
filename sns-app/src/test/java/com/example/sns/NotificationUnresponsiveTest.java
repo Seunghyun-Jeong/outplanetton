@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.messages.push.PushPublishMetrics;
 import com.example.messages.push.PushPublisher;
 import com.example.sns.client.NotificationClient;
 import com.example.sns.entity.User;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -43,6 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+// 본 앱은 발행하지 않는다. 알림 앱과 DM 앱 대신 발행하려고 테스트가 더한다
+@Import({PushPublisher.class, PushPublishMetrics.class})
 class NotificationUnresponsiveTest {
 
     private static final ServerSocket SILENT = openSilentServer();

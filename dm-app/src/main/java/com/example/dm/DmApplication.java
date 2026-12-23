@@ -1,0 +1,18 @@
+package com.example.dm;
+
+import com.example.messages.json.EventJson;
+import com.example.messages.push.PushPublishMetrics;
+import com.example.messages.push.PushPublisher;
+import com.example.messages.web.ApiExceptionHandler;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Import;
+
+@SpringBootApplication
+@Import({EventJson.class, PushPublisher.class, PushPublishMetrics.class, ApiExceptionHandler.class})
+public class DmApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(DmApplication.class, args);
+    }
+}

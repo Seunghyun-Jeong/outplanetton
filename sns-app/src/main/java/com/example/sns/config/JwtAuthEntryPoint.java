@@ -1,7 +1,10 @@
 package com.example.sns.config;
 
+import com.example.messages.auth.AuthCookies;
 import com.example.messages.auth.AccessToken;
 import com.example.messages.auth.AccessTokenVerifier;
+import com.example.messages.auth.AuthFailureMessages;
+import com.example.messages.web.JsonErrorWriter;
 import com.example.sns.entity.User;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.RefreshTokenService;
@@ -35,15 +38,15 @@ public class JwtAuthEntryPoint implements AuthenticationEntryPoint {
             return;
         }
 
-        String message = "로그인이 필요합니다.";
+        String message = AuthFailureMessages.LOGIN_REQUIRED;
         int status = HttpServletResponse.SC_UNAUTHORIZED;
 
         if (isSuspended(resolveUsername(request))) {
-            message = "현재 이용이 정지된 계정입니다.";
+            message = AuthFailureMessages.SUSPENDED;
             status = HttpServletResponse.SC_FORBIDDEN;
         }
 
-        AuthFailureResponder.sendJson(response, status, message);
+        JsonErrorWriter.write(response, status, message);
     }
 
     /**
@@ -55,13 +58,13 @@ public class JwtAuthEntryPoint implements AuthenticationEntryPoint {
      */
     private String resolveUsername(HttpServletRequest request) {
         Optional<AccessToken> accessToken = accessTokenVerifier.verify(
-                AuthTokenIssuer.readCookie(request, AuthTokenIssuer.ACCESS_COOKIE));
+                AuthCookies.read(request, AuthCookies.ACCESS));
         if (accessToken.isPresent()) {
             return accessToken.get().username();
         }
 
         // 여기서는 회전시키지 않는 조회만 쓴다. 에러 응답을 만들면서 토큰을 바꿔서는 안 된다.
-        return refreshTokenService.findOwner(AuthTokenIssuer.readCookie(request, AuthTokenIssuer.REFRESH_COOKIE))
+        return refreshTokenService.findOwner(AuthCookies.read(request, AuthTokenIssuer.REFRESH_COOKIE))
                 .map(User::getUsername)
                 .orElse(null);
     }

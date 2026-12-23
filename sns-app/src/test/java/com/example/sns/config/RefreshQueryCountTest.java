@@ -2,6 +2,7 @@ package com.example.sns.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.messages.auth.AuthCookies;
 import com.example.sns.entity.User;
 import com.example.sns.service.RefreshTokenService;
 import com.example.sns.support.TestUsers;
@@ -76,7 +77,7 @@ class RefreshQueryCountTest {
         // 인증되고, 액세스 쿠키와 회전된 리프레시 쿠키를 모두 받는다
         assertThat(SecurityContextHolder.getContext().getAuthentication().getName()).isEqualTo("tester");
         List<String> cookies = response.getHeaders("Set-Cookie");
-        assertThat(cookies).anyMatch(c -> c.startsWith(AuthTokenIssuer.ACCESS_COOKIE + "="));
+        assertThat(cookies).anyMatch(c -> c.startsWith(AuthCookies.ACCESS + "="));
         assertThat(cookies).anyMatch(c -> c.startsWith(AuthTokenIssuer.REFRESH_COOKIE + "=")
                 && !c.startsWith(AuthTokenIssuer.REFRESH_COOKIE + "=" + raw));
         assertThat(queries).as("리프레시 갱신 쿼리 %d회", queries).isEqualTo(3);

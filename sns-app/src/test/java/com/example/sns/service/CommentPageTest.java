@@ -9,7 +9,7 @@ import com.example.sns.dto.PostDetailDto;
 import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
-import com.example.sns.exception.NotFoundException;
+import com.example.messages.web.NotFoundException;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;

@@ -26,12 +26,12 @@ import org.springframework.stereotype.Component;
 
 /**
  * Redis에서 받은 푸시를 이 서버의 소켓으로 보낸다. 모든 서버가 같은 메시지를 받으므로,
- * 받는 사람의 세션이 이 서버에 있을 때만 일한다. 배지 숫자도 그때만 센다(없으면 쿼리가 나가지 않는다).
+ * 받는 사람의 세션이 이 서버에 있을 때만 일한다. 알림 배지 숫자도 그때만 센다(없으면 알림 앱을 부르지 않는다).
  *
  * 알림 배지는 알림 앱을 HTTP로 불러 세므로 따로 둔 스레드 하나에서 센다. 수신 스레드에서 세면 알림 앱이 느릴 때
  * 뒤에 온 DM 푸시까지 밀린다. 대기열이 가득 차면 버린다(푸시는 잃어도 되는 신호이고, 화면은 다시 받기로 맞춘다).
  *
- * 클라이언트가 받는 JSON 모양(type, count, message, roomId)은 여기와 ChatService의 content 호출이 정한다.
+ * 클라이언트가 받는 JSON 모양(type, count, message, roomId)은 여기와 DM 앱 ChatService의 content 호출이 정한다.
  */
 @Slf4j
 @Component
@@ -60,11 +60,10 @@ public class PushSubscriber implements MessageListener {
             return;
         }
 
-        Long userId = push.userId();
         switch (push.kind()) {
             case NOTIFICATION_BADGE -> countNotificationBadge(push);
-            case CHAT_BADGE -> deliver(push,
-                    () -> Map.of("type", "chat-badge", "count", badgeService.unreadChats(userId)));
+            // DM 수는 DM 앱이 세므로 신호만 넘기고 브라우저가 묻는다. 본 앱은 DM 앱을 부르지 않는다
+            case CHAT_BADGE -> deliver(push, () -> Map.of("type", "chat-badge"));
             case CONTENT -> deliver(push, push::content);
         }
     }

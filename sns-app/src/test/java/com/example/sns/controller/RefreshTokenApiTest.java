@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.messages.auth.AuthCookies;
 import com.example.sns.client.NotificationClient;
 import com.example.sns.config.AuthTokenIssuer;
 import com.example.sns.entity.User;
@@ -94,7 +95,7 @@ class RefreshTokenApiTest {
                 .signWith(privateKey, Jwts.SIG.RS256)
                 .compact();
 
-        return new Cookie(AuthTokenIssuer.ACCESS_COOKIE, token);
+        return new Cookie(AuthCookies.ACCESS, token);
     }
 
     /** RS256으로 바꾸기 전 서버가 발급했고 아직 만료되지 않은 액세스 토큰 */
@@ -109,13 +110,13 @@ class RefreshTokenApiTest {
                 .signWith(Keys.hmacShaKeyFor(OLD_HS256_SECRET.getBytes(StandardCharsets.UTF_8)), Jwts.SIG.HS256)
                 .compact();
 
-        return new Cookie(AuthTokenIssuer.ACCESS_COOKIE, token);
+        return new Cookie(AuthCookies.ACCESS, token);
     }
 
     @Test
     @DisplayName("발급한 액세스 토큰은 RS256으로 서명돼 있다")
     void 액세스_토큰은_RS256으로_서명한다() throws Exception {
-        Cookie access = pick(signUpAndLogin("reftest9"), AuthTokenIssuer.ACCESS_COOKIE);
+        Cookie access = pick(signUpAndLogin("reftest9"), AuthCookies.ACCESS);
 
         String header = new String(Base64.getUrlDecoder().decode(access.getValue().split("\\.")[0]),
                 StandardCharsets.UTF_8);
@@ -132,7 +133,7 @@ class RefreshTokenApiTest {
                 .andExpect(status().isOk())
                 .andReturn();
 
-        Cookie renewed = pick(result.getResponse().getCookies(), AuthTokenIssuer.ACCESS_COOKIE);
+        Cookie renewed = pick(result.getResponse().getCookies(), AuthCookies.ACCESS);
         assertThat(renewed).isNotNull();
         mockMvc.perform(get("/api/notifications").cookie(renewed))
                 .andExpect(status().isOk());
@@ -153,7 +154,7 @@ class RefreshTokenApiTest {
     void 로그인하면_쿠키_두_개를_받는다() throws Exception {
         Cookie[] cookies = signUpAndLogin("reftest1");
 
-        assertThat(pick(cookies, AuthTokenIssuer.ACCESS_COOKIE)).isNotNull();
+        assertThat(pick(cookies, AuthCookies.ACCESS)).isNotNull();
         assertThat(pick(cookies, AuthTokenIssuer.REFRESH_COOKIE)).isNotNull();
     }
 
@@ -163,7 +164,7 @@ class RefreshTokenApiTest {
         Cookie[] cookies = signUpAndLogin("reftest2");
 
         // 예전에는 토큰이 1시간인데 쿠키가 24시간이라 죽은 토큰을 계속 보내고 있었다
-        assertThat(pick(cookies, AuthTokenIssuer.ACCESS_COOKIE).getMaxAge()).isEqualTo(30 * 60);
+        assertThat(pick(cookies, AuthCookies.ACCESS).getMaxAge()).isEqualTo(30 * 60);
         assertThat(pick(cookies, AuthTokenIssuer.REFRESH_COOKIE).getMaxAge()).isEqualTo(14 * 24 * 60 * 60);
     }
 
@@ -177,7 +178,28 @@ class RefreshTokenApiTest {
                         .cookie(expiredAccessToken("reftest3"), refresh))
                 .andExpect(status().isOk())
                 // 갱신됐다는 증거로 새 액세스 쿠키가 응답에 실려 온다
-                .andExpect(cookie().exists(AuthTokenIssuer.ACCESS_COOKIE));
+                .andExpect(cookie().exists(AuthCookies.ACCESS));
+    }
+
+    @Test
+    @DisplayName("갱신 주소는 만료된 액세스 토큰과 유효한 리프레시 토큰이면 새 쿠키를 주고 204")
+    void 갱신_주소() throws Exception {
+        Cookie refresh = pick(signUpAndLogin("reftest12"), AuthTokenIssuer.REFRESH_COOKIE);
+
+        mockMvc.perform(post("/api/auth/refresh").cookie(expiredAccessToken("reftest12"), refresh))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().exists(AuthCookies.ACCESS))
+                .andExpect(cookie().exists(AuthTokenIssuer.REFRESH_COOKIE));
+    }
+
+    @Test
+    @DisplayName("갱신 주소는 리프레시 토큰이 없으면 401")
+    void 리프레시_없이_갱신_주소는_401() throws Exception {
+        signUpAndLogin("reftest13");
+
+        mockMvc.perform(post("/api/auth/refresh").cookie(expiredAccessToken("reftest13")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(cookie().doesNotExist(AuthCookies.ACCESS));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.example.sns.config;
 
+import com.example.messages.auth.AuthCookies;
 import com.example.messages.auth.AccessToken;
 import com.example.messages.auth.AccessTokenVerifier;
 import com.example.sns.entity.RefreshToken;
@@ -34,7 +35,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         Optional<AccessToken> accessToken = accessTokenVerifier.verify(
-                AuthTokenIssuer.readCookie(request, AuthTokenIssuer.ACCESS_COOKIE));
+                AuthCookies.read(request, AuthCookies.ACCESS));
 
         if (accessToken.isPresent()) {
             authenticateByUsername(accessToken.get().username(), request);
@@ -64,7 +65,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     private void refreshAccessToken(HttpServletRequest request, HttpServletResponse response) {
-        String refreshToken = AuthTokenIssuer.readCookie(request, AuthTokenIssuer.REFRESH_COOKIE);
+        String refreshToken = AuthCookies.read(request, AuthTokenIssuer.REFRESH_COOKIE);
 
         // 토큰과 주인을 한 번에 읽고, 그 토큰을 그대로 회전에 넘긴다.
         // 주인을 아이디로 다시 찾거나 회전할 때 토큰을 다시 읽으면 이미 읽은 행을 또 읽는 것이다.

@@ -5,7 +5,7 @@ import com.example.sns.dto.ReportGroupDto;
 import com.example.sns.dto.ReporterStatsDto;
 import com.example.sns.entity.Report;
 import com.example.sns.entity.User;
-import com.example.sns.exception.NotFoundException;
+import com.example.messages.web.NotFoundException;
 import com.example.sns.repository.ReportRepository;
 import com.example.sns.repository.UserRepository;
 import java.time.LocalDateTime;

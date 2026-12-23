@@ -1,12 +1,11 @@
 package com.example.sns.config;
 
 import com.example.messages.auth.AccessTokenVerifier;
+import com.example.messages.auth.RsaKeys;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.interfaces.RSAPrivateCrtKey;
-import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPublicKeySpec;
-import java.util.Base64;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,13 +16,7 @@ public class JwtKeyConfig {
 
     @Bean
     RSAPrivateCrtKey jwtPrivateKey(@Value("${jwt.private-key}") String base64Pkcs8) throws GeneralSecurityException {
-        RSAPrivateCrtKey key = (RSAPrivateCrtKey) KeyFactory.getInstance("RSA")
-                .generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(base64Pkcs8)));
-        // 짧은 키는 읽히기는 하고 첫 로그인의 서명에서야 실패하므로 시작할 때 막는다
-        if (key.getModulus().bitLength() < 2048) {
-            throw new IllegalStateException("jwt.private-key는 2048비트 이상의 RSA 키여야 합니다");
-        }
-        return key;
+        return RsaKeys.privateKey(base64Pkcs8, "jwt.private-key");
     }
 
     @Bean

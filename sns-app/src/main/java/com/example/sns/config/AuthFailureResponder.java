@@ -23,13 +23,6 @@ final class AuthFailureResponder {
         return uri.startsWith("/api/") || uri.startsWith("/ws");
     }
 
-    static void sendJson(HttpServletResponse response, int status, String message) throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-        response.getWriter().write("{\"message\":\"" + message + "\"}");
-    }
-
     /**
      * 페이지 요청은 조용히 홈으로 보낸다.
      * 로그인 화면으로 보내면 "로그인하면 볼 수 있는 페이지"라는 것을 알려주는 셈이 된다.

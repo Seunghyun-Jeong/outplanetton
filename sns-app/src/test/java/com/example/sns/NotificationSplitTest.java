@@ -14,25 +14,18 @@ import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.push.PushSocketHandler;
 import com.example.sns.service.PostService;
+import com.example.sns.support.AppProcess;
+import com.example.sns.support.MySqlTestContainer;
 import com.example.sns.support.FakeSocketSession;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import com.jayway.jsonpath.JsonPath;
-import java.io.File;
 import java.io.IOException;
-import java.net.ServerSocket;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -51,7 +44,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 
 /**
  * 본 앱(이 테스트의 컨텍스트)과 알림 앱(bootJar를 띄운 별도 프로세스)을 Kafka, HTTP, Redis로 이어 확인한다.
@@ -73,25 +65,16 @@ import org.testcontainers.containers.wait.strategy.Wait;
 class NotificationSplitTest {
 
     private static final Duration WAIT = Duration.ofSeconds(30);
-    private static final Duration START_TIMEOUT = Duration.ofSeconds(90);
     private static final String DB_USER = "noti";
     private static final String DB_PASSWORD = "noti-test";
-    private static final int APP_PORT = freePort();
-    private static final int MANAGEMENT_PORT = freePort();
+    private static final AppProcess NOTIFICATION_APP = new AppProcess("notification.app.jar");
 
-    // MYSQL_USER로 만든 계정은 MYSQL_DATABASE 스키마에만 권한이 있다
-    private static final GenericContainer<?> MYSQL = new GenericContainer<>("mysql:8.4")
-            .withEnv("MYSQL_ROOT_PASSWORD", "root-test")
-            .withEnv("MYSQL_DATABASE", "sns_notification")
-            .withEnv("MYSQL_USER", DB_USER)
-            .withEnv("MYSQL_PASSWORD", DB_PASSWORD)
-            .withExposedPorts(3306)
-            // 초기화하는 동안 뜨는 임시 서버(port: 0)가 아니라 실제 서버가 뜰 때까지 기다린다
-            .waitingFor(Wait.forLogMessage(".*ready for connections.*port: 3306 .*\\n", 1));
+    private static final GenericContainer<?> MYSQL =
+            MySqlTestContainer.create("sns_notification", DB_USER, DB_PASSWORD);
 
     @DynamicPropertySource
     static void notificationApp(DynamicPropertyRegistry registry) {
-        registry.add("notification.client.base-url", () -> "http://127.0.0.1:" + APP_PORT);
+        registry.add("notification.client.base-url", NOTIFICATION_APP::url);
     }
 
     @BeforeAll
@@ -131,20 +114,14 @@ class NotificationSplitTest {
     @Autowired
     private TestPosts testPosts;
 
-    private final HttpClient http = HttpClient.newHttpClient();
-    private Process notificationApp;
-    private Path appDir;
-
     @BeforeEach
     void startNotificationApp() throws Exception {
-        // 빈 폴더에서 띄운다. 저장소의 secrets.properties(실제 계정)를 읽지 않게 하려는 것이다
-        appDir = Files.createTempDirectory("notification-app");
         launch();
     }
 
     @AfterEach
     void stopNotificationApp() throws InterruptedException {
-        stop();
+        NOTIFICATION_APP.stop();
     }
 
     @Test
@@ -182,7 +159,7 @@ class NotificationSplitTest {
         User author = testUsers.create("pauthor");
         User actor = testUsers.create("pactor");
         Post post = testPosts.create(author);
-        stop();
+        NOTIFICATION_APP.stop();
 
         like(actor, post);
         comment(actor, post, "꺼진 동안의 댓글");
@@ -218,44 +195,14 @@ class NotificationSplitTest {
     }
 
     private void launch() throws IOException {
-        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        ProcessBuilder builder = new ProcessBuilder(java, "-jar", System.getProperty("notification.app.jar"))
-                .directory(appDir.toFile())
-                .redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.appendTo(log()));
-        builder.environment().putAll(Map.of(
-                "SERVER_PORT", String.valueOf(APP_PORT),
-                "MANAGEMENT_PORT", String.valueOf(MANAGEMENT_PORT),
-                "SPRING_DATASOURCE_URL", "jdbc:mysql://" + MYSQL.getHost() + ":" + MYSQL.getMappedPort(3306)
-                        + "/sns_notification?serverTimezone=UTC&characterEncoding=UTF-8",
+        NOTIFICATION_APP.start(Map.of(
+                "SPRING_DATASOURCE_URL", MySqlTestContainer.jdbcUrl(MYSQL, "sns_notification"),
                 "NOTIFICATION_DB_USERNAME", DB_USER,
                 "NOTIFICATION_DB_PASSWORD", DB_PASSWORD,
                 "SPRING_KAFKA_BOOTSTRAP_SERVERS", embeddedKafka.getBrokersAsString(),
                 "SPRING_DATA_REDIS_HOST", environment.getRequiredProperty("spring.data.redis.host"),
                 "SPRING_DATA_REDIS_PORT", environment.getRequiredProperty("spring.data.redis.port"),
                 "SPRING_JPA_SHOW_SQL", "false"));
-        notificationApp = builder.start();
-
-        HttpRequest health = HttpRequest.newBuilder(
-                URI.create("http://127.0.0.1:" + MANAGEMENT_PORT + "/actuator/health")).build();
-        await().atMost(START_TIMEOUT).pollInterval(Duration.ofMillis(500)).ignoreExceptionsInstanceOf(IOException.class)
-                .failFast(() -> {
-                    if (!notificationApp.isAlive()) {
-                        throw new IllegalStateException("알림 앱이 죽었다:\n" + Files.readString(log().toPath()));
-                    }
-                })
-                .until(() -> http.send(health, HttpResponse.BodyHandlers.discarding()).statusCode() == 200);
-    }
-
-    private void stop() throws InterruptedException {
-        notificationApp.destroy();
-        if (!notificationApp.waitFor(20, TimeUnit.SECONDS)) {
-            notificationApp.destroyForcibly().waitFor();
-        }
-    }
-
-    private File log() {
-        return appDir.resolve("app.log").toFile();
     }
 
     private void like(User user, Post post) throws Exception {
@@ -291,13 +238,5 @@ class NotificationSplitTest {
 
     private void send(User recipient, NotificationEvent event) {
         kafkaTemplate.send(NotificationTopic.NAME, recipient.getId().toString(), eventJson.write(event));
-    }
-
-    private static int freePort() {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

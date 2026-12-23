@@ -3,9 +3,9 @@ package com.example.sns.push;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.example.messages.push.PushPublishMetrics;
 import com.example.messages.push.PushPublisher;
 import com.example.sns.SnsApplication;
-import com.example.sns.service.ChatService;
 import com.example.sns.support.FakeSocketSession;
 import com.example.sns.support.TestUsers;
 import com.example.sns.entity.User;
@@ -71,7 +71,8 @@ class MultiServerPushTest {
     }
 
     private ConfigurableApplicationContext start(String ddlAuto) {
-        return new SpringApplicationBuilder(SnsApplication.class).run(
+        // 본 앱은 발행하지 않는다. 알림 앱과 DM 앱 대신 발행하려고 테스트가 더한다
+        return new SpringApplicationBuilder(SnsApplication.class, PushPublisher.class, PushPublishMetrics.class).run(
                 "--spring.datasource.url=" + DB_URL,
                 "--spring.jpa.hibernate.ddl-auto=" + ddlAuto,
                 "--notification.client.base-url=http://127.0.0.1:" + notificationApp.getAddress().getPort(),
@@ -120,23 +121,19 @@ class MultiServerPushTest {
     }
 
     @Test
-    @DisplayName("다른 서버에서 DM을 보내면 받는 사람의 세션이 메시지와 배지를 받는다")
-    void 다른_서버에서_보낸_DM이_간다() throws Exception {
-        User sender = users().create("senderD");
+    @DisplayName("다른 서버에서 발행한 DM 메시지와 배지 신호를 받는 사람의 세션이 받는다")
+    void 다른_서버에서_발행한_DM_푸시가_간다() throws Exception {
         User receiver = users().create("recvD");
         FakeSocketSession session = connect(serverA, receiver.getId());
-        ChatService chat = serverB.getBean(ChatService.class);
-        Long roomId = chat.openRoom(sender.getId(), receiver.getId());
+        PushPublisher publisher = serverB.getBean(PushPublisher.class);
 
-        chat.sendMessage(sender.getId(), roomId, "안녕");
+        publisher.content(receiver.getId(), Map.of("type", "chat-message", "message", Map.of("content", "안녕")));
+        publisher.chatBadge(receiver.getId());
 
-        await().atMost(WAIT).untilAsserted(() -> {
-            assertThat(session.types()).containsExactlyInAnyOrder("chat-message", "chat-badge");
-        });
-        JsonNode message = session.messages().filter(n -> n.get("type").asText().equals("chat-message")).findFirst().orElseThrow();
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(session.types()).containsExactly("chat-message", "chat-badge"));
+        JsonNode message = session.messages().findFirst().orElseThrow();
         assertThat(message.get("message").get("content").asText()).isEqualTo("안녕");
-        JsonNode badge = session.messages().filter(n -> n.get("type").asText().equals("chat-badge")).findFirst().orElseThrow();
-        assertThat(badge.get("count").asInt()).isEqualTo(1);
     }
 
     @Test

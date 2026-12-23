@@ -28,7 +28,8 @@
   }
 
   const badgeEl = document.getElementById('chatBadge');
-  const badge = badgeEl && createBadge(badgeEl, '/api/chats/unread-count');
+  const badge = badgeEl && createBadge(badgeEl, '/api/chats/unread-count', dmFetch);
+  const loadBadge = badge && coalesceCalls(badge.load);
 
   // 배지 요소가 있다 = 로그인 상태다. 어느 페이지에 있든 연결해서
   // 배지와 (채팅 페이지라면) 화면을 실시간으로 갱신한다.
@@ -72,7 +73,7 @@
       // 최초 연결 때는 페이지 로드가 이미 최신 데이터를 가져왔으므로 건너뛴다.
       // 재연결이라면 끊겨 있던 동안의 변경(수정·삭제·읽음)을 놓쳤을 수 있어 따라잡는다.
       if (hasConnectedBefore) {
-        badge.load();
+        loadBadge();
         // 알림 배지는 notification.js 담당이라 문서 이벤트로 알린다
         document.dispatchEvent(new Event('socket-reconnected'));
         if (handleResync) handleResync();
@@ -97,7 +98,7 @@
       }
 
       if (data.type === 'chat-badge') {
-        badge.set(data.count || 0);
+        loadBadge();   // 신호만 온다. 숫자는 DM 앱에 묻는다
       } else if (data.type === 'chat-message' && handleChatMessage) {
         handleChatMessage(data.message);
       } else if (data.type === 'chat-read' && handleChatRead) {
@@ -118,7 +119,7 @@
   }
 
   if (badge) {
-    badge.load();
+    loadBadge();
     connectSocket();
   }
 
@@ -131,7 +132,7 @@
 
   async function loadRooms() {
     try {
-      const res = await fetch('/api/chats', { credentials: 'include' });
+      const res = await dmFetch('/api/chats');
       if (!res.ok) throw new Error();
       const data = await res.json();
       renderRooms(data.rooms || []);
@@ -271,22 +272,22 @@
     const cursor = before
       ? `?beforeAt=${encodeURIComponent(before.createdAt)}&beforeId=${before.id}`
       : '';
-    const res = await fetch(`/api/chats/${roomId}/messages${cursor}`, { credentials: 'include' });
+    const res = await dmFetch(`/api/chats/${roomId}/messages${cursor}`);
     if (!res.ok) throw new Error();
     return res.json();
   }
 
   async function markRead() {
     try {
-      await fetch(`/api/chats/${roomId}/read`, { method: 'POST', credentials: 'include' });
-      badge.load();
+      await dmFetch(`/api/chats/${roomId}/read`, { method: 'POST' });
+      loadBadge();
     } catch (e) { /* 읽음 처리는 실패해도 조용히 넘어간다 */ }
   }
 
   // 볼 수 없는 방이면 목록으로 보낸다. 그 밖의 실패는 상대 정보만 비워 두고 대화는 계속 쓰게 한다
   async function loadPartner() {
     try {
-      const res = await fetch(`/api/chats/${roomId}`, { credentials: 'include' });
+      const res = await dmFetch(`/api/chats/${roomId}`);
       if (res.status === 403 || res.status === 404) {
         location.replace('/chat');
         return;
@@ -448,7 +449,7 @@
     if (!id) return;
     if (!(await confirmDialog('이 메시지를 삭제할까요?'))) return;
     try {
-      const res = await fetch(`/api/chats/messages/${id}`, { method: 'DELETE', credentials: 'include' });
+      const res = await dmFetch(`/api/chats/messages/${id}`, { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok) { showToast(data.message || '삭제하지 못했습니다.', 'error'); return; }
       replaceMessage(data);
@@ -466,10 +467,9 @@
     const content = editInput.value.trim();
     if (!content) { showToast('메시지 내용을 입력해주세요.', 'error'); return; }
     try {
-      const res = await fetch(`/api/chats/messages/${id}`, {
+      const res = await dmFetch(`/api/chats/messages/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ content })
       });
       const data = await res.json();
@@ -492,10 +492,9 @@
     if (!content) return;
     sendBtn.disabled = true;
     try {
-      const res = await fetch(`/api/chats/${roomId}/messages`, {
+      const res = await dmFetch(`/api/chats/${roomId}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ content })
       });
       const data = await res.json();
