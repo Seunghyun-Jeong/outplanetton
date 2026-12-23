@@ -27,6 +27,9 @@ public class UploadController {
             response.setContentLengthLong(photo.response().contentLength());
             // 같은 주소의 내용은 바뀌지 않는다. 저장소에서 읽은 뒤에 붙여야 404, 503이 캐시되지 않는다
             response.setHeader(HttpHeaders.CACHE_CONTROL, "public, max-age=31536000, immutable");
+            // 형식 검사 전에 올라갔거나 다른 경로로 저장소에 들어간 SVG를 주소로 직접 열어도 스크립트가 실행되지 않게 한다.
+            // img 태그로 보여 주는 사진에는 영향이 없다
+            response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
             try {
                 photo.transferTo(response.getOutputStream());
             } catch (IOException e) {

@@ -12,6 +12,7 @@ import com.example.sns.entity.User;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.FileStorageService;
+import com.example.sns.support.TestImages;
 import com.example.sns.support.TestUsers;
 import java.io.IOException;
 import java.io.InputStream;
@@ -60,7 +61,7 @@ class StorageDownTest {
     @DisplayName("저장소가 멈추면 글 올리기는 503이고 글이 저장되지 않는다")
     void 글이_저장되지_않는다() throws Exception {
         mockMvc.perform(multipart("/api/posts")
-                        .file(new MockMultipartFile("image", "a.png", "image/png", new byte[]{1}))
+                        .file(new MockMultipartFile("image", "a.png", "image/png", TestImages.PNG))
                         .param("content", "사진 글")
                         .cookie(testUsers.cookie(user)))
                 .andExpect(status().isServiceUnavailable())
@@ -73,7 +74,7 @@ class StorageDownTest {
     @DisplayName("저장소가 멈추면 프로필 사진 변경은 503이고 기존 사진이 남는다")
     void 프로필_사진이_그대로다() throws Exception {
         mockMvc.perform(multipart("/api/users/profile-image")
-                        .file(new MockMultipartFile("profileImage", "a.png", "image/png", new byte[]{1}))
+                        .file(new MockMultipartFile("profileImage", "a.png", "image/png", TestImages.PNG))
                         .cookie(testUsers.cookie(user)))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.message").isNotEmpty());

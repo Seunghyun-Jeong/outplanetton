@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.example.sns.SnsApplication;
 import com.example.sns.entity.User;
 import com.example.sns.support.S3TestContainer;
+import com.example.sns.support.TestImages;
 import com.example.sns.support.TestUsers;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
@@ -31,7 +32,6 @@ import org.springframework.web.client.RestClient;
 class MultiServerUploadTest {
 
     private static final String DB_URL = "jdbc:h2:mem:multiserverupload;MODE=MySQL;NON_KEYWORDS=USER;DB_CLOSE_DELAY=-1";
-    private static final byte[] PHOTO = {(byte) 0x89, 'P', 'N', 'G', 1, 2, 3, 0, -1};
 
     private ConfigurableApplicationContext serverA;
     private ConfigurableApplicationContext serverB;
@@ -75,14 +75,14 @@ class MultiServerUploadTest {
         ResponseEntity<byte[]> photo = client(serverB).get().uri(URI.create(imageUrl).getPath())
                 .retrieve().toEntity(byte[].class);
 
-        assertThat(photo.getBody()).isEqualTo(PHOTO);
+        assertThat(photo.getBody()).isEqualTo(TestImages.PNG);
         assertThat(photo.getHeaders().getContentType()).isEqualTo(MediaType.IMAGE_PNG);
     }
 
     private static MultiValueMap<String, Object> form() {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.IMAGE_PNG);
-        ByteArrayResource file = new ByteArrayResource(PHOTO) {
+        ByteArrayResource file = new ByteArrayResource(TestImages.PNG) {
             @Override
             public String getFilename() {
                 return "star.png";
