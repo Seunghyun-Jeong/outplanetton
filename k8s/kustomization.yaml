@@ -5,7 +5,14 @@ resources:
   - namespace.yaml
   - sns-app.yaml
   - notification-app.yaml
+  - dm-app.yaml
+  - gateway.yaml
   - network-policy.yaml
+
+patches:
+  - path: app-deployment-patch.yaml
+    target:
+      kind: Deployment
 
 # application.properties의 localhost 기본값을 환경 변수로 덮는다. DB와 Kafka, Redis, 사진 저장소는 클러스터 밖(맥)에 있다
 configMapGenerator:
@@ -26,10 +33,18 @@ configMapGenerator:
       - STORAGE_S3_BUCKET=sns-check
       - NOTIFICATION_CLIENT_BASE_URL=http://notification-app:8120
       - SPRING_THYMELEAF_CACHE=true
+      # Spring Boot는 쿠버네티스에서 뜨면 X-Forwarded-* 헤더를 자동으로 믿는다. Gateway는 자기 포트(80)를 넣는데
+      # 브라우저는 노드 포트(30080)로 접속해, 그대로 두면 WebSocket의 출처 검사가 403을 준다
+      - SERVER_FORWARD_HEADERS_STRATEGY=none
   - name: notification-app-config
     literals:
       - SPRING_DATASOURCE_URL=jdbc:mysql://host.minikube.internal:3307/sns_notification?serverTimezone=UTC&characterEncoding=UTF-8
       # 기본값 127.0.0.1이면 다른 파드의 본 앱이 닿지 못한다. 접근 제한은 network-policy.yaml이 맡는다
+      - SERVER_ADDRESS=0.0.0.0
+  - name: dm-app-config
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://host.minikube.internal:3307/sns_dm?serverTimezone=UTC&characterEncoding=UTF-8
+      # 기본값 127.0.0.1이면 Gateway의 파드가 닿지 못한다. 접근 제한은 network-policy.yaml이 맡는다
       - SERVER_ADDRESS=0.0.0.0
 
 # 값은 git에 올리지 않는 secrets.env(secrets.env.example 참고). 각 Deployment가 자기 키만 골라 받는다
@@ -37,3 +52,7 @@ secretGenerator:
   - name: app-secrets
     envs:
       - secrets.env
+  # app-secrets에는 토큰을 만들 수 있는 개인 키가 있어 DM 앱의 Secret은 따로 둔다(dm-secrets.env.example 참고)
+  - name: dm-app-secrets
+    envs:
+      - dm-secrets.env

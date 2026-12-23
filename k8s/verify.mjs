@@ -1,11 +1,13 @@
-// 쿠버네티스에 배포한 두 앱을 확인한다. 실행: node k8s/verify.mjs (k8s/deploy.sh 뒤에)
+// 쿠버네티스에 배포한 앱 세 개를 확인한다. 실행: node k8s/verify.mjs (k8s/deploy.sh 뒤에)
 import { execFile, spawn } from 'node:child_process';
+import { get } from 'node:http';
 import { connect } from 'node:net';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
 const KUBE = ['--context', 'sns', '-n', 'sns'];
-const NODE_PORT_URL = 'http://127.0.0.1:30080';
+const GATEWAY_HOST = '127.0.0.1:30080';
+const GATEWAY_URL = `http://${GATEWAY_HOST}`;
 const PASSWORD = 'Verify1!pw';
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -88,7 +90,7 @@ async function request(url, { user, expect = 200, ...options } = {}) {
   const headers = { ...options.headers, ...(user && { Cookie: user.cookie }) };
   const res = await fetch(url, { ...options, headers, redirect: 'manual', signal: AbortSignal.timeout(10_000) });
   const body = await res.text();
-  assert(res.status === expect, `${options.method ?? 'GET'} ${new URL(url).pathname} → ${res.status} (기대 ${expect}) ${body.slice(0, 200)}`);
+  assert([expect].flat().includes(res.status), `${options.method ?? 'GET'} ${new URL(url).pathname} → ${res.status} (기대 ${[expect].flat().join(' 또는 ')}) ${body.slice(0, 200)}`);
   return res.headers.get('content-type')?.includes('json') ? JSON.parse(body) : res;
 }
 
@@ -131,7 +133,8 @@ async function hasLikeNotification(host, receiver, sender, postId) {
 const sockets = [];
 
 async function openSocket(host, user) {
-  const socket = new WebSocket(`ws://${host}/ws`, { headers: { Cookie: user.cookie } });
+  // 브라우저는 Origin을 항상 보낸다. 빼면 본 앱의 출처 검사를 건너뛰어, 브라우저에서만 끊기는 문제를 놓친다
+  const socket = new WebSocket(`ws://${host}/ws`, { headers: { Cookie: user.cookie, Origin: `http://${host}` } });
   sockets.push(socket);
   const messages = [];
   socket.addEventListener('message', (e) => messages.push(JSON.parse(e.data)));
@@ -151,6 +154,57 @@ async function likeAcrossPods(receiverHost, senderHost, receiver, sender) {
   await poll('알림 목록의 좋아요', 10_000, () => hasLikeNotification(receiverHost, receiver, sender, postId));
 }
 
+// DM 앱은 회원 이벤트로 만든 사본이 있어야 받아 주므로 가입 직후에는 503일 수 있다
+const waitForDmMember = (user, timeoutMs = 30_000) =>
+  poll(`${user.username}의 DM 회원 사본`, timeoutMs, () => request(`${GATEWAY_URL}/api/chats`, { user }));
+
+// 로그인 응답에는 회원 id가 없어 액세스 토큰에서 읽는다
+function userIdOf(user) {
+  const token = user.cookie.match(/JWT_TOKEN=([^;]+)/)[1];
+  return JSON.parse(Buffer.from(token.split('.')[1], 'base64url')).userId;
+}
+
+async function checkDirectMessage(receiver, sender) {
+  await Promise.all([receiver, sender].map((user) => waitForDmMember(user)));
+  const messages = await openSocket(GATEWAY_HOST, receiver);
+  const { roomId } = await request(`${GATEWAY_URL}/api/chats/with/${userIdOf(receiver)}`, { user: sender, method: 'POST' });
+  const content = '배포 확인';
+  await request(`${GATEWAY_URL}/api/chats/${roomId}/messages`, {
+    user: sender, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }),
+  });
+  await poll('DM 푸시와 배지 신호', 20_000, () => messages.some((m) => m.type === 'chat-badge')
+    && messages.some((m) => m.type === 'chat-message' && m.message.roomId === roomId && m.message.content === content));
+  const { count } = await request(`${GATEWAY_URL}/api/chats/unread-count`, { user: receiver });
+  assert(count === 1, `안 읽은 수 ${count} (기대 1)`);
+}
+
+// fetch는 Cookie 헤더를 한 줄로 합치는데 nginx는 헤더 한 줄을 8KB까지만 받아서 node:http로 나눠 보낸다
+function statusWithCookies(path, cookies) {
+  const headers = ['Host', GATEWAY_HOST, ...cookies.flatMap((cookie) => ['Cookie', cookie])];
+  return new Promise((resolve, reject) => {
+    get(`${GATEWAY_URL}${path}`, { headers, signal: AbortSignal.timeout(10_000) }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    }).on('error', reject);
+  });
+}
+
+// 앱이 받은 쿠키를 돌려주는 API가 없어 Tomcat의 요청 헤더 한도(기본 8KB)로 본다.
+// 5KB짜리 쿠키 두 개를 더 보내면 다 받는 본 앱은 400이고, 액세스 쿠키만 받는 DM 앱은 200이다
+async function checkAccessCookieOnly(user) {
+  const cookies = [user.cookie, ...['a', 'b'].map((name) => `${name}=${'x'.repeat(5_000)}`)];
+  const [dm, main] = await Promise.all([statusWithCookies('/api/chats', cookies), statusWithCookies('/', cookies)]);
+  assert(main === 400, `대조 실패: 본 앱 경로 → ${main} (기대 400)`);
+  assert(dm === 200, `/api/chats → ${dm} (기대 200)`);
+}
+
+async function checkDmUnauthorized(user) {
+  const withoutAccess = user.cookie.split('; ').filter((c) => !c.startsWith('JWT_TOKEN=')).join('; ');
+  assert(withoutAccess, '리프레시 쿠키가 없음');
+  await request(`${GATEWAY_URL}/api/chats`, { expect: 401 });
+  await request(`${GATEWAY_URL}/api/chats`, { user: { cookie: withoutAccess }, expect: 401 });
+}
+
 const probePod = `np-probe-${Math.random().toString(36).slice(2, 8)}`;
 
 async function canConnect(host, port) {
@@ -167,31 +221,41 @@ async function canConnect(host, port) {
 async function checkNetworkPolicy() {
   await kubectl('run', probePod, '--image=busybox:1.37', '--restart=Never', '--command', '--', 'sleep', '300');
   await kubectl('wait', `pod/${probePod}`, '--for=condition=Ready', '--timeout=60s');
-  const [notificationPod] = await readyPods('notification-app');
-  assert(notificationPod, 'Ready인 알림 앱 파드 없음');
-  const ip = notificationPod.status.podIP;
-
   // 대조: 여기가 안 닿으면 아래가 안 닿는 것은 NetworkPolicy 때문이라고 볼 수 없다
   assert(await canConnect('sns-app', 8080), '대조 실패: 임시 파드에서 본 앱 Service(sns-app:8080)에 접속 안 됨');
 
-  const targets = [['notification-app', 8120], ['notification-app', 8121], [ip, 8120], [ip, 8121]];
+  // Service에 없는 포트(8121, 8131)는 NetworkPolicy가 없어도 Service 이름으로는 막히므로 파드 IP로도 본다
+  const blocked = [['notification-app', 8120, 8121], ['dm-app', 8130, 8131]];
+  const targets = (await Promise.all(blocked.map(async ([app, ...ports]) => {
+    const [pod] = await readyPods(app);
+    assert(pod, `Ready인 ${app} 파드 없음`);
+    return [app, pod.status.podIP].flatMap((host) => ports.map((port) => [host, port]));
+  }))).flat();
   const results = await Promise.all(targets.map(([host, port]) => canConnect(host, port)));
   const open = targets.filter((_, i) => results[i]).map((t) => t.join(':'));
-  assert(open.length === 0, `본 앱이 아닌 파드에서 접속됨: ${open.join(', ')}`);
+  assert(open.length === 0, `임시 파드에서 접속됨: ${open.join(', ')}`);
   return '본 앱 Service에는 접속됨';
 }
 
 const mainPage = async () => {
   const from = Date.now();
-  await request(`${NODE_PORT_URL}/`);
+  await request(`${GATEWAY_URL}/`);
   return `${Date.now() - from}ms`;
 };
+
+const scale = (app, replicas) => kubectl('scale', `deployment/${app}`, `--replicas=${replicas}`);
+
+async function stopApp(app) {
+  await scale(app, 0);
+  await poll(`${app} 파드 종료`, 60_000, async () => (await pods(app)).length === 0);
+}
+
+const secondsSince = (from) => `${((Date.now() - from) / 1000).toFixed(1)}초`;
 
 async function checkNotificationDown(a, b, receiver, sender) {
   const postId = await createPost(a, receiver);
   const down = await check('알림 앱 0개: 메인 페이지 200, 좋아요 성공, 알림 API 503', async () => {
-    await kubectl('scale', 'deployment/notification-app', '--replicas=0');
-    await poll('알림 앱 파드 종료', 60_000, async () => (await pods('notification-app')).length === 0);
+    await stopApp('notification-app');
     const took = await mainPage();
     await like(b, sender, postId);
     await request(`http://${a}/api/notifications`, { user: receiver, expect: 503 });
@@ -200,17 +264,36 @@ async function checkNotificationDown(a, b, receiver, sender) {
   });
   await check('알림 앱 1개로 복구: 꺼져 있던 동안의 좋아요 알림 반영', async () => {
     assert(down, '앞 확인이 실패해 볼 수 없음');
-    await kubectl('scale', 'deployment/notification-app', '--replicas=1');
+    await scale('notification-app', 1);
     const from = Date.now();
     await poll('밀린 좋아요 알림', 90_000, () => hasLikeNotification(a, receiver, sender, postId));
-    return `복구까지 ${((Date.now() - from) / 1000).toFixed(1)}초`;
+    return `복구까지 ${secondsSince(from)}`;
+  });
+}
+
+async function checkDmDown(user) {
+  let newcomer;
+  await check('DM 앱 0개: 메인 페이지 200, DM API 502나 503, 새 사용자 가입', async () => {
+    await stopApp('dm-app');
+    const took = await mainPage();
+    // Gateway가 없어진 파드를 빼기까지 잠깐 걸린다
+    await poll('DM API 502나 503', 30_000, () => request(`${GATEWAY_URL}/api/chats`, { user, expect: [502, 503] }));
+    newcomer = await createUser(GATEWAY_HOST, 've');
+    return `메인 페이지 ${took}`;
+  });
+  await check('DM 앱 1개로 복구: 꺼져 있던 동안 가입한 사용자가 DM 사용', async () => {
+    assert(newcomer, '앞 확인이 실패해 볼 수 없음');
+    await scale('dm-app', 1);
+    const from = Date.now();
+    await waitForDmMember(newcomer, 90_000);
+    return `복구까지 ${secondsSince(from)}`;
   });
 }
 
 async function main() {
   // 로컬에서 띄운 앱과 클러스터의 앱이 같은 Kafka 토픽과 컨슈머 그룹을 써서, 한쪽 DB의 이벤트를 다른 쪽이 가져가 버린다
   const localPorts = [];
-  for (const port of [8080, 8081, 8083, 8111, 8120, 8121]) {
+  for (const port of [8080, 8081, 8083, 8111, 8120, 8121, 8130, 8131]) {
     if (await listening('127.0.0.1', port) || await listening('::1', port)) localPorts.push(port);
   }
   if (localPorts.length) {
@@ -226,6 +309,24 @@ async function main() {
       assert(ready.length === 2, `Ready 파드 ${ready.length}개`);
       hosts = await Promise.all(ready.map((pod) => portForward(pod.metadata.name)));
     });
+
+    await check('DM 앱 Ready 파드 1개', async () => {
+      const ready = await readyPods('dm-app');
+      assert(ready.length === 1, `Ready 파드 ${ready.length}개`);
+    });
+
+    let dmReceiver;
+    let dmSender;
+    const dmChecks = async () => {
+      const ready = await check('DM 확인용 사용자 2명 가입, 로그인 (Gateway)', async () => {
+        [dmReceiver, dmSender] = await Promise.all([createUser(GATEWAY_HOST, 'vc'), createUser(GATEWAY_HOST, 'vd')]);
+      });
+      if (!ready) return;
+      await check('DM 전송 → 받는 사람 소켓에 메시지와 배지 신호, 안 읽은 수 1 (모두 Gateway 경유)',
+        () => checkDirectMessage(dmReceiver, dmSender));
+      await check('Gateway: DM 앱에는 액세스 쿠키만 전달', () => checkAccessCookieOnly(dmSender));
+      await check('DM API: 토큰이 없거나 리프레시 쿠키만 있으면 401', () => checkDmUnauthorized(dmSender));
+    };
 
     let receiver;
     let sender;
@@ -244,14 +345,20 @@ async function main() {
 
     await Promise.all([
       likeChecks(),
-      check('NodePort 메인 페이지 200', mainPage),
-      check('NetworkPolicy: 본 앱이 아닌 파드에서 알림 앱 8120, 8121 접속 차단', checkNetworkPolicy),
+      dmChecks(),
+      check('Gateway 메인 페이지 200', mainPage),
+      check('NetworkPolicy: 임시 파드에서 알림 앱(8120, 8121)과 DM 앱(8130, 8131) 접속 차단', checkNetworkPolicy),
     ]);
 
     if (sender) {
       await checkNotificationDown(...hosts, receiver, sender);
     } else {
       await check('알림 앱 0개 확인', () => assert(false, '확인용 사용자가 없어 볼 수 없음'));
+    }
+    if (dmSender) {
+      await checkDmDown(dmSender);
+    } else {
+      await check('DM 앱 0개 확인', () => assert(false, '확인용 사용자가 없어 볼 수 없음'));
     }
   } finally {
     await cleanUp();
@@ -271,7 +378,8 @@ async function cleanUp() {
       console.log(`실패  정리(${what}): ${e.message.trim()}`);
     }
   };
-  await attempt('알림 앱 1개로 되돌리기', () => kubectl('scale', 'deployment/notification-app', '--replicas=1'));
+  await attempt('알림 앱 1개로 되돌리기', () => scale('notification-app', 1));
+  await attempt('DM 앱 1개로 되돌리기', () => scale('dm-app', 1));
   await attempt('임시 파드 삭제',
     () => kubectl('delete', 'pod', probePod, '--ignore-not-found', '--wait=false', '--grace-period=0'));
   // 서로의 글에 좋아요한 두 사용자를 동시에 지우면 DB 데드락이 난다

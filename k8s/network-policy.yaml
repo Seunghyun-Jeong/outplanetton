@@ -17,3 +17,24 @@ spec:
       ports:
         - protocol: TCP
           port: 8120
+---
+# DM 앱은 Gateway의 nginx 파드만 서비스 포트에 닿게 한다. 앞단을 거치지 않으면 리프레시 쿠키를 떼어 내는
+# 단계(gateway.yaml)를 건너뛰게 된다. 관리 포트(8131)는 알림 앱과 같이 열지 않는다
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dm-app
+spec:
+  podSelector:
+    matchLabels:
+      app: dm-app
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              # NGF가 Gateway마다 만드는 nginx 파드에 붙이는 라벨
+              gateway.networking.k8s.io/gateway-name: sns
+      ports:
+        - protocol: TCP
+          port: 8130

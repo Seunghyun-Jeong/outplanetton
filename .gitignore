@@ -51,3 +51,4 @@ perf/notification-latency/.work/
 
 # 쿠버네티스 시크릿 (DB 계정, JWT 키) — k8s/secrets.env.example 참고
 k8s/secrets.env
+k8s/dm-secrets.env

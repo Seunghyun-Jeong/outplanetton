@@ -77,7 +77,7 @@ flowchart TD
 - **Gradle 멀티 모듈** — 본 앱, 알림 앱, DM 앱, 앱들이 함께 쓰는 형식. 본 앱이 알림 앱을 부를 때는 Spring의 `RestClient`
 - **Kafka**(Spring Kafka 3.3.5, 클라이언트 3.8.1) — 알림 이벤트 전달. 로컬은 Docker로 KRaft 브로커 하나
 - **Actuator + Micrometer(Prometheus)** — 알림 지연 메트릭. 서비스 포트와 분리한 관리 포트로만 노출
-- **Kubernetes**(로컬 minikube, Calico, Kustomize) — 본 앱 파드 2개와 알림 앱 배포
+- **Kubernetes**(로컬 minikube, Calico, Kustomize) — 본 앱 파드 2개와 알림 앱, DM 앱 배포, 앞단은 Gateway API(NGINX Gateway Fabric)
 - Thymeleaf, Lombok
 - 테스트: **JUnit 5**, Mockito, MockMvc, **H2**(인메모리), `@EmbeddedKafka`, **Testcontainers**(Redis, MySQL, SeaweedFS)
 - 부하 측정: **k6**(가상 사용자, WebSocket 접속 유지), Prometheus, nginx(서버 두 대 앞단 시연용)
@@ -702,36 +702,47 @@ node --test sns-app/src/test/js/*.test.js
 
 ## ☸️ 쿠버네티스 배포
 
-본 앱과 알림 앱을 로컬 쿠버네티스(minikube)에 올린다. **DM 앱 배포는 아직 없어 쿠버네티스에서는 DM이 되지 않는다.** 본 앱 파드 2개, 알림 앱 파드 1개이고 MySQL, Kafka, Redis, 사진 저장소는 클러스터 밖 Docker에 둔다. 매니페스트는 `k8s/`에 있다.
+앱 세 개를 로컬 쿠버네티스(minikube)에 올린다. 본 앱 파드 2개, 알림 앱과 DM 앱 파드가 1개씩이고, 앞단은 Gateway API로 경로를 나눈다. MySQL, Kafka, Redis, 사진 저장소는 클러스터 밖 Docker에 둔다. 매니페스트는 `k8s/`에 있다.
 
 ### 왜 이렇게 했나
 
 - **minikube + Calico** — NetworkPolicy는 네트워크 플러그인(CNI)이 지원하지 않으면 적용해도 오류 없이 무시됨. minikube는 `--cni=calico`로 지원하는 플러그인을 고를 수 있고, 파드가 호스트에 접속할 이름(`host.minikube.internal`)도 클러스터 DNS에 넣어 줌
-- **Kustomize** — `kubectl`에 들어 있어 따로 설치하지 않음. 설정이 바뀌면 ConfigMap 이름이 바뀌어 파드가 새 설정으로 교체됨. 앱 둘에 환경 하나라 Helm의 템플릿은 쓰지 않음
+- **Kustomize** — `kubectl`에 들어 있어 따로 설치하지 않음. 설정이 바뀌면 ConfigMap 이름이 바뀌어 파드가 새 설정으로 교체됨. 앱 셋에 환경 하나라 Helm의 템플릿은 쓰지 않음. 세 앱이 항상 같이 바뀌어야 하는 값(startup과 readiness probe, 보안 설정, 종료 대기)은 패치 하나(`app-deployment-patch.yaml`)에 모음
 - **상태를 가진 것은 클러스터 밖** — 클러스터를 지워도 데이터가 남고, `bootRun`으로 띄울 때와 같은 compose를 씀. Redis는 저장하는 것이 없지만 안에도 두면 정의가 두 벌이 됨
 - **Kafka 리스너 둘** — 브로커는 접속한 클라이언트에게 다시 붙을 주소를 알려 줌. `localhost`를 받은 파드는 자기 자신에 접속하므로, 파드용 리스너(19092)는 `host.minikube.internal`을 알려 줌
 - **알림 앱은 본 앱 파드만 접속** — 알림 앱은 토큰 없이 넘겨받은 회원 id를 믿음. NetworkPolicy로 본 앱 파드의 8120 접속만 허용하고, 관리 포트(8121)는 어느 파드에도 열지 않음
 - **probe에 다른 서비스를 넣지 않음**
   - 본 앱 readiness에 알림 앱을 넣으면 알림 앱이 멈출 때 본 앱까지 트래픽에서 빠짐
   - 본 앱 liveness는 HTTP가 아니라 포트가 열려 있는지만 봄. 지금은 토큰 없는 요청도 DB 연결을 잡아서, HTTP로 보면 DB가 멈췄을 때 파드가 계속 재시작됨
-- **Ingress 없이 NodePort** — 밖에 여는 앱이 하나뿐임. 이 컴퓨터의 `127.0.0.1:30080`에만 엶
+- **Gateway API + NGINX Gateway Fabric** — 브라우저가 DM 앱에 직접 요청하므로 경로를 나눌 앞단이 필요함. Ingress NGINX는 2026년 3월에 유지보수가 끝나 Gateway API를 씀
+  - `/api/chats`는 DM 앱으로, WebSocket을 포함한 나머지는 본 앱으로 감. 로컬 `nginx.conf`와 같은 규칙
+  - DM 앱에는 액세스 쿠키만 넘김. Gateway API 표준 필터로는 쿠키 하나만 골라 남길 수 없어 구현체의 확장이 필요함. NGINX Gateway Fabric은 `nginx.conf`의 한 줄을 `SnippetsFilter`에 그대로 쓰고, Envoy Gateway는 Lua 코드를 따로 관리해야 해서 앞의 것을 고름
+  - snippet은 문법 검증 없이 들어가므로 이 한 줄에만 씀. 인증이나 rate limit까지 앞단에서 하게 되면 Envoy Gateway를 다시 비교함
+  - 이 컴퓨터의 `127.0.0.1:30080`에만 엶
+- **DM 앱은 Gateway의 nginx 파드만 접속** — 앞단을 거치지 않으면 리프레시 쿠키를 떼어 내는 단계를 건너뛰게 됨. DM 앱의 Secret도 본 앱과 나눠 토큰 키는 공개 키만 넣음
+- **본 앱은 `X-Forwarded-*` 헤더를 쓰지 않음** — Spring Boot는 쿠버네티스에서 뜨면 이 헤더를 자동으로 믿음. Gateway는 자기 포트(80)를 넣는데 브라우저는 노드 포트(30080)로 접속해, 그대로 두면 WebSocket의 출처 검사가 403을 줌
 
 ### 확인한 것
 
-`node k8s/verify.mjs`가 약 20~25초 동안 아래를 확인함
+`node k8s/verify.mjs`가 약 40초 동안 아래를 확인함
 
 - 본 앱 파드 A에 WebSocket을 연 사용자가, 파드 B로 들어온 좋아요의 배지 푸시를 받고 알림 목록에서도 봄. 반대 방향도 확인
 - 본 앱이 아닌 파드에서는 알림 앱의 8120, 8121에 접속되지 않음. 같은 파드에서 본 앱에는 접속되므로 네트워크 고장과 구분됨. NetworkPolicy를 지우면 이 확인이 실패하는 것도 봄
+- 받는 사람이 Gateway로 WebSocket을 열어 두면 DM 메시지와 배지 신호가 옴. 소켓은 브라우저처럼 Origin을 붙여 엶
+- DM 앱에는 액세스 쿠키만 감. 5KB짜리 쿠키 두 개를 더 보내면 다 받는 본 앱은 헤더 한도(8KB)를 넘어 400이고 DM 앱은 200. 필터를 빼면 DM 앱도 400이 되는 것을 봄
+- 임시 파드에서는 DM 앱의 8130, 8131에도 접속되지 않음. NetworkPolicy를 지우면 둘 다 접속되는 것을 봄
+- DM 앱을 0개로 줄여도 메인 페이지와 가입은 되고 DM API만 502나 503. 다시 1개로 늘리면 그동안 가입한 사용자도 DM을 씀
 - 알림 앱을 0개로 줄여도 메인 페이지와 좋아요는 되고 알림 API만 503. 다시 1개로 늘리면 그동안의 알림이 들어옴
 
-스크립트와 별도로 한 번씩 재 본 것(맥 8코어, 클러스터에 CPU 4개와 메모리 3,500MB)
+스크립트와 별도로 한 번씩 재 본 것(맥 8코어, 클러스터에 CPU 4개). 메모리 두 줄은 DM 앱까지 올린 4,500MB 클러스터, 나머지는 DM 앱이 없던 3,500MB 클러스터에서 잼
 
 | 상황 | 결과 |
 |---|---|
 | 본 앱을 새 파드로 교체하는 62초 동안 동시 4개로 메인 페이지 요청 | 2,605건 모두 200, 가장 오래 걸린 응답 1.8초 |
 | MySQL을 45초 멈춤 | 본 앱은 재시작 없이 트래픽에서만 빠지고, MySQL이 돌아온 뒤 2초 안에 다시 200 |
 | 빈 스키마에서 본 앱 두 개를 동시에 시작 | 둘 다 시작함. 양쪽이 같은 테이블과 인덱스를 만들려 해 DDL 경고가 남지만 테이블, 인덱스, 외래 키 수는 기존 스키마와 같음 |
-| 파드 메모리(가벼운 요청 뒤) | 본 앱 531, 612MB(한도 768Mi), 알림 앱 368MB(한도 512Mi) |
+| 앱 파드 메모리(확인 스크립트 뒤) | 본 앱 468, 496MiB(한도 768Mi), 알림 앱 332MiB, DM 앱 353MiB(한도 각각 512Mi) |
+| Gateway 메모리(확인 스크립트 뒤) | 컨트롤러 45MiB, nginx 71MiB |
 
 - 노드가 한 대뿐이라 노드 장애는 확인하지 못함
 - 운영이라면 `ddl-auto=update` 대신 마이그레이션 도구로 배포 전에 한 번만 스키마를 바꿔야 함
@@ -748,13 +759,16 @@ node --test sns-app/src/test/js/*.test.js
    ```sql
    CREATE DATABASE sns_check CHARACTER SET utf8mb4;
    CREATE DATABASE sns_notification CHARACTER SET utf8mb4;
+   CREATE DATABASE sns_dm CHARACTER SET utf8mb4;
    CREATE USER '<알림 DB 사용자명>'@'%' IDENTIFIED BY '<비밀번호>';
    GRANT ALL PRIVILEGES ON sns_notification.* TO '<알림 DB 사용자명>'@'%';
+   CREATE USER '<DM DB 사용자명>'@'%' IDENTIFIED BY '<비밀번호>';
+   GRANT ALL PRIVILEGES ON sns_dm.* TO '<DM DB 사용자명>'@'%';
    ```
 
 2. 클러스터를 만든다(처음 한 번). `--ports`와 `--cni`는 만들 때만 정할 수 있다
    ```bash
-   minikube start -p sns --driver=docker --cni=calico --cpus=4 --memory=3500 --ports=127.0.0.1:30080:30080
+   minikube start -p sns --driver=docker --cni=calico --cpus=4 --memory=4500 --ports=127.0.0.1:30080:30080
    ```
 
    회원 사본이 생기기 전 버전의 본 앱이 이미 배포돼 있으면 롤링 배포하지 않는다. 옛 릴레이는 `topic`을 몰라 회원 이벤트를 알림 토픽으로 보내고 처리됨으로 적는다. `k8s/deploy.sh`는 `rollout restart`를 하므로 그 전에 본 앱을 0개로 내린다
@@ -762,7 +776,7 @@ node --test sns-app/src/test/js/*.test.js
    kubectl --context sns -n sns scale deployment/sns-app --replicas=0
    ```
 
-3. `k8s/secrets.env.example`을 `k8s/secrets.env`로 복사해 값을 채우고(git에 포함되지 않음) 배포한다
+3. `k8s/secrets.env.example`과 `k8s/dm-secrets.env.example`을 `.example`을 뗀 이름으로 복사해 값을 채우고(git에 포함되지 않음) 배포한다. NGINX Gateway Fabric도 `deploy.sh`가 설치하므로 인터넷 연결이 필요하다
    ```bash
    k8s/deploy.sh
    node k8s/verify.mjs

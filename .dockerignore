@@ -2,4 +2,5 @@
 **
 !sns-app/build/libs/*.jar
 !notification-app/build/libs/*.jar
+!dm-app/build/libs/*.jar
 **/*-plain.jar

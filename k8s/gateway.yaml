@@ -1,0 +1,85 @@
+# 앞단. 로컬의 nginx.conf와 같은 규칙이다(구현체는 NGINX Gateway Fabric, 설치는 deploy.sh)
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: sns
+spec:
+  gatewayClassName: nginx
+  infrastructure:
+    parametersRef:
+      group: gateway.nginx.org
+      kind: NginxProxy
+      name: sns
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+# 클러스터를 만들 때 연 노드 포트(30080)로 받는다. 기본값인 LoadBalancer는 minikube에서 주소를 받지 못한다
+apiVersion: gateway.nginx.org/v1alpha2
+kind: NginxProxy
+metadata:
+  name: sns
+spec:
+  kubernetes:
+    service:
+      type: NodePort
+      nodePorts:
+        - port: 30080
+          listenerPort: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: sns
+spec:
+  parentRefs:
+    - name: sns
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/chats
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.nginx.org
+            kind: SnippetsFilter
+            name: access-cookie-only
+      backendRefs:
+        - name: dm-app
+          port: 8130
+    # HTML과 WebSocket을 포함한 나머지는 본 앱
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: sns-app
+          port: 8080
+---
+# DM 앱에 액세스 쿠키만 넘긴다. 이유는 nginx.conf의 주석
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: access-cookie-only
+spec:
+  snippets:
+    - context: http.server.location
+      value: proxy_set_header Cookie "JWT_TOKEN=$cookie_JWT_TOKEN";
+---
+# 기본값(1MB)이면 본 앱이 받는 사진도 413이 된다(nginx.conf의 client_max_body_size와 같은 값)
+apiVersion: gateway.nginx.org/v1alpha1
+kind: ClientSettingsPolicy
+metadata:
+  name: sns
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: sns
+  body:
+    maxSize: 6m

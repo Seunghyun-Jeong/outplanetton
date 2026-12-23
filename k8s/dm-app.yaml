@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dm-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dm-app
+  template:
+    metadata:
+      labels:
+        app: dm-app
+    spec:
+      containers:
+        - name: app
+          image: dm-app:local
+          ports:
+            - name: http
+              containerPort: 8130
+            - name: management
+              containerPort: 8131
+          envFrom:
+            - configMapRef:
+                name: common-config
+            - configMapRef:
+                name: dm-app-config
+            - secretRef:
+                name: dm-app-secrets
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 512Mi
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dm-app
+spec:
+  selector:
+    app: dm-app
+  ports:
+    - port: 8130
+      targetPort: http
