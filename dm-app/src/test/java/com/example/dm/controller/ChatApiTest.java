@@ -1,5 +1,6 @@
 package com.example.dm.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.messages.member.MemberEvent;
 import com.example.dm.entity.DmMember;
+import com.example.dm.repository.DmMemberRepository;
 import com.example.dm.service.DmMemberService;
 import com.example.dm.support.TestMembers;
 import com.jayway.jsonpath.JsonPath;
@@ -41,6 +43,9 @@ class ChatApiTest {
 
     @Autowired
     private DmMemberService dmMemberService;
+
+    @Autowired
+    private DmMemberRepository dmMemberRepository;
 
     private DmMember me;
     private DmMember other;
@@ -323,9 +328,13 @@ class ChatApiTest {
 
         mockMvc.perform(get("/api/chats/{roomId}", roomId).cookie(myCookie))
                 .andExpect(jsonPath("$.partnerUsername").value("copied"))
-                .andExpect(jsonPath("$.partnerProfileImageUrl").value("/uploads/copy.png"));
+                .andExpect(jsonPath("$.partnerProfileImageUrl").value("http://img.test/uploads/copy.png"));
         mockMvc.perform(get("/api/chats").cookie(myCookie))
-                .andExpect(jsonPath("$.rooms[0].partnerUsername").value("copied"));
+                .andExpect(jsonPath("$.rooms[0].partnerUsername").value("copied"))
+                .andExpect(jsonPath("$.rooms[0].partnerProfileImageUrl").value("http://img.test/uploads/copy.png"));
+        // 사본에는 호스트를 붙이지 않는다. 사진 호스트가 바뀌어도 DB를 고치지 않는다
+        assertThat(dmMemberRepository.findById(other.getId()).orElseThrow().getProfileImageUrl())
+                .isEqualTo("/uploads/copy.png");
     }
 
     @Test

@@ -17,6 +17,7 @@ import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.DeletedTarget;
 import com.example.messages.web.ForbiddenException;
 import com.example.messages.web.NotFoundException;
+import com.example.messages.web.PhotoUrls;
 import com.example.sns.repository.CommentLikeRepository;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.PostLikeRepository;
@@ -61,8 +62,9 @@ public class PostService {
     private final LatestFeedPost latestFeedPost;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
+    private final PhotoUrls photoUrls;
 
-    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate) {
+    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.postLikeRepository = postLikeRepository;
@@ -74,6 +76,7 @@ public class PostService {
         this.latestFeedPost = latestFeedPost;
         this.eventPublisher = eventPublisher;
         this.transactionTemplate = transactionTemplate;
+        this.photoUrls = photoUrls;
     }
 
     /**
@@ -102,7 +105,7 @@ public class PostService {
             Post saved = postRepository.save(post);
             hashtagService.syncTags(saved);   // 본문의 #태그를 뽑아 연결
             latestFeedPost.evict();            // 새 글 확인이 기억해 둔 옛 값으로 답하지 않게
-            return new PostResponse(saved.getId(), saved.getContent(), saved.getImageUrl(), user.getUsername(), saved.getCreatedAt());
+            return new PostResponse(saved.getId(), saved.getContent(), photoUrls.of(saved.getImageUrl()), user.getUsername(), saved.getCreatedAt());
         });
     }
 
@@ -191,7 +194,7 @@ public class PostService {
                         post.getCreatedAt().toString(),
                         post.getUpdatedAt() != null ? post.getUpdatedAt().toString() : null,
                         post.getContent(),
-                        post.getImageUrl(),
+                        photoUrls.of(post.getImageUrl()),
                         likeCounts.getOrDefault(post.getId(), 0L),
                         commentCounts.getOrDefault(post.getId(), 0L).intValue(),
                         likedPostIds.contains(post.getId()),
@@ -230,10 +233,10 @@ public class PostService {
         return new PostDetailDto(
                 post.getId(),
                 postAuthorSuspended ? null : post.getContent(),
-                postAuthorSuspended ? null : post.getImageUrl(),
+                postAuthorSuspended ? null : photoUrls.of(post.getImageUrl()),
                 postAuthorSuspended ? null : post.getAuthor().getUsername(),
                 postAuthorSuspended ? null : post.getAuthor().getId(),
-                postAuthorSuspended ? null : post.getAuthor().getProfileImageUrl(),
+                postAuthorSuspended ? null : photoUrls.of(post.getAuthor().getProfileImageUrl()),
                 post.getCreatedAt().toString(),
                 post.getUpdatedAt() != null ? post.getUpdatedAt().toString() : null,
                 likeCount,
@@ -337,7 +340,7 @@ public class PostService {
         dto.setId(comment.getId());
         dto.setAuthor(suspended ? null : comment.getAuthor().getUsername());
         dto.setAuthorId(suspended ? null : comment.getAuthor().getId());
-        dto.setAuthorProfileImageUrl(suspended ? null : comment.getAuthor().getProfileImageUrl());
+        dto.setAuthorProfileImageUrl(suspended ? null : photoUrls.of(comment.getAuthor().getProfileImageUrl()));
         dto.setContent(suspended ? null : comment.getContent());
         dto.setCreatedAt(comment.getCreatedAt().toString());
         dto.setUpdatedAt(comment.getUpdatedAt() != null ? comment.getUpdatedAt().toString() : null);

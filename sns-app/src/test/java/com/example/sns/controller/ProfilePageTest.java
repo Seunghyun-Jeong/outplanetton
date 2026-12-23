@@ -10,6 +10,7 @@ import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.hibernate.SessionFactory;
@@ -86,6 +87,26 @@ class ProfilePageTest {
         assertThat(profile).contains("<b>15</b> 게시물");
         assertThat(CARD.matcher(next).results().count()).isEqualTo(3);
         assertThat(next).doesNotContain("other").contains("data-has-next=\"false\"");
+    }
+
+    @Test
+    @DisplayName("피드와 프로필의 글 사진, 프로필 사진은 사진 호스트 주소다")
+    void 사진_주소는_사진_호스트() throws Exception {
+        User writer = testUsers.create("writer");
+        writer.setProfileImageUrl("/uploads/me.png");
+        writePosts(writer, 1);
+
+        String main = mockMvc.perform(get("/")).andReturn().getResponse().getContentAsString();
+        String next = mockMvc.perform(get("/feed")).andReturn().getResponse().getContentAsString();
+        String profile = mockMvc.perform(get("/profile/{id}", writer.getId()))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(List.of(main, next)).allSatisfy(html -> assertThat(html)
+                .contains("src=\"http://img.test/uploads/test.png\"")
+                .doesNotContain("src=\"/uploads/"));
+        assertThat(profile)
+                .contains("src=\"http://img.test/uploads/test.png\"", "src=\"http://img.test/uploads/me.png\"")
+                .doesNotContain("src=\"/uploads/");
     }
 
     @Test

@@ -103,6 +103,26 @@ class FollowApiTest {
     }
 
     @Test
+    @DisplayName("팔로워와 팔로잉 목록의 프로필 사진은 첫 페이지와 다음 페이지 모두 사진 호스트 주소다")
+    void 팔로우_목록의_사진_주소() throws Exception {
+        me.setProfileImageUrl("/uploads/me.png");
+        other.setProfileImageUrl("/uploads/other.png");
+        mockMvc.perform(post("/api/users/{id}/follow", other.getId()).cookie(myCookie));
+
+        assertPhoto("followers", other, "http://img.test/uploads/me.png");
+        assertPhoto("following", me, "http://img.test/uploads/other.png");
+    }
+
+    private void assertPhoto(String list, User owner, String expected) throws Exception {
+        mockMvc.perform(get("/api/users/{id}/" + list, owner.getId()))
+                .andExpect(jsonPath("$.users[0].profileImageUrl").value(expected));
+        mockMvc.perform(get("/api/users/{id}/" + list, owner.getId())
+                        .param("beforeAt", LocalDateTime.now().plusDays(1).toString())
+                        .param("beforeId", String.valueOf(Long.MAX_VALUE)))
+                .andExpect(jsonPath("$.users[0].profileImageUrl").value(expected));
+    }
+
+    @Test
     @DisplayName("팔로워 목록은 20명씩 받고, 받은 마지막 사람을 넘기면 이어서 받는다")
     void 팔로워_목록을_이어서_받는다() throws Exception {
         LocalDateTime base = LocalDateTime.now();

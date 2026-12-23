@@ -7,6 +7,7 @@ import com.example.sns.entity.User;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationType;
 import com.example.messages.web.NotFoundException;
+import com.example.messages.web.PhotoUrls;
 import com.example.sns.repository.FollowRepository;
 import com.example.sns.repository.UserRepository;
 import java.time.LocalDateTime;
@@ -27,6 +28,7 @@ public class FollowService {
     private final FollowRepository followRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final PhotoUrls photoUrls;
 
     /**
      * 팔로우 토글. 이미 팔로우 중이면 취소한다.
@@ -94,7 +96,7 @@ public class FollowService {
         Slice<FollowUserDto> slice = beforeAt == null
                 ? followRepository.findFollowers(userId, now, followPage())
                 : followRepository.findFollowersBefore(userId, now, beforeAt, beforeId, followPage());
-        return new FollowPageDto(slice.getContent(), slice.hasNext());
+        return toPage(slice);
     }
 
     /** 내가 팔로우하는 사람 한 묶음 (최근에 팔로우한 순, 정지 유저 제외) */
@@ -104,7 +106,13 @@ public class FollowService {
         Slice<FollowUserDto> slice = beforeAt == null
                 ? followRepository.findFollowing(userId, now, followPage())
                 : followRepository.findFollowingBefore(userId, now, beforeAt, beforeId, followPage());
-        return new FollowPageDto(slice.getContent(), slice.hasNext());
+        return toPage(slice);
+    }
+
+    private FollowPageDto toPage(Slice<FollowUserDto> slice) {
+        return new FollowPageDto(slice.getContent().stream()
+                .map(user -> user.withProfileImageUrl(photoUrls.of(user.getProfileImageUrl())))
+                .toList(), slice.hasNext());
     }
 
     /** 없는 사람의 목록이나 수는 빈 값이 아니라 404로 알린다. 엔티티는 필요 없으므로 있는지만 본다 */

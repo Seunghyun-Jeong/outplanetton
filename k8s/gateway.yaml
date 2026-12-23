@@ -39,6 +39,21 @@ spec:
   parentRefs:
     - name: sns
   rules:
+    # 사진은 사진 호스트에서만 연다. 이유는 nginx.conf의 주석.
+    # backendRefs가 없는 rule은 500이 되므로 backend를 두고, 그 앞에서 404로 끝낸다
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /uploads/
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.nginx.org
+            kind: SnippetsFilter
+            name: not-found
+      backendRefs:
+        - name: sns-app
+          port: 8080
     - matches:
         - path:
             type: PathPrefix
@@ -60,6 +75,57 @@ spec:
       backendRefs:
         - name: sns-app
           port: 8080
+---
+# 사진 전용 호스트. 사진 읽기만 쿠키 없이 본 앱으로 넘기고 나머지는 404(nginx.conf의 img.localhost와 같은 규칙)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: sns-photo
+spec:
+  parentRefs:
+    - name: sns
+  hostnames:
+    - img.localhost
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /uploads/
+          method: GET
+        - path:
+            type: PathPrefix
+            value: /uploads/
+          method: HEAD
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - Cookie
+      backendRefs:
+        - name: sns-app
+          port: 8080
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.nginx.org
+            kind: SnippetsFilter
+            name: not-found
+      backendRefs:
+        - name: sns-app
+          port: 8080
+---
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: not-found
+spec:
+  snippets:
+    - context: http.server.location
+      value: return 404;
 ---
 # DM 앱에 액세스 쿠키만 넘긴다. 이유는 nginx.conf의 주석
 apiVersion: gateway.nginx.org/v1alpha1

@@ -1,5 +1,6 @@
 package com.example.sns.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -116,6 +118,10 @@ class UserApiTest {
                         .content("{\"username\":\"cookieman\",\"password\":\"Test1234!\"}"))
                 .andExpect(status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
-                        .cookie().exists("JWT_TOKEN"));
+                        .cookie().exists("JWT_TOKEN"))
+                // Domain이 없어야 쿠키를 발급한 호스트에만 보낸다. 붙이면 사진 호스트 같은 하위 도메인에도 간다
+                .andExpect(result -> assertThat(result.getResponse().getHeaders(HttpHeaders.SET_COOKIE))
+                        .hasSize(2)
+                        .noneMatch(cookie -> cookie.toLowerCase().contains("domain=")));
     }
 }

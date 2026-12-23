@@ -6,6 +6,7 @@ import com.example.sns.dto.ReporterStatsDto;
 import com.example.sns.entity.Report;
 import com.example.sns.entity.User;
 import com.example.messages.web.NotFoundException;
+import com.example.messages.web.PhotoUrls;
 import com.example.sns.repository.ReportRepository;
 import com.example.sns.repository.UserRepository;
 import java.time.LocalDateTime;
@@ -24,6 +25,7 @@ public class ReportService {
     private final ReportRepository reportRepository;
     private final UserRepository userRepository;
     private final UserService userService;
+    private final PhotoUrls photoUrls;
 
     /**
      * 신고자의 최근 이력을 몇 일까지 볼지.
@@ -82,14 +84,20 @@ public class ReportService {
     /** 관리자 목록: 대기 중인 신고를 피신고자별로 묶어 한 줄씩 */
     @Transactional(readOnly = true)
     public List<ReportGroupDto> getPendingGroups() {
-        return reportRepository.findGroupsByStatus(Report.Status.PENDING);
+        return withPhotoUrls(reportRepository.findGroupsByStatus(Report.Status.PENDING));
     }
 
     /** 관리자 목록: 처리가 끝난 신고를 피신고자별로 묶어 한 줄씩 */
     @Transactional(readOnly = true)
     public List<ReportGroupDto> getHandledGroups() {
-        return reportRepository.findHandledGroups(
-                Report.Status.PENDING, Report.Status.RESOLVED, Report.Status.REJECTED);
+        return withPhotoUrls(reportRepository.findHandledGroups(
+                Report.Status.PENDING, Report.Status.RESOLVED, Report.Status.REJECTED));
+    }
+
+    private List<ReportGroupDto> withPhotoUrls(List<ReportGroupDto> groups) {
+        return groups.stream()
+                .map(group -> group.withProfileImageUrl(photoUrls.of(group.getProfileImageUrl())))
+                .toList();
     }
 
     /**

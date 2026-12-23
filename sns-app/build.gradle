@@ -56,3 +56,8 @@ dependencies {
 tasks.named('bootRun') {
 	workingDir = rootDir
 }
+
+// NginxConfTest가 루트의 nginx.conf를 읽는다. 그 파일만 고쳐도 테스트를 다시 돌린다
+tasks.named('test') {
+	inputs.file(rootProject.file('nginx.conf'))
+}

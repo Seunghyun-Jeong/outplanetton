@@ -2,6 +2,7 @@ package com.example.sns.dto;
 
 import java.time.LocalDateTime;
 import lombok.Getter;
+import lombok.With;
 
 /**
  * 관리자 신고 목록의 한 줄.
@@ -16,6 +17,7 @@ public class ReportGroupDto {
 
     private final Long targetUserId;
     private final String username;
+    @With
     private final String profileImageUrl;
     private final LocalDateTime suspendedUntil;
     private final Long reportCount;

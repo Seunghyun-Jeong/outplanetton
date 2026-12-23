@@ -101,9 +101,9 @@ class NotificationListApiTest {
                 .andExpect(jsonPath("$.notifications[0].type").value("COMMENT"))
                 .andExpect(jsonPath("$.notifications[0].actorUsername").value("lactor"))
                 .andExpect(jsonPath("$.notifications[0].actorId").value(actor.getId()))
-                .andExpect(jsonPath("$.notifications[0].actorProfileImageUrl").value("/uploads/new.png"))
+                .andExpect(jsonPath("$.notifications[0].actorProfileImageUrl").value("http://img.test/uploads/new.png"))
                 .andExpect(jsonPath("$.notifications[0].postId").value(post.getId()))
-                .andExpect(jsonPath("$.notifications[0].postImageUrl").value("/uploads/test.png"))
+                .andExpect(jsonPath("$.notifications[0].postImageUrl").value("http://img.test/uploads/test.png"))
                 .andExpect(jsonPath("$.notifications[0].commentContent").value("고친 내용"))
                 .andExpect(jsonPath("$.notifications[0].message").value("회원님의 게시글에 댓글을 남겼습니다."))
                 .andExpect(jsonPath("$.notifications[0].read").value(false));

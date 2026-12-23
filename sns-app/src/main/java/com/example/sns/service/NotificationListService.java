@@ -3,6 +3,7 @@ package com.example.sns.service;
 import com.example.sns.dto.NotificationDto;
 import com.example.messages.notification.NotificationItem;
 import com.example.messages.notification.NotificationType;
+import com.example.messages.web.PhotoUrls;
 import com.example.sns.client.NotificationClient;
 import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
@@ -30,6 +31,7 @@ public class NotificationListService {
     private final UserRepository userRepository;
     private final PostRepository postRepository;
     private final CommentRepository commentRepository;
+    private final PhotoUrls photoUrls;
 
     public List<NotificationDto> getRecent(Long userId) {
         List<NotificationItem> notifications = notificationClient.recent(userId);
@@ -64,9 +66,9 @@ public class NotificationListService {
                 n.type().name(),
                 actor.getUsername(),
                 actor.getId(),
-                actor.getProfileImageUrl(),
+                photoUrls.of(actor.getProfileImageUrl()),
                 n.postId(),
-                post != null ? post.getImageUrl() : null,
+                post != null ? photoUrls.of(post.getImageUrl()) : null,
                 comment != null ? comment.getContent() : null,
                 toMessage(n.type()),
                 n.createdAt().toString(),

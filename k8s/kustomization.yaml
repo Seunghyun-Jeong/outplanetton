@@ -31,6 +31,8 @@ configMapGenerator:
       - STORAGE_S3_ENDPOINT=http://host.minikube.internal:8333
       # 측정용 DB와 짝인 확인용 버킷. 실제 사진(sns-uploads)과 나눈다
       - STORAGE_S3_BUCKET=sns-check
+      # 사진 호스트(gateway.yaml의 sns-photo). dm-app-config와 같게 둔다
+      - PHOTO_BASE_URL=http://img.localhost:30080
       - NOTIFICATION_CLIENT_BASE_URL=http://notification-app:8120
       - SPRING_THYMELEAF_CACHE=true
       # Spring Boot는 쿠버네티스에서 뜨면 X-Forwarded-* 헤더를 자동으로 믿는다. Gateway는 자기 포트(80)를 넣는데
@@ -44,6 +46,7 @@ configMapGenerator:
   - name: dm-app-config
     literals:
       - SPRING_DATASOURCE_URL=jdbc:mysql://host.minikube.internal:3307/sns_dm?serverTimezone=UTC&characterEncoding=UTF-8
+      - PHOTO_BASE_URL=http://img.localhost:30080
       # 기본값 127.0.0.1이면 Gateway의 파드가 닿지 못한다. 접근 제한은 network-policy.yaml이 맡는다
       - SERVER_ADDRESS=0.0.0.0
 

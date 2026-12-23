@@ -1,5 +1,6 @@
 package com.example.sns.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -68,6 +69,17 @@ class SearchApiTest {
         mockMvc.perform(get("/api/search").param("q", "cat"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.users[0].username").value("catlover"));
+    }
+
+    @Test
+    @DisplayName("검색 결과의 프로필 사진은 사진 호스트 주소이고, 사진이 없으면 null이다")
+    void 검색_결과의_사진_주소() throws Exception {
+        userRepository.findByUsername("catlover").orElseThrow().setProfileImageUrl("/uploads/cat.png");
+
+        mockMvc.perform(get("/api/search").param("q", "cat"))
+                .andExpect(jsonPath("$.users[0].profileImageUrl").value("http://img.test/uploads/cat.png"));
+        mockMvc.perform(get("/api/search").param("q", "dog"))
+                .andExpect(jsonPath("$.users[0].profileImageUrl").value(nullValue()));
     }
 
     @Test

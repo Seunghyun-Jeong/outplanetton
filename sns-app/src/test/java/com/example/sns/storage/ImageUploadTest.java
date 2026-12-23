@@ -101,6 +101,30 @@ class ImageUploadTest {
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
     }
 
+    @Test
+    @DisplayName("글 작성 응답의 사진 주소는 사진 호스트이고 DB에는 /uploads/파일명만 남는다")
+    void 글_작성_응답의_사진_주소() throws Exception {
+        String imageUrl = uploadedUrl("image/png", TestImages.PNG);
+
+        assertThat(imageUrl).startsWith("http://img.test/uploads/post_");
+        assertThat(postRepository.findByAuthorIdWithAuthor(user.getId())).singleElement()
+                .satisfies(post -> assertThat("http://img.test" + post.getImageUrl()).isEqualTo(imageUrl));
+    }
+
+    @Test
+    @DisplayName("프로필 사진 변경 응답의 주소는 사진 호스트이고 DB에는 /uploads/파일명만 남는다")
+    void 프로필_사진_변경_응답의_주소() throws Exception {
+        String changed = mockMvc.perform(multipart("/api/users/profile-image")
+                        .file(new MockMultipartFile("profileImage", "a.png", "image/png", TestImages.PNG))
+                        .cookie(testUsers.cookie(user)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String imageUrl = new ObjectMapper().readTree(changed).get("imageUrl").asText();
+
+        assertThat(imageUrl).startsWith("http://img.test/uploads/profile_");
+        assertThat("http://img.test" + user.getProfileImageUrl()).isEqualTo(imageUrl);
+    }
+
     private ResultActions upload(String contentType, byte[] bytes) throws Exception {
         return mockMvc.perform(multipart("/api/posts")
                 .file(new MockMultipartFile("image", "a.png", contentType, bytes))

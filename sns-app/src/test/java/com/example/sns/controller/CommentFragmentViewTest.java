@@ -105,6 +105,26 @@ class CommentFragmentViewTest {
     }
 
     @Test
+    @DisplayName("모달과 댓글 조각의 글 사진, 작성자 사진, 댓글 작성자 사진은 사진 호스트 주소다")
+    void 모달과_댓글의_사진_주소() throws Exception {
+        writer.setProfileImageUrl("/uploads/me.png");
+        Comment root = createComment(null);
+        Comment reply = createComment(root);
+
+        String modal = mockMvc.perform(get("/posts/{id}/modal", post.getId()))
+                .andReturn().getResponse().getContentAsString();
+        String replies = mockMvc.perform(get("/posts/{postId}/comments/{parentId}/replies", post.getId(), root.getId()))
+                .andReturn().getResponse().getContentAsString();
+        String one = mockMvc.perform(get("/posts/{postId}/comments/{id}", post.getId(), reply.getId()))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(modal).contains("src=\"http://img.test/uploads/test.png\"", "src=\"http://img.test/uploads/me.png\"")
+                .doesNotContain("src=\"/uploads/");
+        assertThat(replies).contains("src=\"http://img.test/uploads/me.png\"").doesNotContain("src=\"/uploads/");
+        assertThat(one).contains("src=\"http://img.test/uploads/me.png\"").doesNotContain("src=\"/uploads/");
+    }
+
+    @Test
     @DisplayName("댓글을 쓰면 새 댓글의 id를 돌려준다")
     void 댓글을_쓰면_id를_돌려준다() throws Exception {
         mockMvc.perform(post("/api/posts/{postId}/comments", post.getId())

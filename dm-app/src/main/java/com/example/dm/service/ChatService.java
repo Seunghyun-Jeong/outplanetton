@@ -9,6 +9,7 @@ import com.example.dm.entity.ChatRoom;
 import com.example.dm.entity.DmMember;
 import com.example.messages.web.ForbiddenException;
 import com.example.messages.web.NotFoundException;
+import com.example.messages.web.PhotoUrls;
 import com.example.messages.dm.DmLimits;
 import com.example.messages.push.PushPublisher;
 import com.example.dm.repository.ChatMessageRepository;
@@ -36,6 +37,7 @@ public class ChatService {
     private final ChatMessageRepository chatMessageRepository;
     private final DmMemberRepository dmMemberRepository;
     private final PushPublisher pushPublisher;
+    private final PhotoUrls photoUrls;
 
     /**
      * 상대와의 방을 연다. 이미 있으면 그 방을, 없으면 새로 만들어 돌려준다.
@@ -100,7 +102,7 @@ public class ChatService {
                             room.getId(),
                             partner.getId(),
                             partner.getUsername(),
-                            partner.getProfileImageUrl(),
+                            photoUrls.of(partner.getProfileImageUrl()),
                             last != null ? last.getContent() : null,
                             last != null && last.isDeleted(),
                             room.getLastMessageAt().toString(),
@@ -118,7 +120,8 @@ public class ChatService {
     /** 대화방 상단에 표시할 상대. 참여자만 볼 수 있다 */
     public ChatPartnerDto getPartner(Long myId, Long roomId) {
         DmMember partner = findMember(findRoomOf(myId, roomId).getPartnerIdOf(myId));
-        return new ChatPartnerDto(partner.getId(), partner.getUsername(), partner.getProfileImageUrl());
+        return new ChatPartnerDto(partner.getId(), partner.getUsername(),
+                photoUrls.of(partner.getProfileImageUrl()));
     }
 
     /**

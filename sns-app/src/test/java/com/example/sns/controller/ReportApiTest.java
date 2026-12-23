@@ -1,6 +1,9 @@
 package com.example.sns.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -76,6 +79,23 @@ class ReportApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body("SPAM", "도배")))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("관리자 신고 목록의 프로필 사진은 대기, 처리 완료 모두 사진 호스트 주소다")
+    void 신고_목록의_사진_주소() throws Exception {
+        target.setProfileImageUrl("/uploads/target.png");
+        reportService.report(reporter.getId(), target.getId(), "SPAM", "도배");
+
+        assertPhotoOnReportPage("pending");
+        reportService.rejectAll(target.getId());
+        assertPhotoOnReportPage("handled");
+    }
+
+    private void assertPhotoOnReportPage(String tab) throws Exception {
+        mockMvc.perform(get("/admin/reports").param("tab", tab).cookie(adminCookie))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("src=\"http://img.test/uploads/target.png\"")));
     }
 
     @Test

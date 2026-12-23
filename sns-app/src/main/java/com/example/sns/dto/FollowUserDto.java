@@ -3,6 +3,7 @@ package com.example.sns.dto;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.With;
 
 /**
  * 팔로워 / 팔로잉 목록에 표시할 유저 정보.
@@ -14,6 +15,7 @@ import lombok.Getter;
 public class FollowUserDto {
     private Long id;
     private String username;
+    @With
     private String profileImageUrl;
     private LocalDateTime followedAt;
     private Long followId;

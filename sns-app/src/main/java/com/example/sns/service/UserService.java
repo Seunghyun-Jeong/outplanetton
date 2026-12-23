@@ -9,6 +9,7 @@ import com.example.messages.member.MemberEvent;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.DeletedTarget;
 import com.example.messages.web.NotFoundException;
+import com.example.messages.web.PhotoUrls;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
@@ -34,6 +35,7 @@ public class UserService {
     private final CommentRepository commentRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
+    private final PhotoUrls photoUrls;
 
     public void signup(UserSignUpRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -108,7 +110,7 @@ public class UserService {
 
         return new UserProfileDto(
                 user.getUsername(),
-                user.getProfileImageUrl(),
+                photoUrls.of(user.getProfileImageUrl()),
                 user.isSuspended()
         );
     }
@@ -147,7 +149,7 @@ public class UserService {
             user.setProfileImageUrl(url);
             publishState(user);
         });
-        return url;
+        return photoUrls.of(url);
     }
 
     @Transactional

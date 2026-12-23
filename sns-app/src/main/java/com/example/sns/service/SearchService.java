@@ -1,5 +1,6 @@
 package com.example.sns.service;
 
+import com.example.messages.web.PhotoUrls;
 import com.example.sns.dto.SearchResultDto;
 import com.example.sns.repository.HashtagRepository;
 import com.example.sns.repository.UserRepository;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 public class SearchService {
     private final UserRepository userRepository;
     private final HashtagRepository hashtagRepository;
+    private final PhotoUrls photoUrls;
 
     /** 각 영역에서 보여줄 최대 개수 */
     private static final int LIMIT = 8;
@@ -33,7 +35,8 @@ public class SearchService {
 
         List<SearchResultDto.UserResult> users =
                 userRepository.searchByUsername(q, LocalDateTime.now(), PageRequest.of(0, LIMIT)).stream()
-                        .map(u -> new SearchResultDto.UserResult(u.getId(), u.getUsername(), u.getProfileImageUrl()))
+                        .map(u -> new SearchResultDto.UserResult(u.getId(), u.getUsername(),
+                                photoUrls.of(u.getProfileImageUrl())))
                         .collect(Collectors.toList());
 
         List<SearchResultDto.HashtagResult> hashtags =

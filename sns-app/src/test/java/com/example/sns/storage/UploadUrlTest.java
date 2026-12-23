@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.sns.support.S3TestContainer;
+import java.net.URI;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,17 @@ class UploadUrlTest {
         } finally {
             s3.deleteObject(r -> r.bucket("sns-uploads").key(name));
         }
+    }
+
+    /*
+     * 앞단(nginx.conf)은 서비스 호스트의 /uploads/를 막지만 /uploads;x/ 는 다른 경로로 보고 넘긴다.
+     * Tomcat은 ;x를 떼고 사진을 찾으므로, 앱(Spring Security 방화벽)이 세미콜론을 거절해야 차단이 뚫리지 않는다
+     */
+    @Test
+    @DisplayName("세미콜론을 끼운 사진 경로는 400")
+    void 세미콜론_경로는_400() throws Exception {
+        mockMvc.perform(get(URI.create("/uploads;x/post_0_0.png")))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

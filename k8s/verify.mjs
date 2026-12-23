@@ -117,7 +117,7 @@ async function createPost(host, user) {
   const form = new FormData();
   form.set('content', '배포 확인');
   form.set('image', new Blob([PNG], { type: 'image/png' }), 'verify.png');
-  return (await request(`http://${host}/api/posts`, { user, method: 'POST', body: form })).id;
+  return request(`http://${host}/api/posts`, { user, method: 'POST', body: form });
 }
 
 async function like(host, user, postId) {
@@ -148,7 +148,7 @@ async function openSocket(host, user) {
 
 async function likeAcrossPods(receiverHost, senderHost, receiver, sender) {
   const messages = await openSocket(receiverHost, receiver);
-  const postId = await createPost(receiverHost, receiver);
+  const { id: postId } = await createPost(receiverHost, receiver);
   await like(senderHost, sender, postId);
   await poll('배지 푸시', 20_000, () => messages.some((m) => m.type === 'noti-badge' && m.count >= 1));
   await poll('알림 목록의 좋아요', 10_000, () => hasLikeNotification(receiverHost, receiver, sender, postId));
@@ -178,9 +178,10 @@ async function checkDirectMessage(receiver, sender) {
   assert(count === 1, `안 읽은 수 ${count} (기대 1)`);
 }
 
-// fetch는 Cookie 헤더를 한 줄로 합치는데 nginx는 헤더 한 줄을 8KB까지만 받아서 node:http로 나눠 보낸다
-function statusWithCookies(path, cookies) {
-  const headers = ['Host', GATEWAY_HOST, ...cookies.flatMap((cookie) => ['Cookie', cookie])];
+// fetch는 Host 헤더를 바꾸지 못하고 Cookie 헤더를 한 줄로 합쳐서 node:http를 쓴다.
+// Cookie를 나눠 보내는 것은 nginx가 헤더 한 줄을 8KB까지만 받아서다
+function statusOf(path, { host = GATEWAY_HOST, cookies = [] } = {}) {
+  const headers = ['Host', host, ...cookies.flatMap((cookie) => ['Cookie', cookie])];
   return new Promise((resolve, reject) => {
     get(`${GATEWAY_URL}${path}`, { headers, signal: AbortSignal.timeout(10_000) }, (res) => {
       res.resume();
@@ -193,7 +194,7 @@ function statusWithCookies(path, cookies) {
 // 5KB짜리 쿠키 두 개를 더 보내면 다 받는 본 앱은 400이고, 액세스 쿠키만 받는 DM 앱은 200이다
 async function checkAccessCookieOnly(user) {
   const cookies = [user.cookie, ...['a', 'b'].map((name) => `${name}=${'x'.repeat(5_000)}`)];
-  const [dm, main] = await Promise.all([statusWithCookies('/api/chats', cookies), statusWithCookies('/', cookies)]);
+  const [dm, main] = await Promise.all([statusOf('/api/chats', { cookies }), statusOf('/', { cookies })]);
   assert(main === 400, `대조 실패: 본 앱 경로 → ${main} (기대 400)`);
   assert(dm === 200, `/api/chats → ${dm} (기대 200)`);
 }
@@ -203,6 +204,24 @@ async function checkDmUnauthorized(user) {
   assert(withoutAccess, '리프레시 쿠키가 없음');
   await request(`${GATEWAY_URL}/api/chats`, { expect: 401 });
   await request(`${GATEWAY_URL}/api/chats`, { user: { cookie: withoutAccess }, expect: 401 });
+}
+
+async function checkPhotoHost(user) {
+  const { imageUrl } = await createPost(GATEWAY_HOST, user);
+  const photo = new URL(imageUrl);
+  assert(photo.host === 'img.localhost:30080', `사진 주소 ${imageUrl}`);
+  // DNS 조회에 기대지 않고 Gateway 주소에 Host 헤더를 바꿔 보낸다
+  const expected = [
+    [photo.host, photo.pathname, 200],
+    [GATEWAY_HOST, photo.pathname, 404],
+    [photo.host, '/', 404],
+    [photo.host, '/api/posts', 404],
+    [photo.host, '/api/chats', 404],
+  ];
+  for (const [host, path, status] of expected) {
+    const actual = await statusOf(path, { host, cookies: [user.cookie] });
+    assert(actual === status, `${host}${path} → ${actual} (기대 ${status})`);
+  }
 }
 
 const probePod = `np-probe-${Math.random().toString(36).slice(2, 8)}`;
@@ -253,7 +272,7 @@ async function stopApp(app) {
 const secondsSince = (from) => `${((Date.now() - from) / 1000).toFixed(1)}초`;
 
 async function checkNotificationDown(a, b, receiver, sender) {
-  const postId = await createPost(a, receiver);
+  const { id: postId } = await createPost(a, receiver);
   const down = await check('알림 앱 0개: 메인 페이지 200, 좋아요 성공, 알림 API 503', async () => {
     await stopApp('notification-app');
     const took = await mainPage();
@@ -324,6 +343,8 @@ async function main() {
       if (!ready) return;
       await check('DM 전송 → 받는 사람 소켓에 메시지와 배지 신호, 안 읽은 수 1 (모두 Gateway 경유)',
         () => checkDirectMessage(dmReceiver, dmSender));
+      await check('Gateway: 사진은 사진 호스트에서만 열리고, 사진 호스트에서는 페이지와 API가 404',
+        () => checkPhotoHost(dmSender));
       await check('Gateway: DM 앱에는 액세스 쿠키만 전달', () => checkAccessCookieOnly(dmSender));
       await check('DM API: 토큰이 없거나 리프레시 쿠키만 있으면 401', () => checkDmUnauthorized(dmSender));
     };
