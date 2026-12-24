@@ -69,7 +69,7 @@ class MemberOutboxTest {
         userService.signup(signUp("mo_join"));
         Long id = userRepository.findByUsername("mo_join").orElseThrow().getId();
         userService.updateUsername(id, "mo_new");
-        org.mockito.Mockito.when(fileStorageService.storeImage(org.mockito.ArgumentMatchers.any(),
+        org.mockito.Mockito.when(fileStorageService.storeProfileImage(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any())).thenReturn("/uploads/p.png");
         userService.updateProfileImage(id, new MockMultipartFile("profileImage", new byte[]{1}));
         userService.suspendUser(id, "1d");

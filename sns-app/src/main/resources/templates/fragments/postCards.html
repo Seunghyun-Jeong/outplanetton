@@ -39,7 +39,10 @@
   <div class="post-card">
 
   <!-- 화면 밖 사진은 가까워질 때 받는다. 카드는 aspect-ratio로 자리를 먼저 잡아서 늦게 와도 밀리지 않는다 -->
-  <img th:if="${post.imageUrl != null}" th:src="${post.imageUrl}" class="post-image" alt="게시물 이미지" loading="lazy" />
+  <div class="post-media" th:if="${post.imageUrl != null}">
+    <img th:src="${post.imageUrl}" class="post-image" alt="게시물 이미지" loading="lazy" />
+    <span class="gif-badge" th:if="${post.gif}">GIF</span>
+  </div>
 
   <div class="post-actions">
     <span class="feed-like-btn icon-btn" th:classappend="${post.likedByCurrentUser} ? 'liked' : ''" th:attr="data-post-id=${post.id}">

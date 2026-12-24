@@ -13,6 +13,8 @@ public class PostSummaryDto {
     private String updatedAt;
     private String content;
     private String imageUrl;
+    /** 움직이는 GIF 글. 카드에는 정지 사진과 GIF 배지만 보여 준다 */
+    private boolean gif;
     private long likeCount;
     private int commentCount;
     private boolean likedByCurrentUser;

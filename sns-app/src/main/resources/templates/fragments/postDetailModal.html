@@ -21,7 +21,8 @@
                 이용이 정지된 유저입니다.
             </div>
             <img th:unless="${post.suspended}" th:if="${post.imageUrl != null}"
-                 th:src="${post.imageUrl}" class="post-detail-image" alt="게시물 이미지" />
+                 th:src="${post.imageUrl}" th:attr="data-gif-src=${post.gifUrl}"
+                 class="post-detail-image" alt="게시물 이미지" />
         </div>
 
         <!-- 오른쪽 -->

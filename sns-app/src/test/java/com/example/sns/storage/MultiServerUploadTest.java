@@ -72,11 +72,14 @@ class MultiServerUploadTest {
                 .retrieve().body(String.class);
         String imageUrl = new ObjectMapper().readTree(created).get("imageUrl").asText();
 
-        ResponseEntity<byte[]> photo = client(serverB).get().uri(URI.create(imageUrl).getPath())
-                .retrieve().toEntity(byte[].class);
+        ResponseEntity<byte[]> photo = download(serverB, imageUrl);
 
-        assertThat(photo.getBody()).isEqualTo(TestImages.PNG);
+        assertThat(photo.getBody()).isEqualTo(download(serverA, imageUrl).getBody());
         assertThat(photo.getHeaders().getContentType()).isEqualTo(MediaType.IMAGE_PNG);
+    }
+
+    private static ResponseEntity<byte[]> download(ConfigurableApplicationContext server, String imageUrl) {
+        return client(server).get().uri(URI.create(imageUrl).getPath()).retrieve().toEntity(byte[].class);
     }
 
     private static MultiValueMap<String, Object> form() {

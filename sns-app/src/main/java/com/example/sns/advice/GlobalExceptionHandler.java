@@ -1,6 +1,7 @@
 package com.example.sns.advice;
 
 import com.example.messages.web.ApiExceptionHandler;
+import com.example.sns.exception.ImageBusyException;
 import com.example.sns.exception.NotificationUnavailableException;
 import com.example.sns.exception.StorageUnavailableException;
 import java.util.Map;
@@ -35,6 +36,12 @@ public class GlobalExceptionHandler extends ApiExceptionHandler {
     @ExceptionHandler(StorageUnavailableException.class)
     public ResponseEntity<Map<String, String>> handleStorageUnavailable(StorageUnavailableException e) {
         log.warn("사진 저장소를 부르지 못했다: {}", e.getCause().toString());
+        return body(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
+    @ExceptionHandler(ImageBusyException.class)
+    public ResponseEntity<Map<String, String>> handleImageBusy(ImageBusyException e) {
+        log.warn("사진 처리 차례가 오지 않아 업로드를 거절했다");
         return body(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 

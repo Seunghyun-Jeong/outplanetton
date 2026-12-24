@@ -10,6 +10,12 @@ import org.springframework.beans.factory.annotation.Value;
  */
 public class PhotoUrls {
 
+    // 게시글 사진의 파일명 규칙. 큰 사진(DB에 적는 것)은 base_1600, 썸네일은 base_640이고,
+    // 움직이는 GIF 글은 base가 _gif로 끝나며 그 이름이 GIF 파일이다. 저장(FileStorageService)도 이 상수를 쓴다
+    public static final String LARGE = "_1600";
+    public static final String THUMBNAIL = "_640";
+    public static final String GIF = "_gif";
+
     private final String baseUrl;
 
     public PhotoUrls(@Value("${photo.base-url}") String baseUrl) {
@@ -23,5 +29,21 @@ public class PhotoUrls {
     /** 사진이 없으면 null. 화면이 기본 프로필 사진을 쓴다 */
     public String of(String path) {
         return path == null || path.isEmpty() ? null : baseUrl + path;
+    }
+
+    /** 게시글 사진의 썸네일. 썸네일 없이 올라간 사진은 원래 주소 그대로 */
+    public String thumbnail(String path) {
+        if (path == null || !path.endsWith(LARGE)) {
+            return of(path);
+        }
+        return of(path.substring(0, path.length() - LARGE.length()) + THUMBNAIL);
+    }
+
+    /** 게시글의 움직이는 GIF. 없으면 null */
+    public String gif(String path) {
+        if (path == null || !path.endsWith(GIF + LARGE)) {
+            return null;
+        }
+        return of(path.substring(0, path.length() - LARGE.length()));
     }
 }

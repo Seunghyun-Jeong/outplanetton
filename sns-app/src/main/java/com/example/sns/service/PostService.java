@@ -91,7 +91,7 @@ public class PostService {
         String text = TextContent.require(content, Post.MAX_CONTENT_LENGTH);
 
         // 올린 뒤 DB 저장이 실패하면 글 없는 사진이 남는다. 화면에 보이지 않아 따로 지우지 않는다
-        String imageUrl = fileStorageService.storeImage(image, "post_" + userId);
+        String imageUrl = fileStorageService.storePostImage(image, "post_" + userId);
 
         return transactionTemplate.execute(status -> {
             User user = userRepository.findById(userId)
@@ -131,7 +131,9 @@ public class PostService {
                     ? postRepository.findAuthorFeed(query.authorId(), now, page)
                     : postRepository.findAuthorFeedBefore(query.authorId(), now, beforeAt, beforeId, page);
         };
-        return new FeedPageDto(toSummaryDtos(slice.getContent(), query.userId()), slice.hasNext());
+        // 프로필은 사진을 작게 늘어놓으므로 썸네일을 보낸다
+        return new FeedPageDto(toSummaryDtos(slice.getContent(), query.userId(), query.kind() == FeedQuery.Kind.AUTHOR),
+                slice.hasNext());
     }
 
     /**
@@ -173,7 +175,7 @@ public class PostService {
      * 게시글마다 좋아요 수·댓글 수·좋아요 여부를 따로 조회하면 N+1이 되므로,
      * 세 가지를 각각 한 번의 쿼리로 모아서 가져온 뒤 메모리에서 붙인다.
      */
-    private List<PostSummaryDto> toSummaryDtos(List<Post> posts, Long currentUserId) {
+    private List<PostSummaryDto> toSummaryDtos(List<Post> posts, Long currentUserId, boolean thumbnail) {
         if (posts.isEmpty()) {
             return List.of();
         }
@@ -194,7 +196,8 @@ public class PostService {
                         post.getCreatedAt().toString(),
                         post.getUpdatedAt() != null ? post.getUpdatedAt().toString() : null,
                         post.getContent(),
-                        photoUrls.of(post.getImageUrl()),
+                        thumbnail ? photoUrls.thumbnail(post.getImageUrl()) : photoUrls.of(post.getImageUrl()),
+                        photoUrls.gif(post.getImageUrl()) != null,
                         likeCounts.getOrDefault(post.getId(), 0L),
                         commentCounts.getOrDefault(post.getId(), 0L).intValue(),
                         likedPostIds.contains(post.getId()),
@@ -234,6 +237,7 @@ public class PostService {
                 post.getId(),
                 postAuthorSuspended ? null : post.getContent(),
                 postAuthorSuspended ? null : photoUrls.of(post.getImageUrl()),
+                postAuthorSuspended ? null : photoUrls.gif(post.getImageUrl()),
                 postAuthorSuspended ? null : post.getAuthor().getUsername(),
                 postAuthorSuspended ? null : post.getAuthor().getId(),
                 postAuthorSuspended ? null : photoUrls.of(post.getAuthor().getProfileImageUrl()),
@@ -396,6 +400,6 @@ public class PostService {
 
     /** 한 사람의 글 전부. 관리자 화면(사용자별 작성 글)만 쓴다. 프로필은 getFeed로 끊어 읽는다 */
     public List<PostSummaryDto> getPostsByUserIdWithExtras(Long userId, Long currentUserId) {
-        return toSummaryDtos(postRepository.findByAuthorIdWithAuthor(userId), currentUserId);
+        return toSummaryDtos(postRepository.findByAuthorIdWithAuthor(userId), currentUserId, false);
     }
 }

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -47,10 +48,12 @@ class UploadDbConnectionTest {
     void setUp() throws SQLException {
         user = testUsers.create("dbconn");
         HikariDataSource hikari = dataSource.unwrap(HikariDataSource.class);
-        doAnswer(invocation -> {
+        Answer<String> countConnections = invocation -> {
             activeConnections.add(hikari.getHikariPoolMXBean().getActiveConnections());
             return "/uploads/stub";
-        }).when(fileStorageService).storeImage(any(), any());
+        };
+        doAnswer(countConnections).when(fileStorageService).storePostImage(any(), any());
+        doAnswer(countConnections).when(fileStorageService).storeProfileImage(any(), any());
     }
 
     @AfterEach

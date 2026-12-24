@@ -133,6 +133,17 @@
     modalBox().dataset.starLevel = window.starLevel(parseInt(countEl.textContent) || 0);
   }
 
+  // 움직이는 GIF는 용량이 커서 정지 사진을 먼저 보여 주고 다 받으면 바꾼다. 동작 줄이기(reduced motion) 설정이면 받지 않는다
+  function playGif() {
+    const image = document.querySelector('#modalContent .post-detail-image[data-gif-src]');
+    if (!image || REDUCED_MOTION.matches) return;
+    const gif = new Image();
+    gif.onload = () => {
+      if (image.isConnected) image.src = gif.src;   // 받는 사이 다른 글이 열렸으면 버린다
+    };
+    gif.src = image.dataset.gifSrc;
+  }
+
   async function openPostModal(postId, sourceEl) {
     const token = ++motionToken;
     const backdrop = document.getElementById('postDetailModal');
@@ -172,6 +183,7 @@
 
       document.getElementById('modalContent').innerHTML = html;
       applyStarLevel();
+      playGif();
 
       backdrop.style.display = 'flex';
       document.body.style.overflow = 'hidden';

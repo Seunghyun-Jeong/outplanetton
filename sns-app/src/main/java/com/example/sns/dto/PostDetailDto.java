@@ -10,6 +10,8 @@ public class PostDetailDto {
     private Long id;
     private String content;
     private String imageUrl;
+    /** 움직이는 GIF 글일 때만 있다. 모달이 imageUrl을 먼저 보여 주고 이것으로 바꾼다 */
+    private String gifUrl;
     private String author;
     private Long authorId;
     private String authorProfileImageUrl;

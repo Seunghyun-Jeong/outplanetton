@@ -28,6 +28,24 @@ class PhotoUrlsTest {
     }
 
     @Test
+    @DisplayName("게시글 사진의 썸네일과 GIF 주소는 파일명 규칙으로 만들고, 규칙에 안 맞는 옛 사진은 그대로 둔다")
+    void 파일명_규칙() {
+        runner.withPropertyValues("photo.base-url=http://img.test").run(context -> {
+            PhotoUrls photoUrls = context.getBean(PhotoUrls.class);
+
+            assertThat(photoUrls.thumbnail("/uploads/a_1600")).isEqualTo("http://img.test/uploads/a_640");
+            assertThat(photoUrls.thumbnail("/uploads/a_gif_1600")).isEqualTo("http://img.test/uploads/a_gif_640");
+            assertThat(photoUrls.thumbnail("/uploads/old.png")).isEqualTo("http://img.test/uploads/old.png");
+            assertThat(photoUrls.thumbnail(null)).isNull();
+            assertThat(photoUrls.thumbnail("")).isNull();
+            assertThat(photoUrls.gif("/uploads/a_gif_1600")).isEqualTo("http://img.test/uploads/a_gif");
+            assertThat(photoUrls.gif("/uploads/a_1600")).isNull();
+            assertThat(photoUrls.gif("/uploads/old.gif")).isNull();
+            assertThat(photoUrls.gif(null)).isNull();
+        });
+    }
+
+    @Test
     @DisplayName("photo.base-url이 없거나 비어 있으면 시작하지 못한다")
     void 설정이_없으면_시작_실패() {
         runner.run(context -> assertThat(context).getFailure().hasStackTraceContaining("photo.base-url"));

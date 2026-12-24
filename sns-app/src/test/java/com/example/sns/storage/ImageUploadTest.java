@@ -4,7 +4,6 @@ import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -15,6 +14,7 @@ import com.example.sns.support.S3TestContainer;
 import com.example.sns.support.TestImages;
 import com.example.sns.support.TestUsers;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.awt.Color;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 업로드는 보낸 Content-Type이 아니라 파일 앞부분으로 형식을 정한다 */
+/** 업로드는 보낸 Content-Type이 아니라 파일 앞부분으로 형식을 정한다. WebP는 ImageFormatTest가 본다 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ContextConfiguration(initializers = S3TestContainer.class)
@@ -41,7 +41,6 @@ class ImageUploadTest {
 
     private static final byte[] SVG =
             "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes(ISO_8859_1);
-    private static final byte[] JPEG = "\u00FF\u00D8\u00FF\u00E0photo".getBytes(ISO_8859_1);
 
     @Autowired MockMvc mockMvc;
     @Autowired TestUsers testUsers;
@@ -74,23 +73,25 @@ class ImageUploadTest {
     }
 
     static Stream<Arguments> 허용할_파일() {
+        byte[] jpeg = TestImages.encode("jpg", TestImages.solid(8, 8, Color.RED));
+        byte[] gif = TestImages.encode("gif", TestImages.solid(8, 8, Color.RED));
+        byte[] gif87a = gif.clone();
+        gif87a[4] = '7';
         return Stream.of(
-                Arguments.of("JPEG", "image/jpeg", JPEG, "image/jpeg"),
-                Arguments.of("PNG", "image/png", TestImages.PNG, "image/png"),
-                Arguments.of("GIF87a", "image/gif", "GIF87aphoto".getBytes(ISO_8859_1), "image/gif"),
-                Arguments.of("GIF89a", "image/gif", "GIF89aphoto".getBytes(ISO_8859_1), "image/gif"),
-                Arguments.of("WebP", "image/webp", "RIFF0000WEBPVP8 ".getBytes(ISO_8859_1), "image/webp"),
-                Arguments.of("image/png로 보낸 JPEG", "image/png", JPEG, "image/jpeg"));
+                Arguments.of("JPEG", "image/jpeg", jpeg, "image/jpeg"),
+                Arguments.of("투명한 PNG", "image/png", TestImages.PNG, "image/png"),
+                Arguments.of("GIF87a", "image/gif", gif87a, "image/jpeg"),
+                Arguments.of("GIF89a", "image/gif", gif, "image/jpeg"),
+                Arguments.of("image/png로 보낸 JPEG", "image/png", jpeg, "image/jpeg"));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("허용할_파일")
-    @DisplayName("허용 형식은 저장되고 파일 내용으로 판별한 Content-Type으로 열린다")
-    void 허용_형식은_저장되고_열린다(String name, String sent, byte[] bytes, String detected) throws Exception {
+    @DisplayName("허용 형식은 저장되고 파일 내용으로 판별한 형식대로 열린다")
+    void 허용_형식은_저장되고_열린다(String name, String sent, byte[] bytes, String stored) throws Exception {
         mockMvc.perform(get(uploadedUrl(sent, bytes)))
                 .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, detected))
-                .andExpect(content().bytes(bytes));
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, stored));
     }
 
     @Test

@@ -142,7 +142,7 @@ public class UserService {
             throw new IllegalArgumentException("이미지 파일을 선택해주세요.");
         }
 
-        String url = fileStorageService.storeImage(file, "profile_" + userId);
+        String url = fileStorageService.storeProfileImage(file, "profile_" + userId);
         transactionTemplate.executeWithoutResult(status -> {
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));

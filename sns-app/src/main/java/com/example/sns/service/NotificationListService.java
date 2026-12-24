@@ -68,7 +68,7 @@ public class NotificationListService {
                 actor.getId(),
                 photoUrls.of(actor.getProfileImageUrl()),
                 n.postId(),
-                post != null ? photoUrls.of(post.getImageUrl()) : null,
+                post != null ? photoUrls.thumbnail(post.getImageUrl()) : null,
                 comment != null ? comment.getContent() : null,
                 toMessage(n.type()),
                 n.createdAt().toString(),

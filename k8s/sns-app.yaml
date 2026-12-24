@@ -30,6 +30,11 @@ spec:
             - configMapRef:
                 name: sns-app-config
           env:
+            # glibc는 큰 블록을 해제할 때마다 mmap 기준을 올려(최대 32MB), 그 뒤로는 사진 디코딩에 쓴 네이티브 메모리를
+            # OS에 돌려주지 않는다. 큰 progressive JPEG를 한 장씩 처리해도 메모리가 쌓여 OOM kill됐다.
+            # 기준을 고정하면 해제할 때 바로 돌려준다(측정값은 notes/posts.md)
+            - name: MALLOC_MMAP_THRESHOLD_
+              value: "1048576"
             - name: DB_USERNAME
               valueFrom:
                 secretKeyRef:
