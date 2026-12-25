@@ -2,10 +2,12 @@ package com.example.sns.push;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.example.messages.notification.NotificationDeliveryMetrics;
@@ -20,9 +22,12 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -101,6 +106,8 @@ class PushSubscriberTest {
                 .thenReturn(2L);
 
         receive(PushMessage.notificationBadge(1L, occurredAt));
+        // 첫 신호를 세기 시작하기 전에 오면 둘이 합쳐진다
+        await().atMost(WAIT).untilAsserted(() -> verify(badgeService).unreadNotifications(1L));
         receive(PushMessage.notificationBadge(1L, null));
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(received("sent")).isEqualTo(1));
@@ -112,7 +119,7 @@ class PushSubscriberTest {
     @DisplayName("알림 수를 세는 호출이 느려도 뒤에 온 DM 푸시는 기다리지 않고 나간다")
     void 느린_알림_배지가_DM을_막지_않는다() {
         FakeSocketSession session = connect(1L);
-        blockCounting();
+        blockCounting(1L);
         // 실제 서버처럼 스레드 하나가 도착한 순서대로 받는다
         ExecutorService receiveThread = Executors.newSingleThreadExecutor();
         try {
@@ -128,18 +135,108 @@ class PushSubscriberTest {
     }
 
     @Test
-    @DisplayName("알림 배지 대기열이 가득 차면 넘치는 신호는 버리고 dropped로 센다")
-    void 대기열이_가득_차면_버린다() throws InterruptedException {
-        connect(1L);
-        CountDownLatch counting = blockCounting();
+    @DisplayName("대기 중인 사람의 신호가 또 오면 합쳐서 한 번만 세고, 푸시 지연은 먼저 온 신호로 기록한다")
+    void 대기_중인_신호는_합친다() throws InterruptedException {
+        connect(9L);
+        FakeSocketSession session = connect(1L);
+        CountDownLatch counting = blockCounting(9L);
+        when(badgeService.unreadNotifications(1L)).thenReturn(3L);
+        receive(PushMessage.notificationBadge(9L, null));
+        counting.await();
 
+        receive(PushMessage.notificationBadge(1L, occurredAt));
+        receive(PushMessage.notificationBadge(1L, occurredAt.plusNanos(1_000_000)));
         receive(PushMessage.notificationBadge(1L, null));
+        release.countDown();
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(received("sent")).isEqualTo(2));
+        assertThat(received("merged")).isEqualTo(2);
+        verify(badgeService).unreadNotifications(1L);
+        assertThat(session.messages()).containsExactly(json("{\"type\":\"noti-badge\",\"count\":3}"));
+        verify(deliveryMetrics).record(Stage.PUSHED, occurredAt);
+        verifyNoMoreInteractions(deliveryMetrics);
+    }
+
+    @Test
+    @DisplayName("세는 도중에 온 신호는 합치지 않고 한 번 더 세어 최신 숫자를 보낸다")
+    void 세는_도중에_온_신호는_다시_센다() throws InterruptedException {
+        FakeSocketSession session = connect(1L);
+        CountDownLatch counting = new CountDownLatch(1);
+        AtomicLong unread = new AtomicLong(1);
+        when(badgeService.unreadNotifications(1L)).thenAnswer(invocation -> {
+            long counted = unread.get();
+            counting.countDown();
+            release.await();
+            return counted;
+        });
+        receive(PushMessage.notificationBadge(1L, null));
+        counting.await();
+
+        unread.set(2);
+        receive(PushMessage.notificationBadge(1L, null));
+        release.countDown();
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(received("sent")).isEqualTo(2));
+        assertThat(received("merged")).isZero();
+        assertThat(session.messages()).containsExactly(
+                json("{\"type\":\"noti-badge\",\"count\":1}"), json("{\"type\":\"noti-badge\",\"count\":2}"));
+    }
+
+    @Test
+    @DisplayName("다른 사람의 신호는 합치지 않고 도착한 순서대로 센다")
+    void 다른_사람의_신호는_순서대로_나간다() throws InterruptedException {
+        List.of(9L, 1L, 2L, 3L).forEach(this::connect);
+        CountDownLatch counting = blockCounting(9L);
+        receive(PushMessage.notificationBadge(9L, null));
+        counting.await();
+
+        List.of(3L, 1L, 2L).forEach(userId -> receive(PushMessage.notificationBadge(userId, null)));
+        release.countDown();
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(received("sent")).isEqualTo(4));
+        var order = inOrder(badgeService);
+        order.verify(badgeService).unreadNotifications(3L);
+        order.verify(badgeService).unreadNotifications(1L);
+        order.verify(badgeService).unreadNotifications(2L);
+        assertThat(received("merged")).isZero();
+    }
+
+    @Test
+    @DisplayName("대기열이 가득 차면 넘치는 사람의 신호는 버리고, 그 사람의 다음 신호는 다시 나간다")
+    void 대기열이_가득_차면_버린다() throws InterruptedException {
+        long overflowing = PushSubscriber.BADGE_QUEUE_CAPACITY + 1;
+        LongStream.rangeClosed(0, overflowing).forEach(this::connect);
+        CountDownLatch counting = blockCounting(0L);
+        receive(PushMessage.notificationBadge(0L, null));
         counting.await();   // 첫 신호는 세는 중이라 대기열에서 빠져 있다
-        for (int i = 0; i < PushSubscriber.BADGE_QUEUE_CAPACITY + 1; i++) {
-            receive(PushMessage.notificationBadge(1L, null));
+
+        LongStream.rangeClosed(1, overflowing).forEach(userId -> receive(PushMessage.notificationBadge(userId, null)));
+        assertThat(received("dropped")).isEqualTo(1);
+
+        release.countDown();
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(received("sent")).isEqualTo(PushSubscriber.BADGE_QUEUE_CAPACITY + 1));
+        receive(PushMessage.notificationBadge(overflowing, null));
+
+        await().atMost(WAIT).untilAsserted(() -> verify(badgeService).unreadNotifications(overflowing));
+        assertThat(received("merged")).isZero();
+    }
+
+    @Test
+    @DisplayName("신호가 대기열 용량보다 많아도 사람 수가 용량 이하면 버리지 않는다")
+    void 사람_수가_용량_이하면_버리지_않는다() throws InterruptedException {
+        LongStream.rangeClosed(0, PushSubscriber.BADGE_QUEUE_CAPACITY).forEach(this::connect);
+        CountDownLatch counting = blockCounting(0L);
+        receive(PushMessage.notificationBadge(0L, null));
+        counting.await();
+
+        for (int round = 0; round < 3; round++) {
+            LongStream.rangeClosed(1, PushSubscriber.BADGE_QUEUE_CAPACITY)
+                    .forEach(userId -> receive(PushMessage.notificationBadge(userId, null)));
         }
 
-        assertThat(received("dropped")).isEqualTo(1);
+        assertThat(received("dropped")).isZero();
+        assertThat(received("merged")).isEqualTo(2 * PushSubscriber.BADGE_QUEUE_CAPACITY);
     }
 
     @Test
@@ -166,9 +263,9 @@ class PushSubscriberTest {
     }
 
     /** 알림 수 세기를 release까지 붙잡는다. 돌려주는 래치는 세기가 시작되면 풀린다 */
-    private CountDownLatch blockCounting() {
+    private CountDownLatch blockCounting(Long userId) {
         CountDownLatch counting = new CountDownLatch(1);
-        when(badgeService.unreadNotifications(1L)).thenAnswer(invocation -> {
+        when(badgeService.unreadNotifications(userId)).thenAnswer(invocation -> {
             counting.countDown();
             release.await();
             return 1L;

@@ -2,6 +2,7 @@ package com.example.notification.repository;
 
 import com.example.messages.notification.NotificationType;
 import com.example.notification.entity.Notification;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,15 +22,15 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     long countByRecipientIdAndIsReadFalse(Long recipientId);
 
     /**
-     * 같은 알림이 중복으로 쌓이지 않게 확인 (좋아요 취소 후 재클릭 등).
-     * 댓글 알림은 여러 건이 쌓일 수 있으므로 단건이 아닌 목록으로 받는다.
+     * 같은 알림이 이미 있는지 배치로 확인할 후보. 글 조건이 없으면 한 사람이 같은 작성자의 글에 남긴 좋아요가 모두
+     * 딸려 온다. 팔로우 알림은 글이 없어 NULL도 받는다.
      */
-    List<Notification> findByRecipientIdAndActorIdAndTypeAndPostId(
-            Long recipientId, Long actorId, NotificationType type, Long postId);
-
-    /** 팔로우 알림처럼 게시글이 없는 경우 */
-    List<Notification> findByRecipientIdAndActorIdAndTypeAndPostIdIsNull(
-            Long recipientId, Long actorId, NotificationType type);
+    @Query("SELECT n FROM Notification n WHERE n.recipientId IN :recipientIds AND n.actorId IN :actorIds "
+            + "AND n.type IN :types AND (n.postId IN :postIds OR n.postId IS NULL)")
+    List<Notification> findCandidates(@Param("recipientIds") Collection<Long> recipientIds,
+                                      @Param("actorIds") Collection<Long> actorIds,
+                                      @Param("types") Collection<NotificationType> types,
+                                      @Param("postIds") Collection<Long> postIds);
 
     @Modifying(clearAutomatically = true)
     @Query("UPDATE Notification n SET n.isRead = true "

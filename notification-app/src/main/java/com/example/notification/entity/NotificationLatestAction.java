@@ -1,6 +1,7 @@
 package com.example.notification.entity;
 
 import com.example.messages.notification.NotificationEvent;
+import com.example.messages.notification.NotificationType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -63,8 +64,12 @@ public class NotificationLatestAction extends AssignedIdEntity {
     }
 
     public static String keyOf(NotificationEvent event) {
-        return event.type() + ":" + event.recipientId() + ":" + event.actorId() + ":"
-                + (event.postId() != null ? event.postId() : "");
+        return keyOf(event.type(), event.recipientId(), event.actorId(), event.postId());
+    }
+
+    /** 저장된 알림도 같은 키로 찾는다(NotificationService) */
+    public static String keyOf(NotificationType type, Long recipientId, Long actorId, Long postId) {
+        return type + ":" + recipientId + ":" + actorId + ":" + (postId != null ? postId : "");
     }
 
     /** 저장된 마지막 행동이 이 이벤트보다 늦은 것이면 이 이벤트는 오래된 것이다 */

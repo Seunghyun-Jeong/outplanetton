@@ -185,6 +185,7 @@ PY
 }
 LIKES_OK=$(k6_counter likes_ok)
 PUSHES_RECEIVED=$(k6_counter pushes_received)
+LAST_BADGE_SUM=$(k6_counter last_badge_sum)
 
 echo "[6/7] 알림이 다 만들어질 때까지 대기 (기대 $LIKES_OK 건)"
 DRAINED=false
@@ -249,6 +250,7 @@ json.dump({
     "base_rps": $BASE_RPS, "base_seconds": $BASE_SECONDS,
     "spike_rps": $SPIKE_RPS, "spike_start_seconds": $SPIKE_START, "spike_seconds": $SPIKE_SECONDS,
     "warmup_seconds": $WARMUP_SECONDS, "likes_ok": $LIKES_OK, "pushes_received_by_k6": $PUSHES_RECEIVED,
+    "last_badge_sum": $LAST_BADGE_SUM,
     "notifications": ${DONE:-0}, "pending_outbox": ${PENDING:-0},
     "drained": "$DRAINED" == "true", "drain_seconds": $DRAIN_SECONDS,
     "prometheus_end_epoch_s": $END_S, "cpus": os.cpu_count(), "machine": platform.platform(),

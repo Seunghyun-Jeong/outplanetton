@@ -222,8 +222,10 @@ def main():
     print("\n실행 목록")
     for version, items in by_version.items():
         for _, meta in items:
+            # 이 값을 남기기 전의 결과에는 없다
+            last_badge = f", 마지막 배지 합 {meta['last_badge_sum']}" if "last_badge_sum" in meta else ""
             print(f"  {version} 회차 {meta['round']}: 코드 {meta['commit']}, 서버 {meta.get('servers', 1)}대, {meta['profile']}, 좋아요 {meta['likes_ok']}건, "
-                  f"알림 {meta['notifications']}건, k6가 받은 푸시 {meta['pushes_received_by_k6']}건, 미처리 {meta['pending_outbox']}건, 정리 완료 {meta['drained']}")
+                  f"알림 {meta['notifications']}건, k6가 받은 푸시 {meta['pushes_received_by_k6']}건{last_badge}, 미처리 {meta['pending_outbox']}건, 정리 완료 {meta['drained']}")
 
     # 알림 저장까지(DB 원자료). 회차별과 판별 합산
     rows = []

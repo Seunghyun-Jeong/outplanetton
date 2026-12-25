@@ -135,9 +135,9 @@ class NotificationConsumerFailureTest {
         ConsumerRecord<String, String> dead = awaitDeadLetter(r -> broken.equals(r.value()));
         assertThat(dead.key()).isEqualTo(author.toString());
         assertThat(dead.headers().lastHeader(KafkaHeaders.DLT_EXCEPTION_MESSAGE)).isNotNull();
-        verify(notificationService, never()).apply(any());
+        verify(notificationService, never()).applyAll(any());
+        awaitOneDeadLetterCounted();
         assertThat(count("notification.consume.retry") - retriesBefore).isZero();
-        assertThat(count("notification.consume.dlt") - deadLettersBefore).isEqualTo(1);
     }
 
     @Test
@@ -152,16 +152,15 @@ class NotificationConsumerFailureTest {
         send(healthy);
 
         await().atMost(TIMEOUT).untilAsserted(() ->
-                assertThat(notificationRepository.findByRecipientIdAndActorIdAndTypeAndPostId(
-                        author, otherLiker, NotificationType.POST_LIKE, post)).hasSize(1));
+                assertThat(likeNotificationsFrom(otherLiker)).hasSize(1));
         ConsumerRecord<String, String> dead = awaitDeadLetter(r -> r.value().contains(poison.eventId()));
         assertThat(dead.key()).isEqualTo(author.toString());
         assertThat(new String(dead.headers().lastHeader(KafkaHeaders.DLT_EXCEPTION_MESSAGE).value()))
                 .contains("계속 실패하는 메시지");
         assertThat(deliveries(poison)).isEqualTo(4);
         assertThat(likeNotifications()).isEmpty();
+        awaitOneDeadLetterCounted();
         assertThat(count("notification.consume.retry") - retriesBefore).isEqualTo(3);
-        assertThat(count("notification.consume.dlt") - deadLettersBefore).isEqualTo(1);
     }
 
     @Test
@@ -176,8 +175,7 @@ class NotificationConsumerFailureTest {
 
         awaitLikesFrom(otherLiker, 4L);
         awaitDeadLetter(r -> r.value().contains(poison.eventId()));
-        await().atMost(TIMEOUT).untilAsserted(() ->
-                assertThat(count("notification.consume.dlt") - deadLettersBefore).isEqualTo(1));
+        awaitOneDeadLetterCounted();
         assertThat(deliveries(poison)).isEqualTo(4);
         assertThat(likeNotifications()).isEmpty();
         assertThat(count("notification.consume.retry") - retriesBefore).isEqualTo(3);
@@ -191,13 +189,15 @@ class NotificationConsumerFailureTest {
         doThrow(new TransientDataAccessResourceException("일시 오류"))
                 .doThrow(new TransientDataAccessResourceException("일시 오류"))
                 .doCallRealMethod()
-                .when(notificationService).apply(argThat(e -> e != null && e.eventId().equals(flaky.eventId())));
+                .when(notificationService).applyAll(argThat(events -> contains(events, flaky)));
 
         sendAsOneBatch(eventJson.write(likeFrom(otherLiker)), eventJson.write(flaky),
                 eventJson.write(likeFrom(4L)));
 
         awaitLikesFrom(otherLiker, liker, 4L);
-        assertThat(count("notification.consume.retry") - retriesBefore).isEqualTo(1);
+        // 배치로 반영하면 커밋 뒤에 재시도를 세므로, 알림이 보여도 아직 세기 전일 수 있다
+        await().atMost(TIMEOUT).untilAsserted(() ->
+                assertThat(count("notification.consume.retry") - retriesBefore).isEqualTo(1));
         assertThat(count("notification.consume.dlt") - deadLettersBefore).isZero();
     }
 
@@ -210,18 +210,27 @@ class NotificationConsumerFailureTest {
 
         awaitLikesFrom(otherLiker, 4L);
         awaitDeadLetter(r -> broken.equals(r.value()));
+        awaitOneDeadLetterCounted();
         assertThat(count("notification.consume.retry") - retriesBefore).isZero();
-        assertThat(count("notification.consume.dlt") - deadLettersBefore).isEqualTo(1);
+    }
+
+    /** DLT에 메시지가 보인 뒤에 건수를 세므로 기다려야 한다 */
+    private void awaitOneDeadLetterCounted() {
+        await().atMost(TIMEOUT).untilAsserted(() ->
+                assertThat(count("notification.consume.dlt") - deadLettersBefore).isEqualTo(1));
     }
 
     private void failAlways(NotificationEvent poison) {
         doAnswer(invocation -> {
-            NotificationEvent event = invocation.getArgument(0);
-            if (event.eventId().equals(poison.eventId())) {
+            if (contains(invocation.getArgument(0), poison)) {
                 throw new IllegalStateException("계속 실패하는 메시지");
             }
             return invocation.callRealMethod();
-        }).when(notificationService).apply(any());
+        }).when(notificationService).applyAll(any());
+    }
+
+    private static boolean contains(List<NotificationEvent> events, NotificationEvent target) {
+        return events != null && events.stream().anyMatch(event -> event.eventId().equals(target.eventId()));
     }
 
     /** 컨테이너를 멈춘 동안 쌓아 두고 시작해서, 여러 건이 한 배치로 오게 만든다 */
@@ -271,8 +280,14 @@ class NotificationConsumerFailureTest {
     }
 
     private List<Notification> likeNotifications() {
-        return notificationRepository.findByRecipientIdAndActorIdAndTypeAndPostId(
-                author, liker, NotificationType.POST_LIKE, post);
+        return likeNotificationsFrom(liker);
+    }
+
+    private List<Notification> likeNotificationsFrom(Long actor) {
+        return notificationRepository.findAll().stream()
+                .filter(n -> n.getRecipientId().equals(author) && n.getActorId().equals(actor)
+                        && n.getType() == NotificationType.POST_LIKE && post.equals(n.getPostId()))
+                .toList();
     }
 
     private double count(String name) {

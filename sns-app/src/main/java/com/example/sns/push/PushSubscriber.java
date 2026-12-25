@@ -11,7 +11,9 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -29,7 +31,9 @@ import org.springframework.stereotype.Component;
  * 받는 사람의 세션이 이 서버에 있을 때만 일한다. 알림 배지 숫자도 그때만 센다(없으면 알림 앱을 부르지 않는다).
  *
  * 알림 배지는 알림 앱을 HTTP로 불러 세므로 따로 둔 스레드 하나에서 센다. 수신 스레드에서 세면 알림 앱이 느릴 때
- * 뒤에 온 DM 푸시까지 밀린다. 대기열이 가득 차면 버린다(푸시는 잃어도 되는 신호이고, 화면은 다시 받기로 맞춘다).
+ * 뒤에 온 DM 푸시까지 밀린다. 신호에는 숫자가 없고 셀 때의 값을 보내므로, 같은 사람의 신호가 대기 중이면 하나로 합친다.
+ * 그래서 대기열은 접속한 사람 수를 넘지 않고, 푸시 수는 알림 수보다 적을 수 있다. 그래도 가득 차면 버린다
+ * (푸시는 잃어도 되는 신호이고, 화면은 다시 받기로 맞춘다).
  *
  * 클라이언트가 받는 JSON 모양(type, count, message, roomId)은 여기와 DM 앱 ChatService의 content 호출이 정한다.
  */
@@ -49,6 +53,9 @@ public class PushSubscriber implements MessageListener {
     /** 스레드가 하나라 알림 배지는 도착한 순서대로 나간다 */
     private final ExecutorService badgeExecutor = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(BADGE_QUEUE_CAPACITY), runnable -> new Thread(runnable, "push-noti-badge"));
+
+    /** 배지 대기열에 있고 아직 세기 시작하지 않은 사람 */
+    private final Set<Long> waitingBadges = ConcurrentHashMap.newKeySet();
 
     @Override
     public void onMessage(Message message, byte[] pattern) {
@@ -75,8 +82,16 @@ public class PushSubscriber implements MessageListener {
             metrics.received(ReceiveResult.NO_SESSION);
             return;
         }
+        // 합쳐진 신호의 푸시 지연은 기록하지 않는다. 먼저 와서 가장 오래 기다린 신호의 시각 하나만 남긴다
+        if (!waitingBadges.add(userId)) {
+            metrics.received(ReceiveResult.MERGED);
+            return;
+        }
         try {
             badgeExecutor.execute(() -> {
+                // 세기 전에 지운다. 세는 도중에 온 신호가 합쳐지면 그 알림이 빠진 숫자로 끝난다.
+                // 신호는 커밋 뒤에 오므로, 지우기 전에 합쳐진 알림은 뒤이은 조회에 보인다
+                waitingBadges.remove(userId);
                 try {
                     deliver(push, () -> Map.of("type", "noti-badge", "count", badgeService.unreadNotifications(userId)));
                 } catch (NotificationUnavailableException e) {
@@ -84,6 +99,8 @@ public class PushSubscriber implements MessageListener {
                 }
             });
         } catch (RejectedExecutionException e) {
+            // 남겨 두면 이 사람의 다음 신호가 모두 합쳐져 배지를 다시 받지 못한다
+            waitingBadges.remove(userId);
             metrics.received(ReceiveResult.DROPPED);
         }
     }

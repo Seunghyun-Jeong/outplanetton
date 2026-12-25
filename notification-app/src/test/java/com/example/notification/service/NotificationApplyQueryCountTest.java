@@ -49,15 +49,28 @@ class NotificationApplyQueryCountTest {
     }
 
     @Test
-    @DisplayName("1건, 10건, 50건 배치에서 한 건당 쿼리 수가 같다")
-    void 배치가_커져도_한_건당_쿼리_수가_같다() {
-        long single = applyLikes(1000L, 1);
-
-        assertThat(applyLikes(2000L, 10)).isEqualTo(single * 10);
-        assertThat(applyLikes(3000L, 50)).isEqualTo(single * 50);
+    @DisplayName("배치가 커져도 조회는 4번이고, 늘어나는 문장은 알림 INSERT뿐이다")
+    void 배치가_커져도_조회_수가_같다() {
+        assertCounts(applyLikes(2000L, 10), 6 + 10);
+        assertCounts(applyLikes(3000L, 50), 6 + 50);
     }
 
-    private long applyLikes(long firstLikerId, int size) {
+    @Test
+    @DisplayName("이미 좋아요와 알림이 쌓여 있어도 조회는 4번이고, 알림을 만들지 않으면 문장 수가 늘지 않는다")
+    void 쌓인_상태에서도_배치의_문장_수가_같다() {
+        applyLikes(2000L, 50);
+
+        // 조회 4번, 처리 기록 INSERT 배치 1번, 마지막 행동 UPDATE 배치 1번
+        assertCounts(applyLikes(2000L, 10), 6);
+        assertCounts(applyLikes(2000L, 50), 6);
+    }
+
+    private void assertCounts(Statistics statistics, long statements) {
+        assertThat(statistics.getQueryExecutionCount()).isEqualTo(4);
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(statements);
+    }
+
+    private Statistics applyLikes(long firstLikerId, int size) {
         entityManager.flush();
         entityManager.clear();
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
@@ -68,7 +81,7 @@ class NotificationApplyQueryCountTest {
                 .toList());
         entityManager.flush();
 
-        return statistics.getPrepareStatementCount();
+        return statistics;
     }
 
     private long applyLikeFrom(Long likerId) {

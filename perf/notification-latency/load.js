@@ -40,6 +40,9 @@ const BASE_TOTAL = BASE_RPS * BASE_SECONDS + 100;
 const likesOk = new Counter('likes_ok');
 const likesFailed = new Counter('likes_failed');
 const pushesReceived = new Counter('pushes_received');
+// 본 앱이 같은 사람의 배지 신호를 합치면 푸시 수는 알림 수보다 적다. 측정 중에는 읽음 처리를 하지 않아 숫자가 늘기만
+// 하므로, 사람마다 마지막으로 받은 숫자의 합이 알림 수와 같으면 모두의 마지막 배지가 맞다
+const lastBadgeSum = new Counter('last_badge_sum');
 
 export const options = {
   setupTimeout: '180s',
@@ -104,6 +107,7 @@ export function receive(tokens) {
   // VU 번호는 시나리오 사이에 섞여 같은 사람이 두 번 접속할 수 있어서 반복 번호를 쓴다
   const token = tokens.receivers[exec.scenario.iterationInTest];
   const holdMs = (LIKE_START_SECONDS + BASE_SECONDS + DRAIN_SECONDS) * 1000;
+  let lastBadge = 0;
   ws.connect(`${BASE_URL.replace('http', 'ws')}/ws`, { headers: { Cookie: `JWT_TOKEN=${token}` } }, (socket) => {
     socket.on('message', (data) => {
       // 서버가 30초마다 ping을 보내고 90초 안에 pong이 없으면 연결을 끊는다
@@ -111,10 +115,13 @@ export function receive(tokens) {
         socket.send('{"type":"pong"}');
       } else if (data.includes('noti-badge')) {
         pushesReceived.add(1);
+        lastBadge = JSON.parse(data).count;
       }
     });
     socket.setTimeout(() => socket.close(), holdMs);
   });
+  // connect는 소켓이 닫힌 뒤에 돌아온다
+  lastBadgeSum.add(lastBadge);
 }
 
 // 각 VU는 쿠키 보관함(jar)을 따로 쓰니 요청마다 토큰을 헤더로 직접 실어 보낸다

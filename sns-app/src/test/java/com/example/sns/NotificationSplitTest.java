@@ -194,6 +194,36 @@ class NotificationSplitTest {
                 .containsExactlyInAnyOrder("FOLLOW", "COMMENT");
     }
 
+    @Test
+    @DisplayName("꺼진 동안 쌓인 중복, 취소, 다시 팔로우를 한꺼번에 받아도 MySQL에 맞게 남는다")
+    void 쌓인_이벤트를_한꺼번에_반영한다() throws Exception {
+        User author = testUsers.create("bauthor");
+        User actor = testUsers.create("bactor");
+        User other = testUsers.create("bother");
+        NOTIFICATION_APP.stop();
+
+        // 같은 키라 한 파티션에 쌓여, 다시 켜면 여러 건이 한 배치로 온다
+        NotificationEvent comment = event(author, actor, NotificationType.COMMENT);
+        send(author, event(author, actor, NotificationType.FOLLOW));
+        send(author, comment);
+        send(author, comment);
+        send(author, cancel(author, actor));
+        send(author, event(author, actor, NotificationType.FOLLOW));
+        send(author, event(author, other, NotificationType.FOLLOW));
+        send(author, cancel(author, other));
+        send(author, event(author, other, NotificationType.MENTION));
+        launch();
+
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(JsonPath.<List<String>>read(list(author), "$.notifications[*].type")).contains("MENTION"));
+        assertThat(JsonPath.<List<String>>read(list(author), "$.notifications[*].type"))
+                .containsExactlyInAnyOrder("FOLLOW", "COMMENT", "MENTION");
+    }
+
+    private NotificationEvent cancel(User recipient, User actor) {
+        return NotificationEvent.cancelled(recipient.getId(), actor.getId(), NotificationType.FOLLOW, null);
+    }
+
     private void launch() throws IOException {
         NOTIFICATION_APP.start(Map.of(
                 "SPRING_DATASOURCE_URL", MySqlTestContainer.jdbcUrl(MYSQL, "sns_notification"),
