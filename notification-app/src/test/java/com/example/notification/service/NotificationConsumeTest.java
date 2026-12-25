@@ -20,6 +20,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,9 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Kafka가 같은 이벤트를 두 번 주거나 순서가 바뀌어 줘도 알림이 한 번만, 맞는 상태로 남는지 확인한다.
  * 소비자가 부르는 NotificationService.apply를 직접 부른다. Kafka를 거치는 재시도와 DLT는 NotificationConsumerFailureTest가 본다.
+ *
+ * 결과 메트릭은 커밋 뒤에 세므로 트랜잭션으로 감싸지 않고, 끝나고 직접 지운다.
  */
 @SpringBootTest
-@Transactional
 class NotificationConsumeTest {
 
     private static final LocalDateTime T1 = LocalDateTime.of(2026, 12, 20, 10, 0, 0);
@@ -62,6 +64,14 @@ class NotificationConsumeTest {
     private final Long author = 1L;
     private final Long actor = 2L;
     private final Long post = 10L;
+
+    @AfterEach
+    void tearDown() {
+        notificationRepository.deleteAll();
+        processedEventRepository.deleteAll();
+        latestActionRepository.deleteAll();
+        deletedTargetRepository.deleteAll();
+    }
 
     @Test
     @DisplayName("같은 댓글 이벤트를 두 번 반영해도 알림은 한 줄이고 중복으로 센다")
@@ -185,7 +195,6 @@ class NotificationConsumeTest {
         notificationService.apply(deleted);
         notificationService.apply(deleted);
         notificationService.apply(NotificationEvent.targetDeleted(Kind.POST, post));
-        entityManager.flush();
 
         assertThat(notificationRepository.findAll()).isEmpty();
     }
@@ -227,6 +236,7 @@ class NotificationConsumeTest {
     }
 
     @Test
+    @Transactional
     @DisplayName("같은 키를 두 트랜잭션이 읽고 둘 다 갱신하면 늦게 커밋한 쪽이 낙관적 락 예외로 실패한다")
     void 동시_갱신은_늦은_쪽이_실패한다() {
         NotificationEvent first = event(Action.CREATE, NotificationType.POST_LIKE, null, T1);

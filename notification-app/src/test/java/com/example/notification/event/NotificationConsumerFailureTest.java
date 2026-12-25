@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.example.messages.notification.NotificationEvent;
@@ -20,8 +19,10 @@ import com.example.notification.service.NotificationService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import org.apache.kafka.clients.consumer.Consumer;
@@ -34,6 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.KafkaHeaders;
@@ -69,13 +72,16 @@ class NotificationConsumerFailureTest {
     private EventJson eventJson;
 
     @Autowired
-    private NotificationRepository notificationRepository;
+    private MeterRegistry registry;
 
     @Autowired
-    private MeterRegistry registry;
+    private KafkaListenerEndpointRegistry listenerRegistry;
 
     @MockitoSpyBean
     private NotificationService notificationService;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
 
     private final Long author = 1L;
     private final Long liker = 2L;
@@ -83,6 +89,7 @@ class NotificationConsumerFailureTest {
     private final Long post = 10L;
     private double retriesBefore;
     private double deadLettersBefore;
+    private final List<List<String>> batches = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -138,13 +145,8 @@ class NotificationConsumerFailureTest {
     void 계속_실패하면_DLT로_가고_뒤_메시지는_막히지_않는다() {
         NotificationEvent poison = likeFrom(liker);
         NotificationEvent healthy = likeFrom(otherLiker);
-        doAnswer(invocation -> {
-            NotificationEvent event = invocation.getArgument(0);
-            if (event.eventId().equals(poison.eventId())) {
-                throw new IllegalStateException("계속 실패하는 메시지");
-            }
-            return invocation.callRealMethod();
-        }).when(notificationService).apply(any());
+        failAlways(poison);
+        restartRecordingBatches(() -> { });
 
         send(poison);
         send(healthy);
@@ -156,10 +158,107 @@ class NotificationConsumerFailureTest {
         assertThat(dead.key()).isEqualTo(author.toString());
         assertThat(new String(dead.headers().lastHeader(KafkaHeaders.DLT_EXCEPTION_MESSAGE).value()))
                 .contains("계속 실패하는 메시지");
-        verify(notificationService, times(4)).apply(argThat(e -> e != null && e.eventId().equals(poison.eventId())));
+        assertThat(deliveries(poison)).isEqualTo(4);
         assertThat(likeNotifications()).isEmpty();
         assertThat(count("notification.consume.retry") - retriesBefore).isEqualTo(3);
         assertThat(count("notification.consume.dlt") - deadLettersBefore).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("배치 가운데 한 건이 계속 실패해도 나머지는 저장되고, 그 한 건만 재시도 뒤 DLT로 간다")
+    void 배치에서_실패한_건만_DLT로_간다() {
+        NotificationEvent before = likeFrom(otherLiker);
+        NotificationEvent poison = likeFrom(liker);
+        NotificationEvent after = likeFrom(4L);
+        failAlways(poison);
+
+        sendAsOneBatch(eventJson.write(before), eventJson.write(poison), eventJson.write(after));
+
+        awaitLikesFrom(otherLiker, 4L);
+        awaitDeadLetter(r -> r.value().contains(poison.eventId()));
+        await().atMost(TIMEOUT).untilAsserted(() ->
+                assertThat(count("notification.consume.dlt") - deadLettersBefore).isEqualTo(1));
+        assertThat(deliveries(poison)).isEqualTo(4);
+        assertThat(likeNotifications()).isEmpty();
+        assertThat(count("notification.consume.retry") - retriesBefore).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("배치에서 실패한 건이 다시 받았을 때 배치째 성공해도 재시도로 한 번 센다")
+    void 배치로_다시_받아_성공해도_재시도로_센다() {
+        // 배치 반영과 건별 반영에서 한 번씩 실패하고, 다시 받은 배치에서는 성공한다
+        NotificationEvent flaky = likeFrom(liker);
+        doThrow(new TransientDataAccessResourceException("일시 오류"))
+                .doThrow(new TransientDataAccessResourceException("일시 오류"))
+                .doCallRealMethod()
+                .when(notificationService).apply(argThat(e -> e != null && e.eventId().equals(flaky.eventId())));
+
+        sendAsOneBatch(eventJson.write(likeFrom(otherLiker)), eventJson.write(flaky),
+                eventJson.write(likeFrom(4L)));
+
+        awaitLikesFrom(otherLiker, liker, 4L);
+        assertThat(count("notification.consume.retry") - retriesBefore).isEqualTo(1);
+        assertThat(count("notification.consume.dlt") - deadLettersBefore).isZero();
+    }
+
+    @Test
+    @DisplayName("배치 가운데 깨진 JSON이 있으면 그 건만 재시도 없이 DLT로 가고 앞뒤는 저장된다")
+    void 배치_가운데_깨진_JSON() {
+        String broken = "{깨진 JSON " + UUID.randomUUID();
+
+        sendAsOneBatch(eventJson.write(likeFrom(otherLiker)), broken, eventJson.write(likeFrom(4L)));
+
+        awaitLikesFrom(otherLiker, 4L);
+        awaitDeadLetter(r -> broken.equals(r.value()));
+        assertThat(count("notification.consume.retry") - retriesBefore).isZero();
+        assertThat(count("notification.consume.dlt") - deadLettersBefore).isEqualTo(1);
+    }
+
+    private void failAlways(NotificationEvent poison) {
+        doAnswer(invocation -> {
+            NotificationEvent event = invocation.getArgument(0);
+            if (event.eventId().equals(poison.eventId())) {
+                throw new IllegalStateException("계속 실패하는 메시지");
+            }
+            return invocation.callRealMethod();
+        }).when(notificationService).apply(any());
+    }
+
+    /** 컨테이너를 멈춘 동안 쌓아 두고 시작해서, 여러 건이 한 배치로 오게 만든다 */
+    private void sendAsOneBatch(String... payloads) {
+        restartRecordingBatches(() -> {
+            for (String payload : payloads) {
+                kafkaTemplate.send(NotificationTopic.NAME, author.toString(), payload).join();
+            }
+        });
+        await().atMost(TIMEOUT).untilAsserted(() -> assertThat(batches).isNotEmpty());
+        assertThat(batches.get(0)).containsExactly(payloads);
+    }
+
+    /** 리스너가 받는 배치를 기록한다. 인터셉터는 컨테이너를 다시 시작해야 적용된다 */
+    @SuppressWarnings("unchecked")
+    private void restartRecordingBatches(Runnable whileStopped) {
+        var container = (ConcurrentMessageListenerContainer<String, String>)
+                listenerRegistry.getListenerContainers().iterator().next();
+        container.stop();
+        whileStopped.run();
+        container.setBatchInterceptor((records, consumer) -> {
+            List<String> values = new ArrayList<>();
+            records.forEach(record -> values.add(record.value()));
+            batches.add(values);
+            return records;
+        });
+        container.start();
+    }
+
+    /** 이 이벤트가 리스너에 전달된 횟수. 첫 시도와 재시도를 합친 것이다 */
+    private long deliveries(NotificationEvent event) {
+        return batches.stream().flatMap(List::stream).filter(value -> value.contains(event.eventId())).count();
+    }
+
+    private void awaitLikesFrom(Long... actors) {
+        await().atMost(TIMEOUT).untilAsserted(() -> assertThat(notificationRepository.findAll())
+                .extracting(Notification::getActorId).containsExactlyInAnyOrder(actors));
     }
 
     private NotificationEvent likeFrom(Long actor) {

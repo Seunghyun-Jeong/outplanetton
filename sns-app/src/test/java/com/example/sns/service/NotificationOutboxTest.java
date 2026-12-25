@@ -35,6 +35,7 @@ import java.util.UUID;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
 import net.javacrumbs.shedlock.core.SimpleLock;
@@ -175,6 +176,23 @@ class NotificationOutboxTest {
 
         assertThat(outboxRepository.findAll()).allSatisfy(row -> assertThat(row.getProcessedAt()).isNotNull());
         assertThat(relay.relayPending()).isZero();   // Kafka가 받은 줄은 다시 보내지 않는다
+    }
+
+    @Test
+    @DisplayName("배치 크기보다 많이 쌓여 있으면 한 차례에 이어서 모두 보내고, Kafka에는 쌓인 순서대로 들어간다")
+    void 밀린_행은_이어서_순서대로_보낸다() {
+        List<Long> postIds = LongStream.rangeClosed(1, 450).boxed().toList();
+        outboxRepository.saveAll(postIds.stream().map(postId -> {
+            NotificationEvent event = NotificationEvent.created(
+                    author.getId(), liker.getId(), NotificationType.POST_LIKE, postId);
+            return new Outbox(NotificationTopic.NAME, event.eventId(), author.getId(), eventJson.write(event),
+                    event.occurredAt());
+        }).toList());
+
+        relay.relayBacklog();
+
+        assertThat(outboxRepository.findAll()).allSatisfy(row -> assertThat(row.getProcessedAt()).isNotNull());
+        assertThat(published(author, 450)).extracting(NotificationEvent::postId).containsExactlyElementsOf(postIds);
     }
 
     @Test

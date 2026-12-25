@@ -5,6 +5,7 @@ import com.example.messages.notification.NotificationTopic;
 import com.example.sns.entity.Outbox;
 import com.example.messages.notification.NotificationDeliveryMetrics.Stage;
 import com.example.sns.repository.OutboxRepository;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -51,10 +52,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class OutboxRelay {
 
     /**
-     * 한 번에 꺼낼 행 수. 1초마다 돌면 초당 이만큼까지 처리한다.
-     * 수만 MAU에서 알림 이벤트는 많아야 초당 수십 건으로 추정해 넉넉히 잡았다.
+     * 한 번에 꺼낼 행 수. 수만 MAU에서 알림 이벤트는 많아야 초당 수십 건으로 추정해 넉넉히 잡았다.
+     * 순간적으로 몰려 이보다 많이 쌓이면 relayBacklog가 이어서 보낸다.
      */
     static final int BATCH_SIZE = 200;
+
+    /**
+     * 이 시간이 지나면 새 배치를 시작하지 않는다. 직전에 시작한 마지막 배치가 최악(max.block.ms 5초 +
+     * delivery.timeout.ms 10초)이어도 약 25초라 ShedLock 잠금 30초 안에 끝난다. 잠금을 넘기면 다른 서버가 같은 행을 집어
+     * 중복 전송과 순서 섞임이 생긴다.
+     */
+    private static final Duration BACKLOG_TIME_LIMIT = Duration.ofSeconds(10);
 
     /** 행 자체의 문제로 이만큼 실패하면 다시 보내도 같다고 보고 포기한다 */
     static final int MAX_ATTEMPTS = 5;
@@ -66,6 +74,22 @@ public class OutboxRelay {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final TransactionTemplate transactionTemplate;
     private final NotificationDeliveryMetrics deliveryMetrics;
+
+    /**
+     * 배치가 꽉 차서 나갔으면 밀린 행이 더 있다고 보고 다음 주기를 기다리지 않고 이어서 보낸다.
+     * 덜 나갔으면(행이 모자라거나 전송 실패) 멈추고 다음 차례에 맡긴다.
+     */
+    public void relayBacklog() {
+        relayBacklog(BACKLOG_TIME_LIMIT);
+    }
+
+    void relayBacklog(Duration timeLimit) {
+        long startedAt = System.nanoTime();
+        int relayed;
+        do {
+            relayed = relayPending();
+        } while (relayed == BATCH_SIZE && System.nanoTime() - startedAt < timeLimit.toNanos());
+    }
 
     /** 처리 안 된 행을 한 배치 Kafka로 보내고, Kafka가 받은 행 수를 돌려준다 */
     public int relayPending() {

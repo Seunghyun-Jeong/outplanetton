@@ -37,13 +37,14 @@ public class OutboxScheduler {
     /**
      * fixedDelay: 앞 차례가 끝나고 1초 뒤에 다음 차례를 돈다. 한 서버 안에서 차례가 겹치지 않는다.
      * lockAtMostFor 30초: 이보다 오래 걸리면 잠금이 풀려 다른 서버가 같은 행을 집을 수 있다.
-     * 한 차례는 Kafka가 멈춰 있어도 send 막힘 5초(max.block.ms) + 응답 대기 10초(delivery.timeout.ms) 안에 끝나도록
+     * 한 배치는 Kafka가 멈춰 있어도 send 막힘 5초(max.block.ms) + 응답 대기 10초(delivery.timeout.ms) 안에 끝나도록
      * application.properties에서 프로듀서 시간을 줄여 두었다. 기본값(60초, 120초)이면 잠금 시간을 넘는다.
+     * 밀린 배치를 이어서 보내는 한 차례의 상한은 OutboxRelay.relayBacklog가 지킨다.
      */
     @Scheduled(fixedDelay = 1000)
     @SchedulerLock(name = "notificationOutboxRelay", lockAtMostFor = "PT30S")
     public void relayPending() {
-        relay.relayPending();
+        relay.relayBacklog();
     }
 
     @Scheduled(cron = "0 30 4 * * *")

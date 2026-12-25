@@ -6,6 +6,7 @@ import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import java.util.stream.LongStream;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +46,29 @@ class NotificationApplyQueryCountTest {
         long last = applyLikeFrom(999L);
 
         assertThat(last).isEqualTo(first);
+    }
+
+    @Test
+    @DisplayName("1건, 10건, 50건 배치에서 한 건당 쿼리 수가 같다")
+    void 배치가_커져도_한_건당_쿼리_수가_같다() {
+        long single = applyLikes(1000L, 1);
+
+        assertThat(applyLikes(2000L, 10)).isEqualTo(single * 10);
+        assertThat(applyLikes(3000L, 50)).isEqualTo(single * 50);
+    }
+
+    private long applyLikes(long firstLikerId, int size) {
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+
+        notificationService.applyAll(LongStream.range(firstLikerId, firstLikerId + size)
+                .mapToObj(likerId -> NotificationEvent.created(1L, likerId, NotificationType.POST_LIKE, 10L))
+                .toList());
+        entityManager.flush();
+
+        return statistics.getPrepareStatementCount();
     }
 
     private long applyLikeFrom(Long likerId) {

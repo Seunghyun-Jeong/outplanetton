@@ -8,10 +8,8 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.kafka.config.ContainerCustomizer;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.CommonErrorHandler;
-import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.listener.RetryListener;
 
@@ -37,7 +35,7 @@ public class NotificationConsumerConfig {
         errorHandler.setRetryListeners(new RetryListener() {
             @Override
             public void failedDelivery(ConsumerRecord<?, ?> record, Exception ex, int deliveryAttempt) {
-                // 재시도 횟수는 세지 않는다. 이유는 deliveryAttemptHeaderCustomizer
+                // 재시도 횟수는 여기서 세지 않는다. 이유는 NotificationEventConsumer.failedOffsets
             }
 
             @Override
@@ -46,17 +44,5 @@ public class NotificationConsumerConfig {
             }
         });
         return errorHandler;
-    }
-
-    /**
-     * 시도 횟수를 메시지 헤더(DELIVERY_ATTEMPT)로 받게 한다. 소비자가 2 이상이면 재시도로 센다.
-     * BackOff에서 다음 간격을 꺼낼 때 세면 안 된다. spring-kafka가 에러 핸들러를 만들 때 재시도 여부를 정하려고
-     * 메시지가 없어도 간격을 한 번 꺼내 봐서, 앱을 띄우기만 해도 재시도가 1로 나온다.
-     * RetryListener.failedDelivery도 안 된다. 마지막 시도의 실패와 재시도 안 하는 예외에도 불린다.
-     * Spring Boot가 기본 리스너 팩토리에 ContainerCustomizer 빈을 붙여 준다.
-     */
-    @Bean
-    public ContainerCustomizer<Object, Object, ConcurrentMessageListenerContainer<Object, Object>> deliveryAttemptHeaderCustomizer() {
-        return container -> container.getContainerProperties().setDeliveryAttemptHeader(true);
     }
 }

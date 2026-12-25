@@ -2,6 +2,7 @@ package com.example.notification.service;
 
 import com.example.messages.notification.NotificationType;
 import com.example.messages.push.PushPublisher;
+import com.example.messages.transaction.AfterCommit;
 import com.example.notification.entity.DeletedNotificationTarget;
 import com.example.notification.entity.Notification;
 import com.example.notification.entity.NotificationLatestAction;
@@ -23,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -40,7 +42,19 @@ public class NotificationService {
     private static final int RECENT_SIZE = 20;
 
     /**
-     * 알림 이벤트를 반영한다. 알림을 만들고 지우는 입구는 이것 하나이고, Kafka 소비자가 부른다.
+     * 여러 이벤트를 받은 순서대로 한 트랜잭션에서 반영한다. 커밋을 건마다 하지 않으려는 것이고, 규칙은 apply 그대로다.
+     * 한 건이라도 실패하면 모두 롤백되므로 어느 건이 문제인지는 호출한 쪽이 apply로 한 건씩 다시 해서 찾는다.
+     *
+     * READ_COMMITTED인 이유: MySQL 기본값 REPEATABLE_READ면 배치의 첫 조회 때 만든 스냅숏을 끝까지 보므로,
+     * 처리하는 동안 다른 서버가 커밋한 "지워진 대상" 기록이 보이지 않아 지워진 글의 알림이 남을 틈이 길어진다.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void applyAll(List<NotificationEvent> events) {
+        events.forEach(this::apply);
+    }
+
+    /**
+     * 알림 이벤트를 반영한다. 알림을 만들고 지우는 입구는 이것과 여러 건을 묶는 applyAll이고, Kafka 소비자가 부른다.
      *
      * 반영하지 않고 넘기는 경우가 셋 있다. 모두 예외가 아니라 정상 종료다(예외로 두면 재시도 뒤 DLT로 가기 때문).
      * - 이미 반영한 eventId: Kafka는 같은 메시지를 두 번 줄 수 있다.
@@ -104,7 +118,8 @@ public class NotificationService {
     }
 
     private void skip(ConsumeResult result, NotificationEvent event) {
-        deliveryMetrics.consumed(result);
+        // 배치가 롤백되면 한 건씩 다시 반영하므로 커밋 전에 세면 두 번 센다
+        AfterCommit.run(() -> deliveryMetrics.consumed(result));
         log.info("알림 이벤트 {}를 반영하지 않고 넘긴다({}): {} {}", event.eventId(), result, event.type(), event.action());
     }
 
@@ -142,7 +157,7 @@ public class NotificationService {
      * 본인이 자기 글에 한 행동은 알림을 만들지 않고,
      * 같은 알림이 이미 있으면 다시 만들지 않는다.
      *
-     * occurredAt은 이벤트가 생긴 시각이다. 저장한 직후에 지연을 기록하고, 푸시 신호에 실어 보낸다.
+     * occurredAt은 이벤트가 생긴 시각이다. 저장이 커밋된 뒤에 지연을 기록하고, 푸시 신호에 실어 보낸다.
      * 푸시를 실제로 보낸 지연은 받는 사람의 세션이 있는 본 앱 서버가 기록한다(PushSubscriber). 만들지 않은 경우는 기록하지 않는다.
      * 댓글 알림처럼 어떤 댓글인지까지 함께 남겨야 하는 경우에는 comment도 넘긴다.
      */
@@ -166,7 +181,7 @@ public class NotificationService {
         notification.setPostId(postId);
         notification.setCommentId(commentId);
         notificationRepository.save(notification);
-        deliveryMetrics.record(Stage.SAVED, occurredAt);
+        AfterCommit.run(() -> deliveryMetrics.record(Stage.SAVED, occurredAt));
 
         // 받는 사람이 접속 중이면 종 아이콘 배지가 바로 갱신되도록 밀어준다
         pushPublisher.notificationBadge(recipientId, occurredAt);

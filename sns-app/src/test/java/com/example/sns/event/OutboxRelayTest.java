@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -14,10 +15,12 @@ import com.example.messages.notification.NotificationDeliveryMetrics.Stage;
 import com.example.messages.notification.NotificationTopic;
 import com.example.sns.entity.Outbox;
 import com.example.sns.repository.OutboxRepository;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,6 +76,38 @@ class OutboxRelayTest {
         }, CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS)));
 
         assertThat(relay.relayPending()).isEqualTo(1);   // 같은 키 7이어도 회원 이벤트는 처리됨
+    }
+
+    @Test
+    @DisplayName("꽉 찬 배치라도 전송이 실패한 행이 있으면 다음 배치를 시작하지 않는다")
+    void 전송이_실패하면_이어서_보내지_않는다() {
+        pending(fullBatch());
+        succeed();
+        when(kafka.send(NotificationTopic.NAME, "7", "n0")).thenReturn(CompletableFuture.supplyAsync(() -> {
+            throw new TimeoutException("일시 장애");
+        }, CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS)));
+
+        relay.relayBacklog();
+
+        verify(outbox, times(1)).findPending(any(Limit.class));
+    }
+
+    @Test
+    @DisplayName("제한 시간이 지나면 배치가 꽉 찼어도 다음 배치를 시작하지 않는다")
+    void 제한_시간이_지나면_이어서_보내지_않는다() {
+        pending(fullBatch());
+        succeed();
+
+        relay.relayBacklog(Duration.ZERO);
+
+        verify(outbox, times(1)).findPending(any(Limit.class));
+    }
+
+    private static Outbox[] fullBatch() {
+        LocalDateTime now = LocalDateTime.now();
+        return IntStream.range(0, OutboxRelay.BATCH_SIZE)
+                .mapToObj(i -> row(NotificationTopic.NAME, "n" + i, now))
+                .toArray(Outbox[]::new);
     }
 
     private void pending(Outbox... rows) {
