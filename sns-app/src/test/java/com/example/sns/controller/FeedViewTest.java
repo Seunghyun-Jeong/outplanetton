@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 피드 화면 테스트.
  *
- * 첫 화면이 그린 마지막 카드의 data-created-at, data-post-id를 그대로 넘겨 다음 묶음을 받는다.
+ * 첫 화면이 그린 data-next를 그대로 붙여 다음 페이지를 받는다.
  * 새 글 확인은 반대로 맨 위 카드의 값을 넘긴다.
  * 화면이 하는 그대로 HTML에서 값을 꺼내 요청해서, 카드에 심은 값과 서버가 읽는 형식이 맞는지 본다.
  */
@@ -33,6 +33,7 @@ class FeedViewTest {
 
     /** 카드의 여는 태그. 속성 순서는 템플릿 엔진이 정하므로 태그를 먼저 찾고 값은 따로 꺼낸다 */
     private static final Pattern CARD = Pattern.compile("<div[^>]*class=\"post-summary\"[^>]*>");
+    private static final Pattern NEXT = Pattern.compile("data-next=\"([^\"]+)\"");
     private static final Pattern POST_ID = Pattern.compile("data-post-id=\"(\\d+)\"");
     private static final Pattern CREATED_AT = Pattern.compile("data-created-at=\"([^\"]+)\"");
 
@@ -46,8 +47,8 @@ class FeedViewTest {
     private TestPosts testPosts;
 
     @Test
-    @DisplayName("첫 화면 마지막 카드의 값을 넘기면 다음 묶음을 받는다")
-    void 마지막_카드_다음부터_받는다() throws Exception {
+    @DisplayName("첫 화면의 data-next를 붙여 요청하면 다음 페이지를 받는다")
+    void data_next로_다음_페이지를_받는다() throws Exception {
         User writer = testUsers.create("writer");
         LocalDateTime base = LocalDateTime.now();
         for (int i = 0; i < 12; i++) {
@@ -58,25 +59,18 @@ class FeedViewTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        Matcher card = CARD.matcher(main);
-        String lastId = null;
-        String lastAt = null;
-        int cards = 0;
-        while (card.find()) {
-            cards++;
-            lastId = valueOf(POST_ID, card.group());
-            lastAt = valueOf(CREATED_AT, card.group());
-        }
+        Matcher next = NEXT.matcher(main);
+        assertThat(next.find()).isTrue();
+        String cursor = next.group(1).replace("&amp;", "&");
+        assertThat(cursor).matches("beforeAt=[^&]+&beforeId=\\d+");
 
-        String next = mockMvc.perform(get("/feed")
-                        .param("beforeAt", lastAt)
-                        .param("beforeId", lastId))
+        String second = mockMvc.perform(get("/feed?" + cursor))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(cards).isEqualTo(10);
-        assertThat(CARD.matcher(next).results().count()).isEqualTo(2);
-        assertThat(next).contains("data-has-next=\"false\"");
+        assertThat(CARD.matcher(main).results().count()).isEqualTo(10);
+        assertThat(CARD.matcher(second).results().count()).isEqualTo(2);
+        assertThat(second).doesNotContain("data-next=");
     }
 
     @Test

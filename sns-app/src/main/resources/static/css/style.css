@@ -88,6 +88,8 @@
     --page-gutter: 20px;
     --header-height: 60px;
     --header-bottom: calc(var(--header-gap) + var(--header-height));
+    /* 검색 탭에 떠 있는 검색창의 높이. 검색 탭은 이만큼 위를 비워 둔다 */
+    --search-bar-height: 44px;
     color-scheme: dark;
 }
 
@@ -123,33 +125,6 @@ body {
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
     font-weight: 600;
     font-size: 16px;
-}
-
-/* flex의 space-between은 검색창을 "로고와 오른쪽 메뉴 사이 빈칸"의 가운데에 둔다.
-   오른쪽 메뉴가 로그인 여부와 닉네임 길이에 따라 넓어지면 검색창도 따라 밀려서(834px 로그아웃 37.5px, 로그인 -33.1px)
-   양옆 칸을 같은 1fr로 두고 검색창을 가운데 칸에 넣는다. 양옆 폭이 달라도 가운데 칸은 바 한가운데다.
-   한쪽 내용이 제 칸보다 넓어지면 grid가 그 칸을 늘려 겹치지 않게 하는 대신 그만큼 가운데가 어긋난다.
-   가운데 칸을 auto가 아니라 minmax(0, 240px)로 둔 건 flex 때의 "평소 240px, 모자라면 줄어듦"을 지키려는 것이다.
-   640px 이하는 검색창이 돋보기로 접혀 오른쪽 아이콘 옆에 붙어야 해서 flex 그대로 둔다. */
-@media (min-width: 641px) {
-    .header-bar {
-        display: grid;
-        grid-template-columns: 1fr minmax(0, 240px) 1fr;
-        column-gap: 16px;
-    }
-
-    .header-bar .logo {
-        justify-self: start;
-    }
-
-    .header-bar .user-info {
-        justify-self: end;
-    }
-
-    /* 칸 사이 간격은 column-gap이 맡는다 */
-    .header-bar .search-box {
-        margin: 0;
-    }
 }
 
 .header-bar .logo {
@@ -1782,6 +1757,8 @@ button:disabled {
     transform: translateX(-50%);
     z-index: 90;
     display: inline-flex;
+    /* 화면 가운데(left: 50%)에서 시작해 남는 절반 폭에 맞춰 줄어들면 좁은 화면에서 탭 글자가 꺾인다 */
+    width: max-content;
     gap: 4px;
     background: var(--surface-1);
     border: 1px solid var(--hairline);
@@ -1840,6 +1817,35 @@ button:disabled {
     border-bottom-color: transparent;
 }
 
+/* 하단 탭은 글자 대신 아이콘이다. 크기를 정해 두어 탭을 바꿔도 버튼 크기와 자리가 그대로다 */
+.feed-tabs .feed-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 44px;
+    padding: 0;
+}
+
+/* 넓은 화면은 마우스로 눌러 휴대폰만큼 클 필요가 없고, 크면 사진을 가린다 */
+@media (min-width: 641px) {
+    .feed-tabs {
+        bottom: 18px;
+        padding: 3px;
+        gap: 2px;
+    }
+
+    .feed-tabs .feed-tab {
+        width: 48px;
+        height: 34px;
+    }
+
+    .feed-tabs .feed-tab svg {
+        width: 20px;
+        height: 20px;
+    }
+}
+
 
 /* 비어 있음, 정지됨 같은 안내 문구. 화면마다 회색을 따로 적지 않고 이 클래스를 단다 */
 .text-subtle {
@@ -1882,7 +1888,7 @@ button:disabled {
 }
 
 /* 무한 스크롤 감지용. 높이가 0이면 교차 영역이 0이라 옵저버가 반응하지 않는다 */
-#feedSentinel {
+.feed-sentinel {
     height: 1px;
 }
 
@@ -2209,49 +2215,118 @@ button:disabled {
     }
 }
 
-.search-box {
-    position: relative;
-    flex: 0 1 240px;
-    margin: 0 16px;
+/* 검색 탭의 검색창. 헤더 바로 아래에 떠 있어서 펼치고 접혀도 아래 내용이 밀리지 않는다.
+   접힌 모습은 헤더 바 뒤(z-index가 헤더의 100보다 낮다)에 숨은 작은 알약이고, 열 때는 먼저 내려온 뒤 옆으로 늘어난다.
+   닫을 때는 거꾸로다. 여닫기는 search.js가 open과 inert로 한다 */
+.search-bar {
+    position: fixed;
+    top: calc(var(--header-bottom) + 8px);
+    left: 50%;
+    z-index: 95;
     display: flex;
     align-items: center;
-}
-
-/* 전역 input[type="text"] 규칙(margin-bottom 등)보다 우선하도록 선택자를 구체적으로 둔다.
-   그대로 두면 아래 여백 때문에 입력창이 위로 치우쳐 보인다. */
-.search-box .search-input {
-    width: 100%;
-    height: 36px;
-    padding: 0 14px;
-    font-size: 14px;
-    border: 1px solid var(--hairline);
+    width: var(--search-bar-height);
+    height: var(--search-bar-height);
+    overflow: hidden;
+    background: var(--surface-2);
+    border: 1px solid var(--hairline-strong);
     border-radius: var(--radius-pill);
-    background: var(--surface-2);
-    outline: none;
-    box-sizing: border-box;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+    transform: translate(-50%, calc(-100% - 16px));
+    opacity: 0;
+    visibility: hidden;
+    transition: width 0.18s ease, transform 0.15s ease 0.15s, opacity 0.1s ease 0.2s, visibility 0s 0.3s;
+}
+
+.search-bar.open {
+    width: min(440px, calc(100% - 2 * var(--page-gutter)));
+    transform: translate(-50%, 0);
+    opacity: 1;
+    visibility: visible;
+    transition: transform 0.15s ease, opacity 0.1s ease, width 0.18s ease 0.12s, visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .search-bar,
+    .search-bar.open {
+        transition: none;
+    }
+}
+
+.search-bar:focus-within {
+    border-color: var(--primary-focus);
+}
+
+.search-bar > svg {
+    flex: 0 0 auto;
+    margin-left: 11px;
+    color: var(--ink-subtle);
+}
+
+/* 전역 input[type="text"] 규칙(margin-bottom 등)보다 우선하도록 선택자를 구체적으로 둔다 */
+.search-bar .search-bar-input {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
     margin: 0;
+    padding: 0 8px;
+    font-size: 14px;
+    color: var(--ink);
+    background: none;
+    border: none;
+    outline: none;
 }
 
-.search-box .search-input:focus {
-    background: var(--surface-1);
-    border-color: var(--hairline);
+/* 나타나고 사라져도 입력칸이 흔들리지 않게 자리는 항상 잡혀 있고 보이는 것만 search.js가 바꾼다 */
+.search-clear {
+    flex: 0 0 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 0;
+    color: var(--ink-subtle);
+    background: none;
+    border: none;
+    cursor: pointer;
 }
 
-.search-dropdown {
-    position: absolute;
-    top: calc(100% + 10px);
-    left: 0;
-    width: 340px;
-    max-width: 90vw;
-    max-height: 420px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    background: var(--surface-2);
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius-lg);
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
-    z-index: 200;
-    padding: 6px 0;
+.search-page {
+    max-width: 600px;
+    margin: 0 auto;
+    padding-top: var(--search-bar-height);
+}
+
+/* 검색 탭의 글은 공용 카드를 쓰되 정사각형 사진만 3열로 늘어놓는다 */
+.search-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+}
+
+.search-grid > .feed-empty {
+    grid-column: 1 / -1;
+}
+
+.search-grid .post-card {
+    border-radius: var(--radius-sm);
+}
+
+.search-grid .post-actions,
+.search-grid .post-caption,
+.search-grid .post-time {
+    display: none;
+}
+
+/* 사진 없는 글은 본문을 칸에 보여 준다 */
+.search-grid .post-card:not(:has(.post-media)) {
+    aspect-ratio: 1 / 1;
+}
+
+.search-grid .post-card:not(:has(.post-media)) .post-caption {
+    display: block;
+    padding: 8px;
+    white-space: normal;
 }
 
 .search-section {
@@ -2266,7 +2341,9 @@ button:disabled {
     align-items: center;
     gap: 12px;
     padding: 8px 16px;
-    cursor: pointer;
+    border-radius: var(--radius-md);
+    text-decoration: none;
+    color: inherit;
 }
 
 .search-row:hover {
@@ -2354,18 +2431,6 @@ button:disabled {
     text-decoration: none;
 }
 
-/* 좁은 화면에서는 드롭다운을 화면에 맞춘다. 검색창 자체를 접고 펼치는 규칙은 아래 "좁은 화면 헤더"에 있다 */
-@media (max-width: 640px) {
-    .search-dropdown {
-        position: fixed;
-        top: 86px;
-        left: 16px;
-        right: 16px;
-        width: auto;
-        max-width: none;
-    }
-}
-
 /* 헤더 버튼은 줄바꿈되지 않게 */
 .login-btn,
 .logout-btn,
@@ -2373,12 +2438,8 @@ button:disabled {
     white-space: nowrap;
 }
 
-/* 좁은 화면 헤더. 375px 폭에서는 로고, 검색창, 메시지, 알림, 이름과 로그아웃, 메뉴가 한 줄에 다 들어가지 않는다
-   (로그아웃을 빼도 검색창 자리가 41px만 남았다). 그래서
-   1) 이름과 로그아웃 묶음은 숨기고, 같은 동작을 메뉴 안 "내 프로필", "로그아웃"으로 옮긴다.
-   2) 검색창은 돋보기 버튼으로 접어 두고, 누르면(포커스) 헤더 줄을 덮어서 펼친다.
-      검색창을 둘째 줄로 내리면 헤더가 높아져서 헤더 높이에 맞춘 위치값(드롭다운 top: 86px 등)을 모두 다시 맞춰야 한다.
-      덮어서 펼치면 헤더 높이도, 다른 요소의 자리도 그대로다. */
+/* 좁은 화면 헤더. 375px 폭에서는 로고, 메시지, 알림, 이름과 로그아웃, 메뉴가 한 줄에 다 들어가지 않아
+   이름과 로그아웃 묶음은 숨기고, 같은 동작을 메뉴 안 "내 프로필", "로그아웃"으로 옮긴다. */
 @media (max-width: 640px) {
     .header-bar {
         padding: 0 16px;
@@ -2392,47 +2453,13 @@ button:disabled {
         gap: 8px;
     }
 
-    /* 95줄의 .header-bar .user-info > span(display: flex)보다 우선해야 해서 같은 경로로 적는다 */
+    /* 위의 .header-bar .user-info > span(display: flex)보다 우선해야 해서 같은 경로로 적는다 */
     .header-bar .user-info > .header-account {
         display: none;
     }
 
     .dropdown-content .menu-narrow-only {
         display: block;
-    }
-
-    /* 왼쪽 auto 여백이 남는 자리를 먹어서 돋보기가 오른쪽 아이콘들 옆에 붙는다 */
-    .search-box {
-        flex: 0 0 36px;
-        margin: 0 8px 0 auto;
-    }
-
-    .header-bar .search-box:not(:focus-within) .search-input {
-        padding: 0;
-        color: transparent;
-        cursor: pointer;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-opacity='0.85' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='16.5' y1='16.5' x2='21' y2='21'/%3E%3C/svg%3E");
-        background-repeat: no-repeat;
-        background-position: center;
-        background-size: 18px;
-    }
-
-    .header-bar .search-box:not(:focus-within) .search-input::placeholder {
-        color: transparent;
-    }
-
-    /* 헤더 바(position: relative)를 기준으로 줄 전체를 덮는다.
-       배경은 헤더 색을 그대로 물려받아 밑에 깔린 로고와 아이콘을 가린다(색을 여기 또 적지 않는다) */
-    .header-bar .search-box:focus-within {
-        position: absolute;
-        inset: 0;
-        margin: 0;
-        padding: 0 16px;
-        display: flex;
-        align-items: center;
-        z-index: 3;
-        background: inherit;
-        border-radius: inherit;
     }
 }
 
@@ -3254,7 +3281,7 @@ body:has(.chat-room-container) {
 }
 
 /* 관리자 목록 탭.
- * 피드 탭(.feed-tab)의 알약 모양과 활성 표시를 그대로 쓰고 컨테이너만 새로 둔다.
+ * 하단 탭(.feed-tab)의 알약 모양과 활성 표시를 그대로 쓰고 컨테이너만 새로 둔다.
  * .feed-tabs는 화면 하단 고정이라 목록 위에 놓을 수 없다.
  */
 .admin-tabs {

@@ -69,23 +69,35 @@ class NewPostCheckTest {
     @DisplayName("맨 위 글 뒤로 새 글이 없으면 없다고 답한다")
     void 새_글이_없으면_없다() {
         flush();
-        assertThat(hasNew(FeedQuery.of("all", null, null, me.getId()))).isFalse();
-        assertThat(hasNew(FeedQuery.of("following", null, null, me.getId()))).isFalse();
-        assertThat(hasNew(FeedQuery.of(null, "spring", null, me.getId()))).isFalse();
+        assertThat(hasNew(FeedQuery.of("all", null, null, null, me.getId()))).isFalse();
+        assertThat(hasNew(FeedQuery.of("following", null, null, null, me.getId()))).isFalse();
+        assertThat(hasNew(FeedQuery.of(null, "spring", null, null, me.getId()))).isFalse();
     }
 
     @Test
-    @DisplayName("전체 피드는 누구 글이든 새 글이 있으면 있다고 답하지만, 정지된 사람의 글은 세지 않는다")
-    void 전체_피드_새_글() {
+    @DisplayName("비로그인 홈은 누구 글이든 새 글이 있으면 있다고 답하지만, 정지된 사람의 글은 세지 않는다")
+    void 비로그인_홈_새_글() {
         User suspended = testUsers.create("banned");
         suspended.setSuspendedUntil(LocalDateTime.now().plusDays(1));
         testPosts.create(suspended, "정지된 사람의 새 글", LocalDateTime.now());
         flush();
-        assertThat(hasNew(FeedQuery.of("all", null, null, me.getId()))).isFalse();
+        assertThat(hasNew(FeedQuery.of("all", null, null, null, null))).isFalse();
 
         testPosts.create(stranger, "새 글", LocalDateTime.now());
         flush();
-        assertThat(hasNew(FeedQuery.of("all", null, null, me.getId()))).isTrue();
+        assertThat(hasNew(FeedQuery.of("all", null, null, null, null))).isTrue();
+    }
+
+    @Test
+    @DisplayName("로그인한 홈은 팔로우한 사람의 새 글만 센다")
+    void 로그인_홈_새_글() {
+        testPosts.create(stranger, "모르는 사람의 새 글", LocalDateTime.now());
+        flush();
+        assertThat(hasNew(FeedQuery.of("all", null, null, null, me.getId()))).isFalse();
+
+        testPosts.create(followed, "팔로우한 사람의 새 글", LocalDateTime.now());
+        flush();
+        assertThat(hasNew(FeedQuery.of("all", null, null, null, me.getId()))).isTrue();
     }
 
     @Test
@@ -93,11 +105,11 @@ class NewPostCheckTest {
     void 팔로잉_피드_새_글() {
         testPosts.create(stranger, "모르는 사람의 새 글", LocalDateTime.now());
         flush();
-        assertThat(hasNew(FeedQuery.of("following", null, null, me.getId()))).isFalse();
+        assertThat(hasNew(FeedQuery.of("following", null, null, null, me.getId()))).isFalse();
 
         testPosts.create(followed, "팔로우한 사람의 새 글", LocalDateTime.now());
         flush();
-        assertThat(hasNew(FeedQuery.of("following", null, null, me.getId()))).isTrue();
+        assertThat(hasNew(FeedQuery.of("following", null, null, null, me.getId()))).isTrue();
     }
 
     @Test
@@ -105,19 +117,19 @@ class NewPostCheckTest {
     void 해시태그_피드_새_글() {
         testPosts.create(stranger, "태그 없는 새 글", LocalDateTime.now());
         flush();
-        assertThat(hasNew(FeedQuery.of(null, "spring", null, me.getId()))).isFalse();
+        assertThat(hasNew(FeedQuery.of(null, "spring", null, null, me.getId()))).isFalse();
 
         hashtagService.syncTags(testPosts.create(stranger, "#spring 새 글", LocalDateTime.now()));
         flush();
-        assertThat(hasNew(FeedQuery.of(null, "spring", null, me.getId()))).isTrue();
+        assertThat(hasNew(FeedQuery.of(null, "spring", null, null, me.getId()))).isTrue();
     }
 
     @Test
     @DisplayName("화면이 비어 있으면 보여줄 글이 하나라도 있는지를 본다")
     void 빈_화면이면_글이_있는지_본다() {
         flush();
-        assertThat(postService.hasNewPosts(FeedQuery.of("following", null, null, me.getId()), null, null)).isTrue();
-        assertThat(postService.hasNewPosts(FeedQuery.of(null, "kotlin", null, me.getId()), null, null)).isFalse();
+        assertThat(postService.hasNewPosts(FeedQuery.of("following", null, null, null, me.getId()), null, null)).isTrue();
+        assertThat(postService.hasNewPosts(FeedQuery.of(null, "kotlin", null, null, me.getId()), null, null)).isFalse();
     }
 
     private boolean hasNew(FeedQuery query) {

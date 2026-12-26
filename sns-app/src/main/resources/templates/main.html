@@ -6,32 +6,79 @@
 
 <div style="height: 20px;"></div>
 
-<!-- href는 JS가 없을 때의 대비. 평소에는 아래 스크립트가 클릭을 가로채 피드만 바꾼다. -->
-<div class="feed-tabs" th:if="${username != null and tag == null}">
-  <a href="/" class="feed-tab" data-tab="all" th:classappend="${tab != 'following'} ? 'active' : ''">전체</a>
-  <a href="/?tab=following" class="feed-tab" data-tab="following" th:classappend="${tab == 'following'} ? 'active' : ''">팔로잉</a>
-</div>
-
 <!-- 해시태그로 걸러 보는 중 -->
 <div class="tag-feed-header" th:if="${tag != null}">
   <div class="tag-feed-name" th:text="'#' + ${tag}">#태그</div>
-  <a href="/" class="tag-feed-back">전체 피드로</a>
+  <a href="/" class="tag-feed-back">홈으로</a>
 </div>
 
-<div class="constellation-wrap">
-  <div class="feed-container constellation" id="feedContainer" th:attr="data-tab=${tab}, data-tag=${tag}, data-has-next=${hasNext}">
-    <div th:if="${tag != null and #lists.isEmpty(posts)}" class="feed-empty">
-      이 해시태그가 달린 게시글이 없습니다.
+<!--
+  탭마다 자기 상자를 둔다. 탭을 바꿔도 버리지 않고 숨겨서 카드, 이어 받기의 커서, 보던 위치가 남는다.
+  서버는 연 탭의 상자만 채우고(data-loaded), 나머지는 처음 열 때 받는다.
+-->
+<div id="feedPages" th:attr="data-tab=${tab}, data-tag=${tag}">
+  <th:block th:each="name : ${username != null and tag == null ? {'all', 'following'} : {'all'}}">
+    <div class="tab-page feed-page" th:attr="data-page=${name}, data-loaded=${tab == name ? 'true' : null}"
+         th:hidden="${tab != name}">
+      <div class="constellation-wrap">
+        <div class="feed-container constellation" th:attr="data-next=${tab == name ? next : null}">
+          <div th:if="${tag != null and #lists.isEmpty(posts)}" class="feed-empty">
+            이 해시태그가 달린 게시글이 없습니다.
+          </div>
+          <th:block th:if="${tab == name}">
+            <div th:replace="~{fragments/postCards :: cards}"></div>
+          </th:block>
+        </div>
+      </div>
+      <div class="feed-sentinel"></div>
+      <div class="feed-loading" style="display:none;">불러오는 중…</div>
     </div>
-    <div th:replace="~{fragments/postCards :: cards}"></div>
+  </th:block>
+
+  <div th:if="${tag == null}" class="tab-page search-page" data-page="search" th:hidden="${tab != 'search'}">
+    <!-- 검색어가 없을 때의 추천 -->
+    <div class="search-recommend" th:hidden="${q != null}"
+         th:attr="data-loaded=${tab == 'search' and q == null ? 'true' : null}">
+      <div class="search-grid" th:attr="data-next=${tab == 'search' and q == null ? next : null}">
+        <th:block th:if="${tab == 'search' and q == null}">
+          <div th:replace="~{fragments/postCards :: cards}"></div>
+        </th:block>
+      </div>
+      <div class="feed-sentinel"></div>
+      <div class="feed-loading" style="display:none;">불러오는 중…</div>
+    </div>
+
+    <div class="search-results" th:hidden="${q == null}">
+      <div id="searchUsers"></div>
+      <div id="searchTags"></div>
+      <div id="searchPostsHead" class="search-section" hidden>게시글</div>
+      <div class="search-grid" th:attr="data-next=${q != null ? next : null}">
+        <th:block th:if="${q != null}">
+          <div th:replace="~{fragments/postCards :: cards}"></div>
+        </th:block>
+      </div>
+      <div class="feed-sentinel"></div>
+      <div class="feed-loading" style="display:none;">불러오는 중…</div>
+      <div id="searchEmpty" class="search-empty" hidden>검색 결과가 없습니다.</div>
+    </div>
   </div>
+</div>
+
+<!-- 화면에 떠 있는 검색창. 탭을 떠날 때 들어가는 움직임이 보이도록 검색 탭 상자 밖에 둔다. 여닫기는 search.js -->
+<div th:if="${tag == null}" id="searchBar" class="search-bar" th:classappend="${tab == 'search'} ? 'open'"
+     th:attr="inert=${tab != 'search' ? 'true' : null}" role="search">
+  <svg th:replace="~{fragments/icons :: search(20)}"></svg>
+  <input type="text" id="searchInput" class="search-bar-input" placeholder="검색" aria-label="검색" autocomplete="off"
+         enterkeyhint="search" th:value="${q}">
+  <button type="button" id="searchClear" class="search-clear" aria-label="검색어 지우기">
+    <svg th:replace="~{fragments/icons :: close}"></svg>
+  </button>
 </div>
 
 <!-- 새 글이 있을 때만 보인다. 화면에 떠 있어서 나타나고 사라져도 카드가 밀리지 않는다 -->
 <button type="button" id="newPostsBtn" class="new-posts-btn" hidden>새 게시물</button>
 
-<div id="feedSentinel"></div>
-<div id="feedLoading" class="feed-loading" style="display:none;">불러오는 중…</div>
+<nav th:replace="~{fragments/bottomTabs :: bottomTabs(${tag == null ? tab : ''})}"></nav>
 
 <div id="postDetailModal" class="modal-backdrop" style="display:none;">
   <div id="modalContent"></div>
@@ -49,10 +96,11 @@
   </div>
 </div>
 
-<script src="/js/postCards.js?v=3"></script>
-<script src="/js/feedList.js"></script>
-<script src="/js/cardStars.js?v=22"></script>
-<script src="/js/postModal.js?v=8"></script>
+<script src="/js/postCards.js?v=4"></script>
+<script src="/js/feedList.js?v=2"></script>
+<script src="/js/cardStars.js?v=23"></script>
+<script src="/js/postModal.js?v=9"></script>
+<script src="/js/search.js?v=3"></script>
 <script>
   // 무한 스크롤 페이지는 브라우저의 스크롤 복원을 끈다.
   // 새로고침 시 브라우저가 이전 위치로 되돌리려 하는데, 첫 페이지만 그려진 짧은 문서라
@@ -63,66 +111,123 @@
 
   initPostCards(document);
 
-  // 탭 전환과 새 글 확인. 카드를 받아 채우는 일은 프로필과 같이 쓰는 feedList.js가 한다.
+  // 탭 전환과 새 글 확인. 카드를 받아 채우는 일은 프로필과 같이 쓰는 feedList.js가, 검색 탭 안의 일은 search.js가 한다.
   (function () {
-    const container = document.getElementById('feedContainer');
-    const sentinel = document.getElementById('feedSentinel');
-    if (!container || !sentinel) return;
-
-    let tab = container.getAttribute('data-tab') || 'all';
-    const tag = container.getAttribute('data-tag') || '';
+    const root = document.getElementById('feedPages');
+    let tab = root.dataset.tab;
+    const tag = root.dataset.tag || '';
     const newPostsBtn = document.getElementById('newPostsBtn');
 
-    // 지금 보고 있는 피드(탭, 태그). 카드 받기와 새 글 확인이 같은 조건으로 묻는다
-    function feedParams() {
-      return `tab=${tab}` + (tag ? '&tag=' + encodeURIComponent(tag) : '');
+    // 탭 하나 = { el, scrollY, show(), hide(), retap() }. show는 보이게 한 뒤, hide는 숨기기 전에 부른다
+    const pages = {};
+
+    // 코드로 스크롤을 옮긴 것이라 배경 별은 따라오지 않게 한다
+    function restoreScroll(y) {
+      window.scrollTo(0, y);
+      if (window.starfieldRebase) window.starfieldRebase();
     }
 
-    const feed = createFeedList({
-      container,
-      sentinel,
-      loading: document.getElementById('feedLoading'),
-      params: feedParams
+    // 지금 보고 있는 피드(탭, 태그). 카드 받기와 새 글 확인이 같은 조건으로 묻는다
+    function feedParams(name) {
+      return `tab=${name}` + (tag ? '&tag=' + encodeURIComponent(tag) : '');
+    }
+
+    function createFeedPage(el) {
+      const name = el.dataset.page;
+      const container = el.querySelector('.feed-container');
+      const list = createFeedList({
+        container,
+        sentinel: el.querySelector('.feed-sentinel'),
+        loading: el.querySelector('.feed-loading'),
+        params: () => feedParams(name)
+      });
+      // 헤더 밑으로 빠지는 카드가 유성이 되어 날아가 별자리 하늘의 빈자리에 별로 앉는다.
+      // 휴대폰 폭에서는 켜지 않는다. 검색 탭과 프로필의 격자에는 켜지 않는다(한 줄 세 장이 같이 작아져 어수선하다)
+      const stars = cardsToStars(container);
+      if (name !== tab) stars.pause();
+
+      let loaded = el.hasAttribute('data-loaded');
+      const page = {
+        el, list, name,
+        scrollY: 0,
+        hasNew: false,
+        show() {
+          if (loaded) restoreScroll(page.scrollY);
+          else reload();
+          stars.resume();
+          newPostsBtn.hidden = !page.hasNew;
+        },
+        hide() {
+          stars.pause();
+          newPostsBtn.hidden = true;
+        },
+        retap: () => reload()
+      };
+
+      // 피드를 첫 페이지로 새로 받는다. 처음 여는 탭, 같은 탭 다시 누르기, 새 게시물 버튼이 같이 쓴다
+      async function reload() {
+        loaded = true;
+        page.hasNew = false;
+        newPostsBtn.hidden = true;
+        if (await list.reload() === false) loaded = false;
+      }
+
+      return page;
+    }
+
+    root.querySelectorAll('.feed-page').forEach(el => {
+      pages[el.dataset.page] = createFeedPage(el);
     });
+    const searchEl = root.querySelector('.search-page');
+    const search = searchEl ? createSearchPage(searchEl, restoreScroll) : null;
+    if (search) pages.search = search;
 
-    // 헤더 밑으로 빠지는 카드가 유성이 되어 날아가 별자리 하늘의 빈자리에 별로 앉는다.
-    // 휴대폰 폭에서는 켜지 않는다. 프로필 격자에는 켜지 않는다(한 줄 세 장이 같이 작아져 어수선하다)
-    cardsToStars(container);
+    // 해시태그 화면의 하단 탭은 평범한 링크라 가로채지 않는다
+    const tabLinks = tag ? [] : [...document.querySelectorAll('.feed-tabs a[data-tab]')];
 
-    // 피드를 첫 묶음으로 새로 받는다. 탭을 바꿀 때와 새 게시물 버튼을 눌렀을 때 같이 쓴다.
-    function reloadFeed() {
-      newPostsBtn.hidden = true;
-      feed.reload();
+    function tabUrl(name) {
+      return name === 'search' ? search.url() : tabLinks.find(el => el.dataset.tab === name).getAttribute('href');
     }
 
     function switchTab(nextTab, pushHistory) {
       if (nextTab === tab) return;
+      const leaving = pages[tab];
+      leaving.scrollY = window.scrollY;
+      leaving.hide();
+      leaving.el.hidden = true;
       tab = nextTab;
 
-      document.querySelectorAll('.feed-tab').forEach(el => {
-        el.classList.toggle('active', el.getAttribute('data-tab') === nextTab);
+      tabLinks.forEach(el => {
+        const active = el.dataset.tab === nextTab;
+        el.classList.toggle('active', active);
+        if (active) el.setAttribute('aria-current', 'page');
+        else el.removeAttribute('aria-current');
       });
       if (pushHistory) {
-        history.pushState({ tab: nextTab }, '', nextTab === 'following' ? '/?tab=following' : '/');
+        history.pushState({ tab: nextTab }, '', tabUrl(nextTab));
       }
-      reloadFeed();
+      pages[tab].el.hidden = false;
+      pages[tab].show();
     }
 
     // 새 글 확인. 맨 위 카드보다 나중에 쓴 글이 있는지 일정 간격으로 묻고, 있으면 버튼을 띄운다.
     // 피드가 안 보이는 동안(다른 탭, 다른 앱)은 묻지 않고, 돌아오면 바로 한 번 묻는다.
-    // 버튼이 이미 떠 있으면 더 물을 필요가 없다.
+    // 버튼이 이미 떠 있으면 더 물을 필요가 없다. 검색 탭은 최신순이 아니라서 묻지 않는다
     const NEW_POSTS_CHECK_MS = 60 * 1000;
 
     async function checkNewPosts() {
-      if (document.hidden || feed.isLoading() || !newPostsBtn.hidden) return;
-      const mySeq = feed.seq();
+      const page = pages[tab];
+      if (tab === 'search' || document.hidden || page.list.isLoading() || page.hasNew) return;
+      const mySeq = page.list.seq();
       try {
-        const response = await fetch(`/api/feed/new?${feedParams()}${feed.cardCursor('after', feed.firstCard())}`,
+        const response = await fetch(`/api/feed/new?${feedParams(page.name)}${page.list.afterCursor(page.list.firstCard())}`,
             { credentials: 'include' });
         if (!response.ok) return;
         const data = await response.json();
-        // 묻는 사이 탭을 바꿨으면 이전 탭에 대한 답이다
-        if (mySeq === feed.seq() && data.hasNew) newPostsBtn.hidden = false;
+        // 묻는 사이 새로 받았으면 옛 목록에 대한 답이다
+        if (mySeq !== page.list.seq() || !data.hasNew) return;
+        page.hasNew = true;
+        if (tab === page.name) newPostsBtn.hidden = false;
       } catch (err) {
         console.error(err);
       }
@@ -132,19 +237,25 @@
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) checkNewPosts();
     });
-    newPostsBtn.addEventListener('click', reloadFeed);
+    newPostsBtn.addEventListener('click', () => pages[tab].retap());
 
-    document.querySelectorAll('.feed-tab[data-tab]').forEach(el => {
+    tabLinks.forEach(el => {
       el.addEventListener('click', (e) => {
         e.preventDefault();
-        switchTab(el.getAttribute('data-tab'), true);
+        const name = el.dataset.tab;
+        // 검색창에 커서를 넣는 것(retap)은 클릭 처리 안에서 바로 해야 휴대폰 키보드가 뜬다
+        if (name === tab) pages[tab].retap();
+        else switchTab(name, true);
       });
     });
 
     // 뒤로 가기/앞으로 가기도 리로드 없이 같은 경로로 처리한다
     window.addEventListener('popstate', () => {
-      const wanted = new URLSearchParams(location.search).get('tab') === 'following' ? 'following' : 'all';
-      switchTab(wanted, false);
+      if (tag) return;
+      const query = new URLSearchParams(location.search);
+      const wanted = query.get('tab');
+      switchTab(pages[wanted] ? wanted : 'all', false);
+      if (tab === 'search') search.setQuery(query.get('q') || '');
     });
   })();
 

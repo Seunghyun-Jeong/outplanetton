@@ -17,12 +17,14 @@ import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * SSR 페이지 컨트롤러.
@@ -60,8 +62,9 @@ public class ViewController {
     public String mainPage(Model model,
                            @RequestParam(value = "tab", required = false, defaultValue = "all") String tab,
                            @RequestParam(value = "tag", required = false) String tag,
+                           @RequestParam(value = "q", required = false) String q,
                            @AuthenticationPrincipal MyUserDetails user) {
-        addFeed(model, tab, tag, null, null, null, user);
+        addFeed(model, tab, tag, q, null, null, null, null, 0, user);
         return "main";
     }
 
@@ -69,36 +72,45 @@ public class ViewController {
      * 게시글 카드만 HTML 조각으로 반환.
      * 무한 스크롤의 다음 묶음과, 탭 전환 시 첫 묶음 교체에 같이 쓴다.
      * 탭 전환이 페이지 전체를 다시 불러오면 배경 별자리까지 새로 뽑히기 때문에 피드만 바꾼다.
-     * 다음 묶음은 받은 마지막 글의 작성 시각과 id를 넘겨 받는다. 프로필은 author로 그 사람의 글을 받는다.
+     * 다음 페이지는 앞 응답의 next를 그대로 붙여 받는다(키셋 피드는 beforeAt과 beforeId, 저장한 목록은 list와 position).
+     * 프로필은 author로 그 사람의 글을 받는다.
      */
     @GetMapping("/feed")
     public String feedPage(Model model,
                            @RequestParam(value = "tab", required = false, defaultValue = "all") String tab,
                            @RequestParam(value = "tag", required = false) String tag,
+                           @RequestParam(value = "q", required = false) String q,
                            @RequestParam(value = "author", required = false) Long author,
                            @RequestParam(required = false)
                            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime beforeAt,
                            @RequestParam(required = false) Long beforeId,
+                           @RequestParam(required = false) String list,
+                           @RequestParam(required = false, defaultValue = "0") int position,
                            @AuthenticationPrincipal MyUserDetails user) {
-        addFeed(model, tab, tag, author, beforeAt, beforeId, user);
+        // 화면 컨트롤러라 REST 예외 처리를 거치지 않으므로 상태 코드를 직접 정한다
+        if (position < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        addFeed(model, tab, tag, q, author, beforeAt, beforeId, list, position, user);
         return "fragments/postCards :: cards";
     }
 
     /**
      * 탭과 태그로 고른 피드를 모델에 담는다.
-     * 첫 화면과 이어 받는 묶음이 같은 규칙으로 골라야 해서 한 곳에 두고, 고르는 규칙은 FeedQuery가 정한다.
+     * 첫 화면과 이어 받는 페이지가 같은 규칙으로 골라야 해서 한 곳에 두고, 고르는 규칙은 FeedQuery가 정한다.
      */
-    private void addFeed(Model model, String tab, String tag, Long author, LocalDateTime beforeAt, Long beforeId,
-                         MyUserDetails user) {
-        FeedQuery query = FeedQuery.of(tab, tag, author, user != null ? user.getUserId() : null);
-        FeedPageDto feed = postService.getFeed(query, beforeAt, beforeId);
+    private void addFeed(Model model, String tab, String tag, String q, Long author, LocalDateTime beforeAt,
+                         Long beforeId, String list, int position, MyUserDetails user) {
+        FeedQuery query = FeedQuery.of(tab, tag, q, author, user != null ? user.getUserId() : null);
+        FeedPageDto feed = postService.getFeed(query, beforeAt, beforeId, list, position);
 
         model.addAttribute("posts", feed.getPosts());
-        model.addAttribute("hasNext", feed.isHasNext());
+        model.addAttribute("next", feed.getNext());
         model.addAttribute("tab", query.tabName());
         model.addAttribute("tag", query.tag());
-        // 빈 안내문은 첫 묶음에만. 다음 묶음이 비어 있는 것은 끝에 닿은 것이지 팔로우가 없는 게 아니다.
-        model.addAttribute("firstPage", beforeAt == null);
+        model.addAttribute("q", query.q());
+        // 빈 안내문은 첫 페이지에만. 다음 페이지가 비어 있는 것은 끝에 닿은 것이지 보여 줄 글이 없는 게 아니다.
+        model.addAttribute("firstPage", beforeAt == null && list == null);
     }
 
     @GetMapping("/posts/{id}/modal")
@@ -173,13 +185,13 @@ public class ViewController {
         Long currentUserId = user != null ? user.getUserId() : null;
         String currentUserRole = user != null ? user.getRole() : "USER";
 
-        // 게시글은 첫 묶음만 그리고, 나머지는 끝에 닿으면 /feed?author= 로 이어 받는다
-        FeedPageDto posts = postService.getFeed(FeedQuery.of(null, null, userId, currentUserId), null, null);
+        // 게시글은 첫 페이지만 그리고, 나머지는 끝에 닿으면 /feed?author= 로 이어 받는다
+        FeedPageDto posts = postService.getFeed(FeedQuery.of(null, null, null, userId, currentUserId), null, null);
 
         model.addAttribute("profileUsername", profile.getUsername());
         model.addAttribute("profileImageUrl", profile.getProfileImageUrl());
         model.addAttribute("myPosts", posts.getPosts());
-        model.addAttribute("hasNext", posts.isHasNext());
+        model.addAttribute("next", posts.getNext());
         model.addAttribute("postCount", postService.countPosts(userId));
         model.addAttribute("profileSuspended", profile.isSuspended());
         model.addAttribute("currentUserRole", currentUserRole);

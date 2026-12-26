@@ -159,7 +159,7 @@
     // 움직임을 줄여 둔 사용자와 휴대폰 폭, 별자리를 놓기엔 하늘이 좁은 폭에는 켜지 않는다. 켜지 않으면 카드는 평소처럼 스크롤된다
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const narrow = window.matchMedia(`(max-width: ${Math.max(PHONE_MAX, cardWidth + 2 * (MIN_SKY_W + SKY_GAP + SKY_EDGE))}px)`);
-    if (reduce.matches || narrow.matches || !Element.prototype.animate) return;
+    if (reduce.matches || narrow.matches || !Element.prototype.animate) return { pause() {}, resume() {} };
 
     // 헤더 아랫선. CSS 변수가 주인이고 여기서는 읽기만 한다
     const root = document.documentElement;
@@ -171,6 +171,9 @@
     // slot은 gone이 된 순간 잡은 별자리 자리다(유성이 날아가는 동안에도 다른 카드가 못 고르게 미리 잡는다)
     const cards = new WeakMap();
     let layer = null;
+    // 다른 탭을 보는 동안. 숨은 상자의 카드는 화면 좌표가 0이라 관찰하지 않고 하늘도 숨긴다
+    let paused = false;
+    let stopped = false;
 
     // 별자리 틀들. 틀 하나 = { def, side(-1 왼쪽, 1 오른쪽), fx(하늘 안 가로 위치 0~1), y(하늘 좌표), box, slots, lines }
     const frames = [];
@@ -183,7 +186,7 @@
       const body = card.querySelector(':scope > .post-card');
       if (!body) throw new Error('.post-summary 안에 .post-card가 없습니다');
       cards.set(card, { body, state: 'here', anchor: 0, anim: null, meteor: null, flash: null, slot: null });
-      observer.observe(card);
+      if (!paused) observer.observe(card);
     }
 
     // 하늘 층을 스크롤한 양의 SKY_RATIO만큼 올린다. 움직이는 것은 transform뿐이라 스크롤 중에 레이아웃을 읽지 않는다
@@ -581,6 +584,42 @@
       return node.nodeType === 1 && node.classList.contains('post-summary');
     }
 
+    // 가던 길은 도착한 모습으로 마무리한다. 작아지거나 돌아오던 카드는 제자리에, 날던 유성은 별로 앉힌다
+    function settle(card, c) {
+      if (c.state === 'throwing' || c.state === 'returning') {
+        restore(card, c);
+      } else if (c.state === 'gone' && c.meteor) {
+        stopMeteor(c);
+        light(card, c);
+        stopFlash(c);
+      }
+    }
+
+    function showSky(show) {
+      if (sky) sky.hidden = !show;
+      if (layer) layer.hidden = !show;
+    }
+
+    function pause() {
+      if (paused || stopped) return;
+      paused = true;
+      observer.disconnect();
+      container.querySelectorAll('.post-summary').forEach(card => {
+        const c = cards.get(card);
+        if (c) settle(card, c);
+      });
+      showSky(false);
+    }
+
+    // 보던 스크롤 위치를 되돌린 뒤에 부른다
+    function resume() {
+      if (!paused || stopped) return;
+      paused = false;
+      showSky(true);
+      applyShift();
+      container.querySelectorAll('.post-summary').forEach(card => observer.observe(card));
+    }
+
     container.querySelectorAll('.post-summary').forEach(track);
 
     // 무한 스크롤로 붙는 묶음과 탭을 바꿔 갈아 끼운 묶음도 같은 상자에 들어온다
@@ -608,6 +647,7 @@
     // 앉은 별과 별자리까지 거둔다. 작아지는 중이던 애니메이션을 지우지 않으면 끝날 때 카드를 다시 숨기고 유성을 띄운다.
     // 다시 넓어져도 켜지 않는다(새로고침하면 켜진다). 움직임 줄이기와 같은 방식이다
     function stopAll() {
+      stopped = true;
       observer.disconnect();
       arrivals.disconnect();
       container.querySelectorAll('.post-summary').forEach(card => {
@@ -622,5 +662,7 @@
     }
     reduce.addEventListener('change', () => { if (reduce.matches) stopAll(); });
     narrow.addEventListener('change', () => { if (narrow.matches) stopAll(); });
+
+    return { pause, resume };
   };
 })();

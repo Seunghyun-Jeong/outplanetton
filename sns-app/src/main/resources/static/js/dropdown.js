@@ -1,6 +1,6 @@
 // 드롭다운 열고 닫기의 주인. 헤더가 모든 화면에 싣는다.
 //
-// 드롭다운 7개(햄버거, 알림, 검색, 글 메뉴, 프로필 더보기, 프로필 정지 메뉴, 채팅 메뉴)가
+// 드롭다운들(햄버거, 알림, 글 메뉴, 프로필 더보기, 프로필 정지 메뉴, 채팅 메뉴)가
 // "바깥을 누르면 닫기"를 각자 갖고 있었고, 여는 버튼은 그 클릭이 자기 바깥 처리에 걸리지 않게
 // stopPropagation으로 막았다. 그러면 다른 드롭다운의 바깥 처리도 그 클릭을 못 봐서 둘이 같이 열려 있었다.
 // 그래서 열린 드롭다운 하나를 여기서만 기억하고, 새로 열면 앞의 것을 닫는다.
@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  // 지금 열린 것 하나. { panel, button, inside, onClose }
+  // 지금 열린 것 하나. { panel, button, onClose }
   let current = null;
 
   function close() {
@@ -20,13 +20,12 @@
     if (closing.onClose) closing.onClose();
   }
 
-  // 버튼 없이 코드가 여는 것(검색 결과, 채팅 메뉴)도 같은 길로 연다.
-  // inside: 바깥 클릭으로 치지 않을 요소. 검색창처럼 패널 밖에서 계속 입력하는 경우에 쓴다.
+  // 버튼 없이 코드가 여는 것(채팅 메뉴)도 같은 길로 연다.
   function open(panel, options) {
     const opts = options || {};
     if (current && current.panel === panel) return;
     close();
-    current = { panel, button: opts.button || null, inside: opts.inside || null, onClose: opts.onClose || null };
+    current = { panel, button: opts.button || null, onClose: opts.onClose || null };
     panel.style.display = 'block';
     if (current.button) current.button.setAttribute('aria-expanded', 'true');
   }
@@ -60,7 +59,6 @@
     const t = e.target;
     if (current.panel.contains(t)) return;
     if (current.button && current.button.contains(t)) return;
-    if (current.inside && current.inside.contains(t)) return;
     close();
   }, true);
 

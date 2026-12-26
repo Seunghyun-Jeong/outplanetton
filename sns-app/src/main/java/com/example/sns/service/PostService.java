@@ -10,9 +10,11 @@ import com.example.sns.dto.PostDetailDto;
 import com.example.sns.dto.PostResponse;
 import com.example.sns.dto.PostSummaryDto;
 import com.example.sns.dto.PostUpdateRequest;
+import com.example.sns.dto.SearchResultDto;
 import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
+import com.example.sns.exception.RecommendStoreUnavailableException;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.DeletedTarget;
 import com.example.messages.web.ForbiddenException;
@@ -31,10 +33,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -42,10 +48,12 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class PostService {
+    private static final Logger log = LoggerFactory.getLogger(PostService.class);
+
     /** 피드에서 한 번에 불러오는 게시글 수 */
     private static final int FEED_PAGE_SIZE = 10;
 
-    /** 프로필에서 한 번에 불러오는 게시글 수. 한 줄에 3장씩 놓이므로 4줄이 꽉 차게 한다 */
+    /** 프로필과 검색 탭에서 한 번에 불러오는 게시글 수. 한 줄에 3장씩 놓이므로 4줄이 꽉 차게 한다 */
     private static final int PROFILE_PAGE_SIZE = 12;
 
     /** 게시글 상세에서 댓글을 한 번에 불러오는 개수 (원 댓글, 답글 모두) */
@@ -63,8 +71,10 @@ public class PostService {
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
     private final PhotoUrls photoUrls;
+    private final RecommendationService recommendationService;
+    private final SearchService searchService;
 
-    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls) {
+    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.postLikeRepository = postLikeRepository;
@@ -77,6 +87,8 @@ public class PostService {
         this.eventPublisher = eventPublisher;
         this.transactionTemplate = transactionTemplate;
         this.photoUrls = photoUrls;
+        this.recommendationService = recommendationService;
+        this.searchService = searchService;
     }
 
     /**
@@ -109,54 +121,119 @@ public class PostService {
         });
     }
 
-    /**
-     * 피드 한 묶음. beforeAt, beforeId가 없으면 첫 묶음이고,
-     * 있으면 그 글보다 먼저 쓴 글부터 이어서 준다.
-     */
+    /** 키셋으로 읽는 피드 한 페이지. 홈과 검색 탭의 첫 페이지도 이 메서드로 받는다 */
     public FeedPageDto getFeed(FeedQuery query, LocalDateTime beforeAt, Long beforeId) {
+        return getFeed(query, beforeAt, beforeId, null, 0);
+    }
+
+    /**
+     * 피드 한 페이지. beforeAt, beforeId가 없으면 첫 페이지이고,
+     * 있으면 그 글보다 먼저 쓴 글부터 이어서 준다.
+     * 로그인한 홈과 검색어 없는 검색 탭은 저장해 둔 목록(listId)의 position부터 읽는다. 목록을 다룰 Redis가 멈추면
+     * 전체 최신순으로 대신하고, 그 뒤의 다음 페이지 요청에는 beforeAt이 오므로 Redis를 보지 않는다.
+     */
+    public FeedPageDto getFeed(FeedQuery query, LocalDateTime beforeAt, Long beforeId, String listId, int position) {
         LocalDateTime now = LocalDateTime.now();
-        PageRequest page = PageRequest.of(0, query.kind() == FeedQuery.Kind.AUTHOR ? PROFILE_PAGE_SIZE : FEED_PAGE_SIZE);
+        // 프로필과 검색 탭은 사진을 작게 늘어놓으므로 썸네일을 보낸다
+        boolean grid = query.kind() == FeedQuery.Kind.AUTHOR || query.kind() == FeedQuery.Kind.SEARCH;
+        int size = grid ? PROFILE_PAGE_SIZE : FEED_PAGE_SIZE;
+        boolean home = query.kind() == FeedQuery.Kind.ALL && query.userId() != null;
+        boolean recommend = query.kind() == FeedQuery.Kind.SEARCH && query.q() == null;
+        if ((home || recommend) && beforeAt == null) {
+            try {
+                RecommendationService.Page saved = home
+                        ? recommendationService.homePage(query.userId(), listId, position, size)
+                        : recommendationService.searchPage(query.userId(), listId, position, size);
+                return new FeedPageDto(toSummaryDtos(findVisibleInOrder(saved.postIds(), now), query.userId(), grid),
+                        saved.next());
+            } catch (RecommendStoreUnavailableException e) {
+                log.warn("글 목록 Redis를 쓰지 못해 최신순 피드로 대신한다: {}", e.getCause().toString());
+            }
+        }
+        PageRequest page = PageRequest.of(0, size);
         Slice<Post> slice = switch (query.kind()) {
-            case ALL -> beforeAt == null
-                    ? postRepository.findFeed(now, page)
-                    : postRepository.findFeedBefore(now, beforeAt, beforeId, page);
+            case ALL -> findLatest(now, beforeAt, beforeId, page);
+            case SEARCH -> query.q() == null
+                    ? findLatest(now, beforeAt, beforeId, page)
+                    : findTagged(searchService.searchHashtags(query.q()).stream()
+                            .map(SearchResultDto.HashtagResult::getName).toList(), now, beforeAt, beforeId, page);
             // 내가 팔로우한 사람들의 글과 내 글. 팔로우한 사람이 없으면 내 글만 나온다
             case FOLLOWING -> beforeAt == null
                     ? postRepository.findFollowingFeed(query.userId(), now, page)
                     : postRepository.findFollowingFeedBefore(query.userId(), now, beforeAt, beforeId, page);
-            case TAG -> beforeAt == null
-                    ? postRepository.findFeedByTag(query.tag(), now, page)
-                    : postRepository.findFeedByTagBefore(query.tag(), now, beforeAt, beforeId, page);
+            case TAG -> findTagged(List.of(query.tag()), now, beforeAt, beforeId, page);
             case AUTHOR -> beforeAt == null
                     ? postRepository.findAuthorFeed(query.authorId(), now, page)
                     : postRepository.findAuthorFeedBefore(query.authorId(), now, beforeAt, beforeId, page);
         };
-        // 프로필은 사진을 작게 늘어놓으므로 썸네일을 보낸다
-        return new FeedPageDto(toSummaryDtos(slice.getContent(), query.userId(), query.kind() == FeedQuery.Kind.AUTHOR),
-                slice.hasNext());
+        return new FeedPageDto(toSummaryDtos(slice.getContent(), query.userId(), grid), nextCursor(slice));
+    }
+
+    private Slice<Post> findLatest(LocalDateTime now, LocalDateTime beforeAt, Long beforeId, PageRequest page) {
+        return beforeAt == null
+                ? postRepository.findFeed(now, page)
+                : postRepository.findFeedBefore(now, beforeAt, beforeId, page);
+    }
+
+    private Slice<Post> findTagged(List<String> tags, LocalDateTime now, LocalDateTime beforeAt, Long beforeId,
+                                   PageRequest page) {
+        if (tags.isEmpty()) {
+            return new SliceImpl<>(List.of());
+        }
+        return beforeAt == null
+                ? postRepository.findFeedByTags(tags, now, page)
+                : postRepository.findFeedByTagsBefore(tags, now, beforeAt, beforeId, page);
+    }
+
+    private String nextCursor(Slice<Post> slice) {
+        if (!slice.hasNext()) {
+            return null;
+        }
+        Post last = slice.getContent().get(slice.getNumberOfElements() - 1);
+        return "beforeAt=" + last.getCreatedAt() + "&beforeId=" + last.getId();
+    }
+
+    /** 저장해 둔 목록의 순서대로 읽는다. 목록을 만든 뒤 삭제됐거나 작성자가 정지된 글은 빠진다 */
+    private List<Post> findVisibleInOrder(List<Long> postIds, LocalDateTime now) {
+        if (postIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Post> posts = postRepository.findVisibleByIds(postIds, now).stream()
+                .collect(Collectors.toMap(Post::getId, Function.identity()));
+        return postIds.stream().map(posts::get).filter(Objects::nonNull).toList();
     }
 
     /**
      * 화면 맨 위 글(afterAt, afterId)보다 나중에 쓴 글이 이 피드에 있는지.
      * 화면이 비어 있으면(afterAt 없음) 보여줄 글이 하나라도 있는지를 본다.
-     * 전체 피드는 누구에게나 답이 같아서 가장 최근 글을 잠깐 기억해 두고 비교만 한다.
+     * 비로그인 홈은 누구에게나 답이 같아서 가장 최근 글을 잠깐 기억해 두고 비교만 한다.
+     * 로그인한 홈은 팔로잉 글이 있으면 첫 카드가 가장 새 팔로잉 글이라 팔로잉 피드와 같은 기준이다.
      */
     public boolean hasNewPosts(FeedQuery query, LocalDateTime afterAt, Long afterId) {
         LocalDateTime now = LocalDateTime.now();
         return switch (query.kind()) {
             case ALL -> {
+                if (query.userId() != null) {
+                    yield hasNewFollowing(query.userId(), now, afterAt, afterId);
+                }
                 FeedCursor latest = latestFeedPost.get(this::loadLatestFeedPost);
                 yield latest != null && latest.isAfter(afterAt, afterId);
             }
-            case FOLLOWING -> afterAt == null
-                    ? postRepository.findFollowingFeed(query.userId(), now, onePost()).hasContent()
-                    : !postRepository.findFollowingFeedAfter(query.userId(), now, afterAt, afterId, onePost()).isEmpty();
+            case FOLLOWING -> hasNewFollowing(query.userId(), now, afterAt, afterId);
             case TAG -> afterAt == null
-                    ? postRepository.findFeedByTag(query.tag(), now, onePost()).hasContent()
-                    : !postRepository.findFeedByTagAfter(query.tag(), now, afterAt, afterId, onePost()).isEmpty();
+                    ? postRepository.findFeedByTags(List.of(query.tag()), now, onePost()).hasContent()
+                    : !postRepository.findFeedByTagAfter(List.of(query.tag()), now, afterAt, afterId, onePost()).isEmpty();
+            // 검색 탭은 새 글 확인을 하지 않는다
+            case SEARCH -> false;
             // 새 글 확인은 메인 피드에만 있다. 프로필 조건으로 묻는 경로는 없다
             case AUTHOR -> throw new IllegalArgumentException("프로필은 새 글 확인을 하지 않습니다.");
         };
+    }
+
+    private boolean hasNewFollowing(Long userId, LocalDateTime now, LocalDateTime afterAt, Long afterId) {
+        return afterAt == null
+                ? postRepository.findFollowingFeed(userId, now, onePost()).hasContent()
+                : !postRepository.findFollowingFeedAfter(userId, now, afterAt, afterId, onePost()).isEmpty();
     }
 
     private FeedCursor loadLatestFeedPost() {

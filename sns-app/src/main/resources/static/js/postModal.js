@@ -495,11 +495,6 @@
   });
 
   // 모달 ↔ 피드 좋아요 상태 동기화
-  function syncFeedLike(postId, liked) {
-    const feedBtn = document.querySelector('.feed-like-btn[data-post-id="' + postId + '"]');
-    if (feedBtn) setCardLiked(feedBtn.closest('.post-summary'), liked);
-  }
-
   function initLikeButtons() {
     document.querySelectorAll('.like-btn').forEach(btn => {
       btn.onclick = async (e) => {
@@ -535,7 +530,7 @@
             }
 
             // 모달에서의 좋아요/취소를 피드 카드에도 실시간 반영
-            syncFeedLike(postId, result.liked);
+            setPostLiked(postId, result.liked);
           } else {
             await alertError(response, '좋아요 처리에 실패했습니다.');
           }

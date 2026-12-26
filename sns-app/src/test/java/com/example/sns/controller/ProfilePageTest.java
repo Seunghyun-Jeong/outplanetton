@@ -38,8 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
 class ProfilePageTest {
 
     private static final Pattern CARD = Pattern.compile("<div[^>]*class=\"post-summary\"[^>]*>");
-    private static final Pattern POST_ID = Pattern.compile("data-post-id=\"(\\d+)\"");
-    private static final Pattern CREATED_AT = Pattern.compile("data-created-at=\"([^\"]+)\"");
 
     @Autowired
     private MockMvc mockMvc;
@@ -57,7 +55,7 @@ class ProfilePageTest {
     private TestPosts testPosts;
 
     @Test
-    @DisplayName("프로필은 12장만 그리고 게시물 수는 전체를 세며, 마지막 카드 다음부터 그 사람의 글만 이어 받는다")
+    @DisplayName("프로필은 12장만 그리고 게시물 수는 전체를 세며, data-next로 그 사람의 글만 이어 받는다")
     void 열두_장씩_이어_받는다() throws Exception {
         User writer = testUsers.create("writer");
         User other = testUsers.create("other");
@@ -68,25 +66,17 @@ class ProfilePageTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        Matcher card = CARD.matcher(profile);
-        String lastTag = null;
-        int cards = 0;
-        while (card.find()) {
-            cards++;
-            lastTag = card.group();
-        }
+        Matcher cursor = Pattern.compile("data-next=\"([^\"]+)\"").matcher(profile);
+        assertThat(cursor.find()).isTrue();
 
-        String next = mockMvc.perform(get("/feed")
-                        .param("author", String.valueOf(writer.getId()))
-                        .param("beforeAt", valueOf(CREATED_AT, lastTag))
-                        .param("beforeId", valueOf(POST_ID, lastTag)))
+        String next = mockMvc.perform(get("/feed?author=" + writer.getId() + "&" + cursor.group(1).replace("&amp;", "&")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(cards).isEqualTo(12);
+        assertThat(CARD.matcher(profile).results().count()).isEqualTo(12);
         assertThat(profile).contains("<b>15</b> 게시물");
         assertThat(CARD.matcher(next).results().count()).isEqualTo(3);
-        assertThat(next).doesNotContain("other").contains("data-has-next=\"false\"");
+        assertThat(next).doesNotContain("other").doesNotContain("data-next=");
     }
 
     @Test
@@ -137,11 +127,5 @@ class ProfilePageTest {
         for (int i = 0; i < count; i++) {
             testPosts.create(author, author.getUsername() + " " + i, base.plusMinutes(i));
         }
-    }
-
-    private String valueOf(Pattern attribute, String tag) {
-        Matcher matcher = attribute.matcher(tag);
-        assertThat(matcher.find()).isTrue();
-        return matcher.group(1);
     }
 }

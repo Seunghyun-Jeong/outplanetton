@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  하단 탭. 메인(main.html)과 프로필(profile.html)이 같이 쓴다.
+  active는 활성 탭 이름(all, search, following)이고, 프로필과 해시태그 화면처럼 어느 탭도 아니면 빈 문자열이다.
+  href는 다른 화면에서의 이동이고, 메인에서는 스크립트가 클릭을 가로채 새로고침 없이 탭만 바꾼다.
+-->
+<nav th:fragment="bottomTabs(active)" class="feed-tabs" aria-label="주요 메뉴">
+  <a href="/" class="feed-tab" data-tab="all" aria-label="홈" title="홈"
+     th:classappend="${active == 'all'} ? 'active'" th:attr="aria-current=${active == 'all' ? 'page' : null}">
+    <svg th:replace="~{fragments/icons :: planet}"></svg>
+  </a>
+  <a href="/?tab=search" class="feed-tab" data-tab="search" aria-label="검색" title="검색"
+     th:classappend="${active == 'search'} ? 'active'" th:attr="aria-current=${active == 'search' ? 'page' : null}">
+    <svg th:replace="~{fragments/icons :: search(24)}"></svg>
+  </a>
+  <a th:if="${username != null}" href="/?tab=following" class="feed-tab" data-tab="following" aria-label="팔로잉" title="팔로잉"
+     th:classappend="${active == 'following'} ? 'active'" th:attr="aria-current=${active == 'following' ? 'page' : null}">
+    <svg th:replace="~{fragments/icons :: orbit}"></svg>
+  </a>
+</nav>
+</body>
+</html>

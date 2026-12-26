@@ -1,7 +1,9 @@
 package com.example.sns.support;
 
 import com.example.sns.entity.Post;
+import com.example.sns.entity.PostLike;
 import com.example.sns.entity.User;
+import com.example.sns.repository.PostLikeRepository;
 import com.example.sns.repository.PostRepository;
 import java.time.LocalDateTime;
 import org.springframework.stereotype.Component;
@@ -16,8 +18,19 @@ public class TestPosts {
 
     private final PostRepository postRepository;
 
-    public TestPosts(PostRepository postRepository) {
+    private final PostLikeRepository postLikeRepository;
+
+    public TestPosts(PostRepository postRepository, PostLikeRepository postLikeRepository) {
         this.postRepository = postRepository;
+        this.postLikeRepository = postLikeRepository;
+    }
+
+    public void like(User user, Post post, LocalDateTime likedAt) {
+        PostLike like = new PostLike();
+        like.setUser(user);
+        like.setPost(post);
+        like.setLikedAt(likedAt);
+        postLikeRepository.save(like);
     }
 
     public Post create(User author) {

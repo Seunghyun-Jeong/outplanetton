@@ -79,15 +79,17 @@
         이용이 정지된 유저입니다.
     </div>
 
-    <!-- 첫 묶음만 그리고, 아래 빈 칸(sentinel)이 보이면 다음 묶음을 이어 받는다 -->
+    <!-- 첫 페이지만 그리고, 아래 빈 칸(sentinel)이 보이면 다음 페이지를 이어 받는다 -->
     <div th:unless="${profileSuspended}" class="profile-posts" id="profilePosts"
-         th:attr="data-has-next=${hasNext}, data-author=${profileUserId}">
+         th:attr="data-next=${next}, data-author=${profileUserId}">
         <th:block th:each="post : ${myPosts}">
             <div th:replace="~{fragments/postCards :: card(${post})}"></div>
         </th:block>
     </div>
     <div id="profilePostsSentinel"></div>
 </div>
+
+<nav th:replace="~{fragments/bottomTabs :: bottomTabs('')}"></nav>
 
 <div id="profileImageModal" class="img-modal" style="display: none;">
     <div class="img-modal-backdrop" id="imgModalBackdrop"></div>
@@ -121,7 +123,7 @@
         <div class="fl-header">
             <span id="followListTitle">팔로워</span>
             <button type="button" id="followListClose" class="fl-close" aria-label="닫기">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
+                <svg th:replace="~{fragments/icons :: close}"></svg>
             </button>
         </div>
         <div id="followListBody" class="fl-body"></div>
@@ -163,9 +165,9 @@
 
 </body>
 
-<script src="/js/postCards.js?v=3"></script>
-<script src="/js/feedList.js"></script>
-<script src="/js/postModal.js?v=8"></script>
+<script src="/js/postCards.js?v=4"></script>
+<script src="/js/feedList.js?v=2"></script>
+<script src="/js/postModal.js?v=9"></script>
 <script>
     initPostCards(document);
 

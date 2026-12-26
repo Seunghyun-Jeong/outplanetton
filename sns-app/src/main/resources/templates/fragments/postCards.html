@@ -3,18 +3,23 @@
 <body>
 <!--
   게시글 카드.
-  피드의 첫 묶음(main.html), 무한 스크롤로 불러오는 다음 묶음, 프로필의 게시글이 모두 같은 카드를 쓴다.
-  따로 두었다가 한쪽에만 고친 것이 생겨서(다음 묶음 기준값) 카드 한 장은 아래 card 조각 한 곳에만 둔다.
-  다음 묶음을 받을 때 마지막 카드의 data-created-at, data-post-id를 기준으로 넘긴다.
+  피드의 첫 페이지(main.html), 무한 스크롤로 불러오는 다음 페이지, 프로필의 게시글이 모두 같은 카드를 쓴다.
+  따로 두었다가 한쪽에만 고친 것이 생겨서(다음 페이지 기준값) 카드 한 장은 아래 card 조각 한 곳에만 둔다.
+  새 글 확인은 맨 위 카드의 data-created-at, data-post-id를 기준으로 넘긴다.
 -->
 <th:block th:fragment="cards">
-  <!-- 무한 스크롤이 다음 페이지 존재 여부를 읽어가는 표시 (화면에는 보이지 않음) -->
-  <div class="feed-page-meta" th:attr="data-has-next=${hasNext}" style="display:none;"></div>
+  <!-- 무한 스크롤이 다음 페이지 요청에 붙일 값을 읽어가는 표시 (화면에는 보이지 않음). 다음이 없으면 속성이 없다 -->
+  <div class="feed-page-meta" th:attr="data-next=${next}" style="display:none;"></div>
 
   <!-- 팔로잉 탭이 비었을 때의 안내. 탭 전환이 이 조각을 통째로 갈아 끼우므로 안내문도 여기 있어야 한다. -->
   <div th:if="${firstPage and tab == 'following' and tag == null and #lists.isEmpty(posts)}" class="feed-empty">
     아직 팔로우한 사람이 없습니다.<br />
     관심 있는 유저를 팔로우하면 여기에 게시글이 보입니다.
+  </div>
+
+  <!-- 검색어가 있을 때의 "결과 없음"은 계정과 해시태그까지 보고 정해야 해서 search.js가 보여 준다 -->
+  <div th:if="${firstPage and tab == 'search' and q == null and #lists.isEmpty(posts)}" class="feed-empty">
+    추천할 게시글이 없습니다.
   </div>
 
   <!--

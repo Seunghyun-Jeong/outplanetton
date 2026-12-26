@@ -100,7 +100,7 @@ class FeedPageTest {
         List<Long> received = new ArrayList<>();
         FeedPageDto page = postService.getFeed(all(), null, null);
         received.addAll(ids(page));
-        while (page.isHasNext()) {
+        while (page.getNext() != null) {
             PostSummaryDto last = lastOf(page);
             page = postService.getFeed(all(), LocalDateTime.parse(last.getCreatedAt()), last.getId());
             received.addAll(ids(page));
@@ -148,14 +148,14 @@ class FeedPageTest {
         testPosts.create(writer, "태그 없음", base.plusSeconds(20));
         flushAndClear();
 
-        FeedPageDto first = postService.getFeed(FeedQuery.of(null, "spring", null, null), null, null);
+        FeedPageDto first = postService.getFeed(FeedQuery.of(null, "spring", null, null, null), null, null);
         PostSummaryDto last = lastOf(first);
-        FeedPageDto second = postService.getFeed(FeedQuery.of(null, "spring", null, null),
+        FeedPageDto second = postService.getFeed(FeedQuery.of(null, "spring", null, null, null),
                 LocalDateTime.parse(last.getCreatedAt()), last.getId());
 
         assertThat(first.getPosts()).hasSize(10);
         assertThat(second.getPosts()).hasSize(2);
-        assertThat(second.isHasNext()).isFalse();
+        assertThat(second.getNext()).isNull();
     }
 
     /** n명을 팔로우하는 사람을 만들고(각자 글 하나), 팔로잉 피드 첫 묶음에 나간 쿼리 수를 센다 */
@@ -175,11 +175,11 @@ class FeedPageTest {
     }
 
     private FeedQuery all() {
-        return FeedQuery.of("all", null, null, null);
+        return FeedQuery.of("all", null, null, null, null);
     }
 
     private FeedQuery following(User user) {
-        return FeedQuery.of("following", null, null, user.getId());
+        return FeedQuery.of("following", null, null, null, user.getId());
     }
 
     private PostSummaryDto lastOf(FeedPageDto page) {

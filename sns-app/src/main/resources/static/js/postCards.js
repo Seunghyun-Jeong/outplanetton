@@ -17,13 +17,18 @@
     card.dataset.starLevel = starLevel(count);
   }
 
-  // 누른 상태를 카드에 반영한다. 피드의 별 클릭과 상세 모달의 별 클릭이 같이 쓴다
   function setCardLiked(card, liked) {
     const btn = card.querySelector('.feed-like-btn');
     if (btn.classList.contains('liked') === liked) return; // 이미 같은 상태면 숫자를 또 바꾸지 않는다
     btn.classList.toggle('liked', liked);
     const count = parseInt(card.querySelector('.feed-like-count').textContent);
     setCardLikeCount(card, Math.max(0, count + (liked ? 1 : -1)));
+  }
+
+  // 누른 상태를 그 글의 카드에 반영한다. 피드의 별 클릭과 상세 모달의 별 클릭이 같이 쓴다.
+  // 같은 글의 카드가 탭마다(홈, 팔로잉, 검색) 있을 수 있어 모두 바꾼다
+  function setPostLiked(postId, liked) {
+    document.querySelectorAll(`.post-summary[data-post-id="${postId}"]`).forEach(card => setCardLiked(card, liked));
   }
 
   const FLASH_MS = 700;
@@ -79,7 +84,7 @@
           }
           const data = await response.json();
           const card = btn.closest('.post-summary');
-          setCardLiked(card, data.liked);
+          setPostLiked(postId, data.liked);
           // 단계를 먼저 갱신한 뒤라 돌아오는 밝기가 새 단계의 빛이다. 휴대폰 폭에는 효과가 없다
           if (data.liked && window.innerWidth > window.PHONE_MAX) flashLike(btn, card.querySelector(':scope > .post-card'));
         } catch (err) { console.error(err); showToast('좋아요 처리 중 오류가 발생했습니다.', 'error'); }
@@ -102,6 +107,6 @@
 
   window.starLevel = starLevel;
   window.initPostCards = initPostCards;
-  window.setCardLiked = setCardLiked;
+  window.setPostLiked = setPostLiked;
   window.flashLike = flashLike;
 })();
