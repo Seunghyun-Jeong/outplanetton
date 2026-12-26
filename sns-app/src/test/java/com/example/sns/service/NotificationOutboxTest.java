@@ -162,7 +162,7 @@ class NotificationOutboxTest {
     @Test
     @DisplayName("좋아요가 커밋되면 Outbox에 한 줄이 남고, 릴레이가 받는 사람 id를 키로 Kafka에 넣는다")
     void 커밋되면_Outbox에_남고_Kafka로_보낸다() {
-        postLikeService.toggleLike(post.getId(), liker.getUsername());
+        postLikeService.like(post.getId(), liker.getUsername());
 
         assertThat(outboxRepository.findAll()).hasSize(1);
 
@@ -199,7 +199,7 @@ class NotificationOutboxTest {
     @DisplayName("좋아요가 롤백되면 Outbox 줄도 남지 않는다")
     void 롤백되면_Outbox도_없다() {
         transactionTemplate.executeWithoutResult(status -> {
-            postLikeService.toggleLike(post.getId(), liker.getUsername());
+            postLikeService.like(post.getId(), liker.getUsername());
             status.setRollbackOnly();
         });
 
@@ -249,12 +249,11 @@ class NotificationOutboxTest {
         doThrow(new KafkaException("Send failed", new TimeoutException("Topic notification-events not present in metadata after 5000 ms.")))
                 .when(kafkaTemplate).send(anyString(), anyString(), anyString());
 
-        boolean liked = postLikeService.toggleLike(post.getId(), liker.getUsername());
+        postLikeService.like(post.getId(), liker.getUsername());
         for (int i = 0; i < 10; i++) {
             assertThat(relay.relayPending()).isZero();
         }
 
-        assertThat(liked).isTrue();
         assertThat(postLikeRepository.existsByPostAndUser(post, liker)).isTrue();
         Outbox row = outboxRepository.findAll().get(0);
         assertThat(row.getProcessedAt()).isNull();
@@ -270,7 +269,7 @@ class NotificationOutboxTest {
     @DisplayName("줄 자체가 문제인 실패는 상한만큼 세고 실패로 확정해 더 보내지 않는다")
     void 줄_문제는_상한을_넘으면_실패로_확정한다() {
         doReturn(failed(new RecordTooLargeException("메시지가 너무 큼"))).when(kafkaTemplate).send(anyString(), anyString(), anyString());
-        postLikeService.toggleLike(post.getId(), liker.getUsername());
+        postLikeService.like(post.getId(), liker.getUsername());
 
         for (int i = 0; i < 10; i++) {
             relay.relayPending();
@@ -292,9 +291,9 @@ class NotificationOutboxTest {
         doReturn(lateFailure).doCallRealMethod()
                 .when(kafkaTemplate).send(eq(NotificationTopic.NAME), eq(author.getId().toString()), anyString());
 
-        postLikeService.toggleLike(post.getId(), liker.getUsername());       // author: 좋아요 (실패)
-        postLikeService.toggleLike(post.getId(), liker.getUsername());       // author: 취소 (Kafka에 들어감)
-        postLikeService.toggleLike(otherPost.getId(), liker.getUsername());  // other: 좋아요
+        postLikeService.like(post.getId(), liker.getUsername());       // author: 좋아요 (실패)
+        postLikeService.unlike(post.getId(), liker.getUsername());     // author: 취소 (Kafka에 들어감)
+        postLikeService.like(otherPost.getId(), liker.getUsername());  // other: 좋아요
 
         assertThat(relay.relayPending()).isEqualTo(1);   // other 것만 처리됨, author의 취소는 들어갔어도 처리됨으로 적지 않음
         assertThat(outboxRepository.findAll()).filteredOn(row -> row.getProcessedAt() == null).hasSize(2);
@@ -312,9 +311,9 @@ class NotificationOutboxTest {
     @Test
     @DisplayName("정리는 기준 시각 전에 처리된 줄만 지우고, 처리 안 된 줄과 실패한 줄은 남긴다")
     void 처리된_오래된_줄만_지운다() {
-        postLikeService.toggleLike(post.getId(), liker.getUsername());
+        postLikeService.like(post.getId(), liker.getUsername());
         relay.relayPending();
-        postLikeService.toggleLike(otherPost.getId(), liker.getUsername());   // 아직 처리 안 됨
+        postLikeService.like(otherPost.getId(), liker.getUsername());   // 아직 처리 안 됨
 
         int deleted = relay.deleteProcessedBefore(LocalDateTime.now().plusSeconds(1));
 

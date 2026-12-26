@@ -45,11 +45,12 @@ LIKE_START_SECONDS=15   # load.js의 LIKE_START_SECONDS와 같은 값
 
 SERVERS=1
 OLD_COMMIT=            # 작업 폴더가 아니라 이 커밋을 잰다
+LIKE_METHOD=PUT        # 옛 커밋은 좋아요가 POST 토글이다
 NOTI_SCHEMA=sns_perf   # notification 테이블이 있는 스키마
 case "$VERSION" in
   main) NOTI_SCHEMA=sns_perf_notification ;;
   multi) NOTI_SCHEMA=sns_perf_notification; SERVERS=2 ;;
-  "$MONOLITH_COMMIT"|"$NO_KAFKA_COMMIT") OLD_COMMIT=$VERSION ;;
+  "$MONOLITH_COMMIT"|"$NO_KAFKA_COMMIT") OLD_COMMIT=$VERSION; LIKE_METHOD=POST ;;
   *) echo "판은 main, multi, $MONOLITH_COMMIT, $NO_KAFKA_COMMIT 중 하나여야 합니다: $VERSION" >&2; exit 1 ;;
 esac
 [ -e "$RESULTS" ] && { echo "이미 있습니다: $RESULTS" >&2; exit 1; }
@@ -166,7 +167,7 @@ mysql_perf -e "SHOW CREATE TABLE $NOTI_SCHEMA.notification\G SHOW CREATE TABLE n
 echo "[5/7] k6 ($PROFILE: 평소 ${BASE_RPS}/s ${BASE_SECONDS}초, ${SPIKE_START}초 지점에서 +${SPIKE_RPS}/s ${SPIKE_SECONDS}초)"
 set +e
 k6 run \
-  -e BASE_URL="http://localhost:$APP_PORT" -e LIKE_URL="$LIKE_URL" \
+  -e BASE_URL="http://localhost:$APP_PORT" -e LIKE_URL="$LIKE_URL" -e LIKE_METHOD="$LIKE_METHOD" \
   -e BASE_RPS=$BASE_RPS -e BASE_SECONDS=$BASE_SECONDS \
   -e SPIKE_RPS=$SPIKE_RPS -e SPIKE_START=$SPIKE_START -e SPIKE_SECONDS=$SPIKE_SECONDS \
   -e SUMMARY_PATH="$RESULTS/k6-summary.json" \

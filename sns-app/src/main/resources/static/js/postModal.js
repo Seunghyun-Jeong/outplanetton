@@ -504,28 +504,21 @@
         const countEl = document.querySelector('#modalContent .like-count');
 
         try {
-          const response = await fetch(`/api/posts/${postId}/like`, {
-            method: 'POST',
-            credentials: 'include'
-          });
+          const response = await window.requestLike(`/api/posts/${postId}/like`, btn);
 
           if (response.ok) {
             const result = await response.json();
 
-            if (countEl) {
-              let count = parseInt(countEl.textContent) || 0;
-
-              if (result.liked) {
-                countEl.textContent = count + 1;
-                btn.classList.add('liked');
-              } else {
-                countEl.textContent = count - 1 >= 0 ? count - 1 : 0;
-                btn.classList.remove('liked');
-              }
+            // 연달아 누르면 같은 응답이 또 오므로, 상태가 바뀔 때만 숫자를 바꾼다
+            const changed = btn.classList.contains('liked') !== result.liked;
+            if (changed && countEl) {
+              const count = parseInt(countEl.textContent) || 0;
+              countEl.textContent = Math.max(0, count + (result.liked ? 1 : -1));
+              btn.classList.toggle('liked', result.liked);
             }
 
             applyStarLevel();
-            if (result.liked && WIDE_MODAL.matches) {
+            if (changed && result.liked && WIDE_MODAL.matches) {
               window.flashLike(btn, document.querySelector('#modalContent .post-detail-media'));
             }
 
@@ -758,17 +751,15 @@
   async function toggleCommentLike(btn) {
     const countEl = btn.parentElement.querySelector('.comment-like-count');
     try {
-      const response = await fetch(`/api/posts/${btn.dataset.postId}/comments/${btn.dataset.commentId}/like`, {
-        method: 'POST',
-        credentials: 'include'
-      });
+      const response = await window.requestLike(`/api/posts/${btn.dataset.postId}/comments/${btn.dataset.commentId}/like`, btn);
       if (!response.ok) {
         await alertError(response, '댓글 좋아요 처리에 실패했습니다.');
         return;
       }
       const result = await response.json();
+      if (btn.classList.contains('liked') === result.liked) return; // 연달아 누른 요청의 같은 응답
       const count = parseInt(countEl.textContent) || 0;
-      countEl.textContent = result.liked ? count + 1 : Math.max(0, count - 1);
+      countEl.textContent = Math.max(0, count + (result.liked ? 1 : -1));
       btn.classList.toggle('liked', result.liked);
     } catch (err) {
       console.error(err);

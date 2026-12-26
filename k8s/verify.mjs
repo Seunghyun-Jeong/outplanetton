@@ -121,7 +121,7 @@ async function createPost(host, user) {
 }
 
 async function like(host, user, postId) {
-  const { liked } = await request(`http://${host}/api/posts/${postId}/like`, { user, method: 'POST' });
+  const { liked } = await request(`http://${host}/api/posts/${postId}/like`, { user, method: 'PUT' });
   assert(liked === true, '좋아요가 눌리지 않음');
 }
 

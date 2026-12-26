@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.messages.notification.NotificationEvent;
@@ -236,7 +237,7 @@ class NotificationSplitTest {
     }
 
     private void like(User user, Post post) throws Exception {
-        mockMvc.perform(post("/api/posts/{id}/like", post.getId()).cookie(testUsers.cookie(user)))
+        mockMvc.perform(put("/api/posts/{id}/like", post.getId()).cookie(testUsers.cookie(user)))
                 .andExpect(status().isOk());
     }
 

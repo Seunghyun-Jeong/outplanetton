@@ -150,21 +150,6 @@ class RecommendedFeedTest {
     }
 
     @Test
-    @DisplayName("같은 사람이 같은 글에 좋아요 두 행을 가져도 한 명으로 센다")
-    void 좋아요는_사람_수로_센다() {
-        User first = testUsers.create("first");
-        User second = testUsers.create("second");
-        Post twoPeople = old("two people");
-        Post twoRows = old("two rows");
-        testPosts.like(first, twoPeople, now);
-        testPosts.like(second, twoPeople, now);
-        testPosts.like(first, twoRows, now);
-        testPosts.like(first, twoRows, now);
-
-        assertBefore(recommend(me), twoPeople, twoRows);
-    }
-
-    @Test
     @DisplayName("후보가 모자라면 최신 글로 채운다")
     void 최신_글로_채운다() {
         Post older = testPosts.create(writer, "older", now);

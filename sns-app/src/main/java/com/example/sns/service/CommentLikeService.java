@@ -1,15 +1,15 @@
 package com.example.sns.service;
 
 import com.example.sns.entity.Comment;
-import com.example.sns.entity.CommentLike;
 import com.example.sns.entity.User;
 import com.example.messages.web.NotFoundException;
 import com.example.sns.repository.CommentLikeRepository;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.UserRepository;
-import java.util.Optional;
+import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -18,38 +18,41 @@ public class CommentLikeService {
     private final UserRepository userRepository;
     private final CommentLikeRepository commentLikeRepository;
 
-    public boolean toggleLike(Long commentId, String username) {
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+    @Transactional
+    public void like(Long commentId, String username) {
+        User user = lockUser(username);
+        Comment comment = findComment(commentId);
+        commentLikeRepository.insertIgnore(user.getId(), comment.getId(), LocalDateTime.now());
+    }
 
-        Comment comment = commentRepository.findById(commentId)
-                .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
-
-        Optional<CommentLike> existingLike = commentLikeRepository.findByCommentAndUser(comment, user);
-
-        if (existingLike.isPresent()) {
-            commentLikeRepository.delete(existingLike.get());
-            return false;
-        } else {
-            CommentLike like = new CommentLike();
-            like.setComment(comment);
-            like.setUser(user);
-            commentLikeRepository.save(like);
-            return true;
-        }
+    @Transactional
+    public void unlike(Long commentId, String username) {
+        User user = lockUser(username);
+        Comment comment = findComment(commentId);
+        commentLikeRepository.deleteByUserIdAndCommentId(user.getId(), comment.getId());
     }
 
     public long countLikes(Long commentId) {
-        Comment comment = commentRepository.findById(commentId)
-                .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
-        return commentLikeRepository.countByComment(comment);
+        return commentLikeRepository.countByComment(findComment(commentId));
     }
 
     public boolean hasUserLikedComment(Long commentId, String username) {
-        User user = userRepository.findByUsername(username)
+        User user = findUser(username);
+        return commentLikeRepository.existsByCommentAndUser(findComment(commentId), user);
+    }
+
+    private User lockUser(String username) {
+        return userRepository.findByUsernameForUpdate(username)
                 .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
-        Comment comment = commentRepository.findById(commentId)
+    }
+
+    private User findUser(String username) {
+        return userRepository.findByUsername(username)
+                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+    }
+
+    private Comment findComment(Long commentId) {
+        return commentRepository.findById(commentId)
                 .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
-        return commentLikeRepository.existsByCommentAndUser(comment, user);
     }
 }

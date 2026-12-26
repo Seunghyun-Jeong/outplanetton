@@ -58,7 +58,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     /** 함께 좋아요 후보: 비슷한 사람들이 최근에 좋아요한 글, 좋아요한 사람이 많은 순 */
     @Query("SELECT p.id FROM PostLike pl JOIN pl.post p JOIN p.author a "
             + "WHERE pl.user.id IN :similarUserIds AND pl.likedAt >= :since AND " + RECOMMENDABLE
-            + "GROUP BY p.id ORDER BY COUNT(DISTINCT pl.user.id) DESC, p.id DESC")
+            + "GROUP BY p.id ORDER BY COUNT(pl.user.id) DESC, p.id DESC")
     List<Long> findRecommendedByLikers(@Param("userId") Long userId,
                                        @Param("similarUserIds") Collection<Long> similarUserIds,
                                        @Param("since") LocalDateTime since,

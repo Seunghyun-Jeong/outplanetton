@@ -31,6 +31,12 @@
     document.querySelectorAll(`.post-summary[data-post-id="${postId}"]`).forEach(card => setCardLiked(card, liked));
   }
 
+  // 누른 상태의 반대를 요청한다. 토글이 아니라 좋아요(PUT)와 취소(DELETE)를 나눠, 같은 요청이 여러 번 가도 결과가 같다.
+  // 피드의 별, 상세 모달의 별, 댓글의 별이 같이 쓴다
+  function requestLike(url, btn) {
+    return fetch(url, { method: btn.classList.contains('liked') ? 'DELETE' : 'PUT', credentials: 'include' });
+  }
+
   const FLASH_MS = 700;
   const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
   // 틀(frameEl, 모달은 사진 틀, 피드는 카드)별로 돌고 있는 둘레 빛 움직임. 연달아 누르면 이전 것을 정리하고 새로 시작한다
@@ -77,16 +83,18 @@
         e.stopPropagation();
         const postId = btn.getAttribute('data-post-id');
         try {
-          const response = await fetch('/api/posts/' + postId + '/like', { method: 'POST', credentials: 'include' });
+          const response = await requestLike('/api/posts/' + postId + '/like', btn);
           if (!response.ok) {
             showToast(response.status === 401 || response.status === 403 ? '로그인이 필요합니다.' : '좋아요 처리에 실패했습니다.', 'error');
             return;
           }
           const data = await response.json();
           const card = btn.closest('.post-summary');
+          // 연달아 누르면 같은 응답이 또 오므로, 효과는 상태가 바뀔 때만 낸다
+          const changed = btn.classList.contains('liked') !== data.liked;
           setPostLiked(postId, data.liked);
           // 단계를 먼저 갱신한 뒤라 돌아오는 밝기가 새 단계의 빛이다. 휴대폰 폭에는 효과가 없다
-          if (data.liked && window.innerWidth > window.PHONE_MAX) flashLike(btn, card.querySelector(':scope > .post-card'));
+          if (changed && data.liked && window.innerWidth > window.PHONE_MAX) flashLike(btn, card.querySelector(':scope > .post-card'));
         } catch (err) { console.error(err); showToast('좋아요 처리 중 오류가 발생했습니다.', 'error'); }
       });
     });
@@ -109,4 +117,5 @@
   window.initPostCards = initPostCards;
   window.setPostLiked = setPostLiked;
   window.flashLike = flashLike;
+  window.requestLike = requestLike;
 })();

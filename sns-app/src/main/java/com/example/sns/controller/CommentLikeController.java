@@ -6,9 +6,10 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -18,11 +19,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class CommentLikeController {
     private final CommentLikeService commentLikeService;
 
-    @PostMapping
-    public ResponseEntity<?> toggleLike(@PathVariable Long commentId,
-                                        @AuthenticationPrincipal MyUserDetails user) {
-        boolean liked = commentLikeService.toggleLike(commentId, user.getUsername());
-        return ResponseEntity.ok(Map.of("liked", liked));
+    @PutMapping
+    public ResponseEntity<?> like(@PathVariable Long commentId,
+                                  @AuthenticationPrincipal MyUserDetails user) {
+        commentLikeService.like(commentId, user.getUsername());
+        return ResponseEntity.ok(Map.of("liked", true));
+    }
+
+    @DeleteMapping
+    public ResponseEntity<?> unlike(@PathVariable Long commentId,
+                                    @AuthenticationPrincipal MyUserDetails user) {
+        commentLikeService.unlike(commentId, user.getUsername());
+        return ResponseEntity.ok(Map.of("liked", false));
     }
 
     @GetMapping("/count")

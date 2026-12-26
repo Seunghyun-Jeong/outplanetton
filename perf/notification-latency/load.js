@@ -1,11 +1,12 @@
 // 받는 사람 200명이 WebSocket으로 접속해 있고, 좋아요 누르는 사람 200명이 그들의 글에 좋아요를 누른다.
 // 도착률 기반(constant-arrival-rate)이라 서버가 느려져도 요청 속도를 줄이지 않는다. 처리가 밀리면 그대로 지연으로 드러난다.
-// 같은 (사용자, 글) 쌍을 두 번 누르지 않는다. 두 번 누르면 좋아요 취소가 되어 취소 이벤트가 섞인다.
+// 같은 (사용자, 글) 쌍을 두 번 누르지 않는다. 두 번째는 알림이 생기지 않고, 옛 토글 버전에서는 취소 이벤트까지 섞인다.
 //
 // 환경 변수(run.sh가 넘긴다)
 //   BASE_URL      앱 주소. 로그인과 받는 사람의 WebSocket 접속이 여기로 간다
 //   LIKE_URL      좋아요를 보낼 앱 주소 (기본 BASE_URL). 서버가 두 대일 때 다른 서버를 적으면
 //                 받는 사람이 접속한 서버와 좋아요를 처리한 서버가 달라 모든 푸시가 서버를 건너간다
+//   LIKE_METHOD   좋아요 요청의 HTTP 메서드. 지금 코드는 PUT, 옛 커밋은 POST(토글)
 //   BASE_RPS      평소 초당 좋아요 수 (기본 30)
 //   BASE_SECONDS  평소 부하를 거는 시간 (기본 300)
 //   SPIKE_RPS     몰릴 때 더하는 초당 좋아요 수 (기본 300)
@@ -19,6 +20,8 @@ import { Counter } from 'k6/metrics';
 
 const BASE_URL = __ENV.BASE_URL;
 const LIKE_URL = __ENV.LIKE_URL || BASE_URL;
+const LIKE_METHOD = __ENV.LIKE_METHOD;
+if (!LIKE_METHOD) throw new Error('LIKE_METHOD 환경 변수가 없습니다(run.sh가 넘긴다)');
 const BASE_RPS = Number(__ENV.BASE_RPS || 30);
 const BASE_SECONDS = Number(__ENV.BASE_SECONDS || 300);
 const SPIKE_RPS = Number(__ENV.SPIKE_RPS || 300);
@@ -130,7 +133,7 @@ const emptyJar = new http.CookieJar();
 function like(tokens, pairIndex) {
   const liker = (pairIndex * 37) % USERS;   // 37과 200이 서로소라 200명이 고르게 돈다
   const postId = pairIndex + 1;
-  const res = http.post(`${LIKE_URL}/api/posts/${postId}/like`, null, {
+  const res = http.request(LIKE_METHOD, `${LIKE_URL}/api/posts/${postId}/like`, null, {
     headers: { Cookie: `JWT_TOKEN=${tokens.likers[liker]}` },
     jar: emptyJar,
     tags: { name: 'like' },

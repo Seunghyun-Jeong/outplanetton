@@ -3,17 +3,28 @@ package com.example.sns.repository;
 import com.example.sns.entity.Comment;
 import com.example.sns.entity.CommentLike;
 import com.example.sns.entity.User;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CommentLikeRepository extends JpaRepository<CommentLike, Long> {
-    Optional<CommentLike> findByCommentAndUser(Comment comment, User user);
     boolean existsByCommentAndUser(Comment comment, User user);
     long countByComment(Comment comment);
+
+    /** 조회한 뒤 저장하지 않고 INSERT IGNORE를 쓰는 이유는 PostLikeRepository.insertIgnore와 같다 */
+    @Modifying
+    @Query(value = "INSERT IGNORE INTO comment_like (user_id, comment_id, liked_at) VALUES (:userId, :commentId, :likedAt)",
+            nativeQuery = true)
+    void insertIgnore(@Param("userId") Long userId, @Param("commentId") Long commentId,
+                      @Param("likedAt") LocalDateTime likedAt);
+
+    @Modifying
+    @Query("DELETE FROM CommentLike cl WHERE cl.user.id = :userId AND cl.comment.id = :commentId")
+    void deleteByUserIdAndCommentId(@Param("userId") Long userId, @Param("commentId") Long commentId);
 
     /**
      * 댓글들의 좋아요 수를 한 번에 센다.

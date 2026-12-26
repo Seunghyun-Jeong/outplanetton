@@ -88,7 +88,10 @@ class ErrorResponseApiTest {
     @Test
     @DisplayName("없는 게시글에 좋아요를 누르면 500이 아니라 404를 준다")
     void 없는_게시글_좋아요는_404() throws Exception {
-        mockMvc.perform(post("/api/posts/{postId}/like", 없는_ID).cookie(authorCookie))
+        mockMvc.perform(put("/api/posts/{postId}/like", 없는_ID).cookie(authorCookie))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("게시글을 찾을 수 없습니다."));
+        mockMvc.perform(delete("/api/posts/{postId}/like", 없는_ID).cookie(authorCookie))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("게시글을 찾을 수 없습니다."));
     }
