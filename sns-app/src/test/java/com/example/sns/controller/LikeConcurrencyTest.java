@@ -17,6 +17,7 @@ import com.example.sns.repository.OutboxRepository;
 import com.example.sns.repository.PostLikeRepository;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.PostService;
+import com.example.sns.support.ConcurrentRequests;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import jakarta.servlet.http.Cookie;
@@ -24,14 +25,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -89,7 +83,6 @@ class LikeConcurrencyTest {
     @Autowired
     private TestPosts testPosts;
 
-    private final ExecutorService executor = Executors.newFixedThreadPool(THREADS);
     private final List<Post> posts = new ArrayList<>();
     private User author;
     private User liker;
@@ -104,7 +97,6 @@ class LikeConcurrencyTest {
 
     @AfterEach
     void tearDown() {
-        executor.shutdownNow();
         posts.forEach(post -> postService.deletePost(post.getId(), author.getUsername(), "USER"));
         userRepository.delete(liker);
         userRepository.delete(author);
@@ -236,28 +228,8 @@ class LikeConcurrencyTest {
         return Map.of("200 {\"liked\":" + liked + "}", (long) THREADS);
     }
 
-    /** 요청 THREADS개를 한꺼번에 출발시켜, 응답(상태 코드와 본문)별 개수를 돌려준다 */
     private Map<String, Long> concurrently(Function<Integer, MockHttpServletRequestBuilder> request) throws Exception {
-        CyclicBarrier start = new CyclicBarrier(THREADS);
-        List<Future<String>> futures = new ArrayList<>();
-        for (int i = 0; i < THREADS; i++) {
-            MockHttpServletRequestBuilder builder = request.apply(i).cookie(cookie);
-            futures.add(executor.submit(() -> {
-                start.await(10, TimeUnit.SECONDS);
-                try {
-                    var response = mockMvc.perform(builder).andReturn().getResponse();
-                    return response.getStatus() + " " + response.getContentAsString();
-                } catch (Exception e) {
-                    // 처리하지 않은 예외는 실제 서버라면 500이다. 원인을 실패 메시지에 남긴다
-                    return "예외 " + e.getCause();
-                }
-            }));
-        }
-        List<String> responses = new ArrayList<>();
-        for (Future<String> future : futures) {
-            responses.add(future.get(30, TimeUnit.SECONDS));
-        }
-        return responses.stream().collect(Collectors.groupingBy(Function.identity(), TreeMap::new, Collectors.counting()));
+        return ConcurrentRequests.send(mockMvc, THREADS, n -> request.apply(n).cookie(cookie));
     }
 
     /** 이 글의 좋아요 알림 이벤트, 저장된 순서대로 */

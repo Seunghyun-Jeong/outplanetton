@@ -12,10 +12,6 @@ class LikeConcurrencyMySqlTest extends LikeConcurrencyTest {
 
     @DynamicPropertySource
     static void mysql(DynamicPropertyRegistry registry) {
-        MYSQL.start();
-        registry.add("spring.datasource.url", () -> MySqlTestContainer.jdbcUrl(MYSQL, "sns_like"));
-        registry.add("spring.datasource.username", () -> "liketest");
-        registry.add("spring.datasource.password", () -> "like-test");
-        registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
+        MySqlTestContainer.useAsDataSource(registry, MYSQL, "sns_like", "liketest", "like-test");
     }
 }

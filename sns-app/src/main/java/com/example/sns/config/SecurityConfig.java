@@ -52,8 +52,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/posts/*/like/me", "/api/posts/*/comments/*/like/me").authenticated()
                         // 인증이 필요해야 JwtAuthFilter의 갱신 결과가 204와 401로 드러난다(AuthController)
                         .requestMatchers("/api/auth/refresh").authenticated()
-                        // 로그인 필요: 팔로우 토글, 알림, 내 계정 관리
-                        .requestMatchers(HttpMethod.POST, "/api/users/*/follow").authenticated()
+                        // 로그인 필요: 팔로우와 취소, 알림, 내 계정 관리
+                        .requestMatchers(HttpMethod.PUT, "/api/users/*/follow").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/users/*/follow").authenticated()
                         .requestMatchers("/api/notifications/**").authenticated()
                         .requestMatchers("/ws").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/users/me").authenticated()

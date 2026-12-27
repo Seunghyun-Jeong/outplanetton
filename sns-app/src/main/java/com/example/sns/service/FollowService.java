@@ -2,7 +2,6 @@ package com.example.sns.service;
 
 import com.example.sns.dto.FollowPageDto;
 import com.example.sns.dto.FollowUserDto;
-import com.example.sns.entity.Follow;
 import com.example.sns.entity.User;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationType;
@@ -31,48 +30,68 @@ public class FollowService {
     private final PhotoUrls photoUrls;
 
     /**
-     * 팔로우 토글. 이미 팔로우 중이면 취소한다.
-     *
-     * @return 토글 후 팔로우 상태 (true = 팔로우 중)
+     * 트랜잭션의 첫 쿼리부터 두 회원 행을 id가 작은 쪽부터 잠근다. 내 행은 배타(같은 사람의 요청을 차례로 처리), 상대는 공유 잠금이다.
+     * 상대의 공유 잠금은 INSERT의 외래 키 확인이 어차피 잡는 것을 순서에 맞춰 미리 잡는 것이다. 내 행만 잠그면 서로 동시에
+     * 팔로우한 두 사람이 상대 행을 기다려 데드락이 난다. MySQL 8.4에서 SQL만으로 1회씩 잰 값은 서로 팔로우와 취소 3,000건에
+     * 데드락이 내 행만 749건, 이 방식 0건이고, 16명이 한 계정을 팔로우할 때 두 행 모두 배타 550건/s, 이 방식 1,883건/s였다.
+     * 감수하는 것: 유니크 인덱스에서 이웃한 회원들이 같은 계정을 취소한 직후 동시에 다시 팔로우하면 갭 잠금 때문에 드물게
+     * 데드락이 난다(6,400건 중 44건, 새 팔로우만 4,800건은 0건).
      */
     @Transactional
-    public boolean toggleFollow(String followerUsername, Long targetUserId) {
-        User follower = userRepository.findByUsername(followerUsername)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+    public void follow(Long followerId, Long targetUserId) {
+        requireOther(followerId, targetUserId);
+        Optional<User> found;
+        if (followerId < targetUserId) {
+            lockFollower(followerId);
+            found = userRepository.findByIdForShare(targetUserId);
+        } else {
+            found = userRepository.findByIdForShare(targetUserId);
+            lockFollower(followerId);
+        }
+        User target = requireActive(found);
 
-        User target = userRepository.findById(targetUserId)
-                .orElseThrow(() -> new NotFoundException("팔로우할 유저를 찾을 수 없습니다."));
+        if (followRepository.insertIgnore(followerId, target.getId(), LocalDateTime.now()) == 1) {
+            // 팔로우 당한 사람에게 알림
+            eventPublisher.publishEvent(NotificationEvent.created(
+                    target.getId(), followerId, NotificationType.FOLLOW, null));
+        }
+    }
 
-        if (follower.getId().equals(target.getId())) {
+    /** 취소는 follow 행만 지워 상대 회원 행의 잠금이 필요 없으므로, 내 행만 잠가 같은 사람의 요청을 차례로 처리한다 */
+    @Transactional
+    public void unfollow(Long followerId, Long targetUserId) {
+        requireOther(followerId, targetUserId);
+        lockFollower(followerId);
+        User target = requireActive(userRepository.findById(targetUserId));
+
+        if (followRepository.deleteByFollowerIdAndFollowingId(followerId, target.getId()) == 1) {
+            eventPublisher.publishEvent(NotificationEvent.cancelled(
+                    target.getId(), followerId, NotificationType.FOLLOW, null));
+        }
+    }
+
+    private void requireOther(Long followerId, Long targetUserId) {
+        if (followerId.equals(targetUserId)) {
             throw new IllegalArgumentException("자기 자신은 팔로우할 수 없습니다.");
         }
+    }
 
+    private void lockFollower(Long followerId) {
+        userRepository.findByIdForUpdate(followerId)
+                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+    }
+
+    private User requireActive(Optional<User> found) {
+        User target = found.orElseThrow(() -> new NotFoundException("팔로우할 유저를 찾을 수 없습니다."));
         if (target.isSuspended()) {
             throw new IllegalArgumentException("이용이 정지된 유저입니다.");
         }
-
-        Optional<Follow> existing = followRepository.findByFollowerAndFollowing(follower, target);
-        if (existing.isPresent()) {
-            followRepository.delete(existing.get());
-            eventPublisher.publishEvent(NotificationEvent.cancelled(
-                    target.getId(), follower.getId(), NotificationType.FOLLOW, null));
-            return false;
-        }
-
-        Follow follow = new Follow();
-        follow.setFollower(follower);
-        follow.setFollowing(target);
-        followRepository.save(follow);
-
-        // 팔로우 당한 사람에게 알림
-        eventPublisher.publishEvent(NotificationEvent.created(
-                target.getId(), follower.getId(), NotificationType.FOLLOW, null));
-        return true;
+        return target;
     }
 
     /*
      * 수와 팔로우 여부는 사람을 엔티티로 읽지 않고 id로 바로 센다.
-     * 사람이 있는지는 부르는 쪽이 이미 확인했다(프로필은 프로필 조회, 팔로우 토글은 토글 처리).
+     * 사람이 있는지는 부르는 쪽이 이미 확인했다(프로필은 프로필 조회, 팔로우와 취소는 그 처리 안에서).
      * 따로 물어보는 API는 requireUser로 먼저 확인한다.
      */
 

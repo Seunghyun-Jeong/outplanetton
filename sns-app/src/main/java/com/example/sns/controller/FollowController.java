@@ -9,9 +9,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,11 +23,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class FollowController {
     private final FollowService followService;
 
-    /** 팔로우 / 팔로우 취소 */
-    @PostMapping("/follow")
-    public ResponseEntity<?> toggleFollow(@PathVariable Long userId,
-                                          @AuthenticationPrincipal MyUserDetails user) {
-        boolean following = followService.toggleFollow(user.getUsername(), userId);
+    /** 팔로우와 취소를 나눠, 같은 요청이 여러 번 가도 결과가 같다 */
+    @PutMapping("/follow")
+    public ResponseEntity<?> follow(@PathVariable Long userId,
+                                    @AuthenticationPrincipal MyUserDetails user) {
+        followService.follow(user.getUserId(), userId);
+        return followResult(userId, true);
+    }
+
+    @DeleteMapping("/follow")
+    public ResponseEntity<?> unfollow(@PathVariable Long userId,
+                                      @AuthenticationPrincipal MyUserDetails user) {
+        followService.unfollow(user.getUserId(), userId);
+        return followResult(userId, false);
+    }
+
+    private ResponseEntity<?> followResult(Long userId, boolean following) {
         return ResponseEntity.ok(Map.of(
                 "following", following,
                 "followerCount", followService.countFollowers(userId)

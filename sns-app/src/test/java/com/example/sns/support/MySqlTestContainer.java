@@ -1,5 +1,6 @@
 package com.example.sns.support;
 
+import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
@@ -28,5 +29,15 @@ public final class MySqlTestContainer {
     public static String jdbcUrl(GenericContainer<?> mysql, String database) {
         return "jdbc:mysql://" + mysql.getHost() + ":" + mysql.getMappedPort(PORT)
                 + "/" + database + "?serverTimezone=UTC&characterEncoding=UTF-8";
+    }
+
+    /** 테스트 컨텍스트의 DB를 H2 대신 이 컨테이너로 바꾼다. @DynamicPropertySource에서 부른다 */
+    public static void useAsDataSource(DynamicPropertyRegistry registry, GenericContainer<?> mysql,
+                                       String database, String user, String password) {
+        mysql.start();
+        registry.add("spring.datasource.url", () -> jdbcUrl(mysql, database));
+        registry.add("spring.datasource.username", () -> user);
+        registry.add("spring.datasource.password", () -> password);
+        registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
     }
 }

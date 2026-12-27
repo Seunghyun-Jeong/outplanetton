@@ -4,8 +4,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -64,30 +65,48 @@ class FollowApiTest {
     }
 
     @Test
-    @DisplayName("로그인하지 않으면 팔로우할 수 없다")
+    @DisplayName("로그인하지 않으면 팔로우하거나 취소할 수 없다")
     void 비로그인_팔로우는_401() throws Exception {
-        mockMvc.perform(post("/api/users/{id}/follow", other.getId()))
+        mockMvc.perform(put("/api/users/{id}/follow", other.getId()))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/users/{id}/follow", other.getId()))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
-    @DisplayName("팔로우를 누르면 팔로우되고 다시 누르면 취소된다")
-    void 팔로우_토글() throws Exception {
-        mockMvc.perform(post("/api/users/{id}/follow", other.getId()).cookie(myCookie))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.following").value(true))
-                .andExpect(jsonPath("$.followerCount").value(1));
+    @DisplayName("팔로우와 취소는 같은 요청을 두 번 보내도 결과가 같다")
+    void 팔로우와_취소는_멱등() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(put("/api/users/{id}/follow", other.getId()).cookie(myCookie))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.following").value(true))
+                    .andExpect(jsonPath("$.followerCount").value(1));
+        }
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(delete("/api/users/{id}/follow", other.getId()).cookie(myCookie))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.following").value(false))
+                    .andExpect(jsonPath("$.followerCount").value(0));
+        }
+    }
 
-        mockMvc.perform(post("/api/users/{id}/follow", other.getId()).cookie(myCookie))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.following").value(false))
-                .andExpect(jsonPath("$.followerCount").value(0));
+    @Test
+    @DisplayName("정지된 상대는 팔로우도 취소도 400을 준다")
+    void 정지된_상대는_400() throws Exception {
+        other.setSuspendedUntil(LocalDateTime.now().plusDays(1));
+
+        mockMvc.perform(put("/api/users/{id}/follow", other.getId()).cookie(myCookie))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("이용이 정지된 유저입니다."));
+        mockMvc.perform(delete("/api/users/{id}/follow", other.getId()).cookie(myCookie))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("이용이 정지된 유저입니다."));
     }
 
     @Test
     @DisplayName("자기 자신을 팔로우하면 400을 준다")
     void 자기자신_팔로우는_400() throws Exception {
-        mockMvc.perform(post("/api/users/{id}/follow", me.getId()).cookie(myCookie))
+        mockMvc.perform(put("/api/users/{id}/follow", me.getId()).cookie(myCookie))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("자기 자신은 팔로우할 수 없습니다."));
     }
@@ -95,7 +114,7 @@ class FollowApiTest {
     @Test
     @DisplayName("팔로우하면 상대의 팔로워 목록에 내가 보인다")
     void 팔로워_목록에_보인다() throws Exception {
-        mockMvc.perform(post("/api/users/{id}/follow", other.getId()).cookie(myCookie));
+        mockMvc.perform(put("/api/users/{id}/follow", other.getId()).cookie(myCookie));
 
         mockMvc.perform(get("/api/users/{id}/followers", other.getId()))
                 .andExpect(status().isOk())
@@ -107,7 +126,7 @@ class FollowApiTest {
     void 팔로우_목록의_사진_주소() throws Exception {
         me.setProfileImageUrl("/uploads/me.png");
         other.setProfileImageUrl("/uploads/other.png");
-        mockMvc.perform(post("/api/users/{id}/follow", other.getId()).cookie(myCookie));
+        mockMvc.perform(put("/api/users/{id}/follow", other.getId()).cookie(myCookie));
 
         assertPhoto("followers", other, "http://img.test/uploads/me.png");
         assertPhoto("following", me, "http://img.test/uploads/other.png");
@@ -154,8 +173,12 @@ class FollowApiTest {
     @Test
     @DisplayName("팔로우하면 상대에게 가는 알림 생성 이벤트가, 취소하면 취소 이벤트가 나간다")
     void 팔로우_알림() throws Exception {
-        mockMvc.perform(post("/api/users/{id}/follow", other.getId()).cookie(myCookie));
-        mockMvc.perform(post("/api/users/{id}/follow", other.getId()).cookie(myCookie));
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(put("/api/users/{id}/follow", other.getId()).cookie(myCookie));
+        }
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(delete("/api/users/{id}/follow", other.getId()).cookie(myCookie));
+        }
 
         assertThat(events.stream(NotificationEvent.class))
                 .extracting(NotificationEvent::action, NotificationEvent::type,

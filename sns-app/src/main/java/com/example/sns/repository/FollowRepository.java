@@ -2,17 +2,15 @@ package com.example.sns.repository;
 
 import com.example.sns.dto.FollowUserDto;
 import com.example.sns.entity.Follow;
-import com.example.sns.entity.User;
 import java.time.LocalDateTime;
-import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface FollowRepository extends JpaRepository<Follow, Long> {
-    Optional<Follow> findByFollowerAndFollowing(User follower, User following);
     boolean existsByFollower_IdAndFollowing_Id(Long followerId, Long followingId);
 
     /** 내가 팔로우하는 수 */
@@ -20,6 +18,18 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
 
     /** 나를 팔로우하는 수 */
     long countByFollowing_Id(Long followingId);
+
+    /** 넣은 행 수를 돌려준다. 조회 후 저장하지 않는 이유는 PostLikeRepository.insertIgnore */
+    @Modifying
+    @Query(value = "INSERT IGNORE INTO follow (follower_id, following_id, followed_at) "
+            + "VALUES (:followerId, :followingId, :followedAt)", nativeQuery = true)
+    int insertIgnore(@Param("followerId") Long followerId, @Param("followingId") Long followingId,
+                     @Param("followedAt") LocalDateTime followedAt);
+
+    @Modifying
+    @Query("DELETE FROM Follow f WHERE f.follower.id = :followerId AND f.following.id = :followingId")
+    int deleteByFollowerIdAndFollowingId(@Param("followerId") Long followerId,
+                                         @Param("followingId") Long followingId);
 
 
     /*

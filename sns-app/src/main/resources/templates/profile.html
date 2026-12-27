@@ -333,8 +333,9 @@
             const userId = btn.getAttribute('data-user-id');
             btn.disabled = true;
             try {
+                // 누른 상태의 반대를 요청한다(PUT 팔로우, DELETE 취소)
                 const response = await fetch(`/api/users/${userId}/follow`, {
-                    method: 'POST',
+                    method: btn.getAttribute('data-following') === 'true' ? 'DELETE' : 'PUT',
                     credentials: 'include'
                 });
                 const data = await response.json();

@@ -126,7 +126,7 @@ class ErrorResponseApiTest {
     @Test
     @DisplayName("없는 유저를 팔로우하면 404를 준다")
     void 없는_유저_팔로우는_404() throws Exception {
-        mockMvc.perform(post("/api/users/{id}/follow", 없는_ID).cookie(authorCookie))
+        mockMvc.perform(put("/api/users/{id}/follow", 없는_ID).cookie(authorCookie))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("팔로우할 유저를 찾을 수 없습니다."));
     }
