@@ -19,6 +19,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -76,11 +77,14 @@ public class UserController {
     public ResponseEntity<Map<String, String>> login(@Valid @RequestBody UserLoginRequest request,
             HttpServletRequest httpRequest, HttpServletResponse response) {
         String ip = clientIpResolver.resolve(httpRequest);
-        Optional<User> userOpt = userRepository.findByUsername(request.getUsername());
-
+        // MySQL은 alice, Alice, alicé를 같은 회원으로 찾는다. 표기를 통일하지 않으면 표기를 바꿔 시도 제한을 피하거나
+        // 막히는 시점으로 아이디가 있는지 알아낼 수 있다
+        String username = request.getUsername().toLowerCase(Locale.ROOT);
+        Optional<User> userOpt = userRepository.findByUsername(username)
+                .filter(found -> found.getUsername().toLowerCase(Locale.ROOT).equals(username));
         Long userId = userOpt.map(User::getId).orElse(null);
 
-        LoginAttemptLimiter.Attempt attempt = loginAttemptLimiter.start(userId, request.getUsername(), ip);
+        LoginAttemptLimiter.Attempt attempt = loginAttemptLimiter.start(username, ip);
         if (attempt.blocked()) {
             // 막힌 요청은 해시 비교가 없어 빠르게 반복할 수 있다. 다 남기면 이력 테이블이 공격자 마음대로 커진다
             if (attempt.firstBlock()) {

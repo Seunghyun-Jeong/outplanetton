@@ -54,13 +54,13 @@ class LoginAttemptLimiterTest {
 
             for (int i = 0; i < 5; i++) {
                 LoginAttemptLimiter server = i % 2 == 0 ? one : two;
-                LoginAttemptLimiter.Attempt attempt = server.start(1L, "alice", IP);
+                LoginAttemptLimiter.Attempt attempt = server.start("alice", IP);
                 assertThat(attempt.blocked()).isFalse();
                 server.fail(attempt);
             }
 
-            assertThat(one.start(1L, "alice", IP).blockedBy()).isEqualTo(LoginHistory.Result.BLOCKED_ACCOUNT);
-            assertThat(two.start(1L, "alice", IP).blockedBy()).isEqualTo(LoginHistory.Result.BLOCKED_ACCOUNT);
+            assertThat(one.start("alice", IP).blockedBy()).isEqualTo(LoginHistory.Result.BLOCKED_ACCOUNT);
+            assertThat(two.start("alice", IP).blockedBy()).isEqualTo(LoginHistory.Result.BLOCKED_ACCOUNT);
         } finally {
             first.destroy();
             second.destroy();
@@ -73,9 +73,9 @@ class LoginAttemptLimiterTest {
         ExecutorService executor = Executors.newFixedThreadPool(80);
         try {
             List<Callable<Boolean>> tasks = new ArrayList<>();
-            for (long id = 1; id <= 80; id++) {
-                long userId = id;
-                tasks.add(() -> limiter.start(userId, "user" + userId, IP).blocked());
+            for (int i = 0; i < 80; i++) {
+                String username = "user" + i;
+                tasks.add(() -> limiter.start(username, IP).blocked());
             }
             List<Boolean> blocked = new ArrayList<>();
             for (Future<Boolean> future : executor.invokeAll(tasks)) {
@@ -89,19 +89,9 @@ class LoginAttemptLimiterTest {
     }
 
     @Test
-    @DisplayName("같은 회원이면 입력한 아이디 표기가 달라도 함께 센다")
-    void 회원_id로_센다() {
-        for (String typed : List.of("alice", "Alice", "ALICE", "alicé", "aLice")) {
-            limiter.fail(limiter.start(1L, typed, IP));
-        }
-
-        assertThat(limiter.start(1L, "alice", IP).blocked()).isTrue();
-    }
-
-    @Test
     @DisplayName("성공을 알리기 전에 키가 만료됐으면 키를 새로 만들지 않는다")
     void 만료된_키는_빼지_않는다() {
-        LoginAttemptLimiter.Attempt attempt = limiter.start(1L, "alice", IP);
+        LoginAttemptLimiter.Attempt attempt = limiter.start("alice", IP);
         LoginAttemptKeys.clear(redis);
 
         limiter.succeed(attempt);

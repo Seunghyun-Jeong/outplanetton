@@ -14,6 +14,7 @@ import com.example.sns.repository.LoginHistoryRepository;
 import com.example.sns.support.ConcurrentRequests;
 import com.example.sns.support.LoginAttemptKeys;
 import com.example.sns.support.TestUsers;
+import com.example.sns.util.Sha256;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -89,9 +90,9 @@ class LoginAttemptLimitTest {
     @Test
     @DisplayName("한도에 이르면 만료가 다시 10분이 되고, 막힌 동안 재시도해도 늘지 않으며, 만료되면 로그인된다")
     void 시간이_지나면_풀린다() throws Exception {
-        User user = testUsers.create("expiring");
+        testUsers.create("expiring");
         String ipKey = "login-attempt:ip:" + IP;
-        String pairKey = "login-attempt:pair:" + IP + ":" + user.getId();
+        String pairKey = "login-attempt:pair:" + IP + ":" + Sha256.hex("expiring");
 
         fail("expiring", IP, 4);
         shorten(ipKey, Duration.ofSeconds(60));
@@ -206,6 +207,31 @@ class LoginAttemptLimitTest {
 
             assertThat(describe(unknown)).isEqualTo(describe(existing));
         }
+    }
+
+    @Test
+    @DisplayName("대소문자를 바꿔 가며 틀려도 있는 아이디와 없는 아이디가 똑같이 함께 세어져 막힌다")
+    void 대소문자를_바꿔도_구분되지_않는다() throws Exception {
+        testUsers.create("mixed");
+        List<String> existing = List.of("mixed", "Mixed", "MIXED", "mIxed", "miXed", "mixEd");
+        List<String> unknown = List.of("ghost", "Ghost", "GHOST", "gHost", "ghOst", "ghoSt");
+
+        for (int i = 0; i < 6; i++) {
+            MockHttpServletResponse first = login(existing.get(i), WRONG, IP);
+            MockHttpServletResponse second = login(unknown.get(i), WRONG, OTHER_IP);
+
+            assertThat(first.getStatus()).isEqualTo(i < 5 ? 401 : 429);
+            assertThat(describe(second)).isEqualTo(describe(first));
+        }
+    }
+
+    @Test
+    @DisplayName("대문자로 입력해도 로그인되지만, 악센트가 붙은 표기는 다른 아이디로 본다")
+    void 같은_아이디로_보는_범위() throws Exception {
+        testUsers.create("accent");
+
+        assertThat(login("Accent", RIGHT, IP).getStatus()).isEqualTo(200);
+        assertThat(login("accént", RIGHT, IP).getStatus()).isEqualTo(401);
     }
 
     @Test

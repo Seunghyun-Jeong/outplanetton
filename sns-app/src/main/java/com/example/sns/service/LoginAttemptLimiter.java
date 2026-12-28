@@ -83,12 +83,15 @@ public class LoginAttemptLimiter {
         }
     }
 
-    /** 비밀번호를 확인하기 전에 부른다. 확인한 뒤에 세면 동시 요청이 모두 확인을 통과한다 */
-    public Attempt start(Long userId, String username, String ip) {
-        // 회원은 id로 센다. MySQL collation은 alice, Alice, alicé를 같은 회원으로 찾아 입력값으로 세면 한도를 피할 수 있다.
-        // 없는 아이디를 해시로 두는 이유: 아이디 입력란에 비밀번호를 넣는 사람이 있다
-        String account = userId != null ? userId.toString() : Sha256.hex(username);
-        List<String> keys = List.of("login-attempt:ip:" + ip, "login-attempt:pair:" + ip + ":" + account);
+    /**
+     * 비밀번호를 확인하기 전에 부른다. 확인한 뒤에 세면 동시 요청이 모두 확인을 통과한다.
+     *
+     * @param username 표기를 통일한 아이디. 없는 아이디도 같은 기준으로 세야 막히는 시점이 같다
+     */
+    public Attempt start(String username, String ip) {
+        // 해시로 두는 이유: 아이디 입력란에 비밀번호를 넣는 사람이 있다
+        List<String> keys = List.of("login-attempt:ip:" + ip,
+                "login-attempt:pair:" + ip + ":" + Sha256.hex(username));
         try {
             List<?> result = run(START, keys);
             int limited = ((Long) result.get(0)).intValue();
