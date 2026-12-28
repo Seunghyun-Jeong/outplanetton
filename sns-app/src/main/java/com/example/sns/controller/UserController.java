@@ -10,16 +10,20 @@ import com.example.sns.dto.UserUpdateRequestDto;
 import com.example.sns.entity.LoginHistory;
 import com.example.sns.entity.User;
 import com.example.sns.repository.UserRepository;
+import com.example.sns.service.LoginAttemptLimiter;
 import com.example.sns.service.LoginHistoryService;
 import com.example.sns.service.RefreshTokenService;
 import com.example.sns.service.UserService;
 import com.example.sns.util.DateTimeDisplay;
+import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -48,6 +52,15 @@ public class UserController {
     private final RefreshTokenService refreshTokenService;
     private final LoginHistoryService loginHistoryService;
     private final ClientIpResolver clientIpResolver;
+    private final LoginAttemptLimiter loginAttemptLimiter;
+
+    // 없는 아이디도 해시를 한 번 비교해, 응답 시간으로 가입 여부를 알 수 없게 한다
+    private String unknownUserHash;
+
+    @PostConstruct
+    void encodeUnknownUserHash() {
+        unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
+    }
 
     @PostMapping("/signup")
     public ResponseEntity<Map<String, String>> signUp(@ModelAttribute @Valid UserSignUpRequest request) {
@@ -60,17 +73,35 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, String>> login(@RequestBody UserLoginRequest request,
+    public ResponseEntity<Map<String, String>> login(@Valid @RequestBody UserLoginRequest request,
             HttpServletRequest httpRequest, HttpServletResponse response) {
         String ip = clientIpResolver.resolve(httpRequest);
         Optional<User> userOpt = userRepository.findByUsername(request.getUsername());
 
-        if (userOpt.isEmpty() || !passwordEncoder.matches(request.getPassword(), userOpt.get().getPassword())) {
-            loginHistoryService.record(userOpt.map(User::getId).orElse(null),
+        Long userId = userOpt.map(User::getId).orElse(null);
+
+        LoginAttemptLimiter.Attempt attempt = loginAttemptLimiter.start(userId, request.getUsername(), ip);
+        if (attempt.blocked()) {
+            // 막힌 요청은 해시 비교가 없어 빠르게 반복할 수 있다. 다 남기면 이력 테이블이 공격자 마음대로 커진다
+            if (attempt.firstBlock()) {
+                loginHistoryService.record(userId, attempt.blockedBy(), ip);
+            }
+            long minutes = Math.ceilDiv(attempt.retryAfterSeconds(), 60L);
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(attempt.retryAfterSeconds()))
+                    .body(Map.of("message", "로그인 시도가 많습니다. " + minutes + "분 뒤에 다시 시도해 주세요."));
+        }
+
+        boolean passwordMatches = passwordEncoder.matches(request.getPassword(),
+                userOpt.map(User::getPassword).orElse(unknownUserHash));
+        if (userOpt.isEmpty() || !passwordMatches) {
+            loginAttemptLimiter.fail(attempt);
+            loginHistoryService.record(userId,
                     userOpt.isPresent() ? LoginHistory.Result.WRONG_PASSWORD : LoginHistory.Result.UNKNOWN_USERNAME, ip);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("message", "아이디 또는 비밀번호를 잘못 입력하셨습니다."));
         }
+        loginAttemptLimiter.succeed(attempt);
         User user = userOpt.get();
 
         if (user.isSuspended()) {

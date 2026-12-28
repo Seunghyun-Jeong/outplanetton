@@ -15,7 +15,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 로그인 시도 한 번당 한 행. 비밀번호와 토큰은 남기지 않고, 없는 아이디로 온 시도는 입력값도 남기지 않는다
+ * 로그인 시도 한 번당 한 행(시도 제한에 막힌 것은 첫 번째만). 비밀번호와 토큰은 남기지 않고, 없는 아이디로 온 시도는 입력값도 남기지 않는다
  * (아이디 칸에 비밀번호를 잘못 넣는 경우가 있다).
  */
 @Entity
@@ -26,7 +26,9 @@ import lombok.NoArgsConstructor;
 public class LoginHistory {
 
     public enum Result {
-        SUCCESS, WRONG_PASSWORD, UNKNOWN_USERNAME, SUSPENDED
+        SUCCESS, WRONG_PASSWORD, UNKNOWN_USERNAME, SUSPENDED,
+        /** 시도 제한에 걸림. 막힌 뒤 첫 시도만 남긴다 */
+        BLOCKED_ACCOUNT, BLOCKED_IP
     }
 
     @Id

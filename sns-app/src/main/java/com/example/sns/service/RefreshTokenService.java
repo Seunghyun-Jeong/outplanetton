@@ -3,9 +3,7 @@ package com.example.sns.service;
 import com.example.sns.entity.RefreshToken;
 import com.example.sns.entity.User;
 import com.example.sns.repository.RefreshTokenRepository;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import com.example.sns.util.Sha256;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -50,7 +48,7 @@ public class RefreshTokenService {
         String raw = generateToken();
 
         refreshTokenRepository.save(RefreshToken.builder()
-                .tokenHash(hash(raw))
+                .tokenHash(Sha256.hex(raw))
                 .user(user)
                 .familyId(UUID.randomUUID().toString())
                 .expiresAt(now.plus(VALIDITY))
@@ -102,7 +100,7 @@ public class RefreshTokenService {
         // 만료 시각은 처음 로그인할 때 정한 것을 그대로 이어받는다.
         // 회전할 때마다 수명을 늘리면 토큰이 새어나갔을 때 공격자가 무한히 연장할 수 있다.
         refreshTokenRepository.save(RefreshToken.builder()
-                .tokenHash(hash(rotated))
+                .tokenHash(Sha256.hex(rotated))
                 .user(token.getUser())
                 .familyId(token.getFamilyId())     // 같은 로그인에서 이어진 것이므로 묶음을 그대로 물려받는다
                 .expiresAt(token.getExpiresAt())
@@ -123,7 +121,7 @@ public class RefreshTokenService {
             return Optional.empty();
         }
 
-        Optional<RefreshToken> found = refreshTokenRepository.findByTokenHash(hash(rawToken));
+        Optional<RefreshToken> found = refreshTokenRepository.findByTokenHash(Sha256.hex(rawToken));
         if (found.isEmpty()) {
             return Optional.empty();
         }
@@ -154,7 +152,7 @@ public class RefreshTokenService {
         if (rawToken == null || rawToken.isBlank()) {
             return;
         }
-        refreshTokenRepository.findByTokenHash(hash(rawToken))
+        refreshTokenRepository.findByTokenHash(Sha256.hex(rawToken))
                 .ifPresent(token -> refreshTokenRepository.deleteByFamilyId(token.getFamilyId()));
     }
 
@@ -170,22 +168,5 @@ public class RefreshTokenService {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
-    /** 원문 대신 저장할 값. 같은 입력에 같은 결과가 나와야 조회할 수 있다 */
-    private String hash(String raw) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(raw.getBytes(StandardCharsets.UTF_8));
-
-            StringBuilder hex = new StringBuilder(digest.length * 2);
-            for (byte b : digest) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
-        } catch (NoSuchAlgorithmException e) {
-            // SHA-256은 모든 자바 구현이 제공하므로 여기로 올 일은 없다
-            throw new IllegalStateException("SHA-256을 사용할 수 없습니다.", e);
-        }
     }
 }

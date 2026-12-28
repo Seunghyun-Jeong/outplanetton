@@ -14,6 +14,7 @@ import com.example.sns.repository.LoginHistoryRepository;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.LoginHistoryService;
 import com.example.sns.service.UserService;
+import com.example.sns.support.LoginAttemptKeys;
 import com.example.sns.support.TestUsers;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -26,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.annotation.DirtiesContext;
@@ -63,9 +65,13 @@ class LoginHistoryTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private StringRedisTemplate redis;
+
     @BeforeEach
     void 이력_비우기() {
         loginHistoryRepository.deleteAll();
+        LoginAttemptKeys.clear(redis);
     }
 
     @Test
