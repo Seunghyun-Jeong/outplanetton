@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -52,6 +53,7 @@ class DmAuthTest {
                 post("/api/chats/1/read"), put("/api/chats/messages/1"), delete("/api/chats/messages/1"))) {
             mockMvc.perform(request)
                     .andExpect(status().isUnauthorized())
+                    .andExpect(header().exists("X-Request-Id"))
                     .andExpect(jsonPath("$.message").value("로그인이 필요합니다."));
         }
     }

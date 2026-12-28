@@ -24,6 +24,10 @@ kind: NginxProxy
 metadata:
   name: sns
 spec:
+  # 접속 로그. 형식과 이유는 nginx.conf의 log_format
+  logging:
+    accessLog:
+      format: '$time_iso8601 $request_id $remote_addr $request_method "$uri" $status $body_bytes_sent $request_time "$upstream_addr" "$upstream_response_time" "$http_user_agent"'
   kubernetes:
     service:
       type: NodePort
@@ -72,6 +76,12 @@ spec:
         - path:
             type: PathPrefix
             value: /
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.nginx.org
+            kind: SnippetsFilter
+            name: request-id
       backendRefs:
         - name: sns-app
           port: 8080
@@ -101,6 +111,11 @@ spec:
           requestHeaderModifier:
             remove:
               - Cookie
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.nginx.org
+            kind: SnippetsFilter
+            name: request-id
       backendRefs:
         - name: sns-app
           port: 8080
@@ -127,7 +142,17 @@ spec:
     - context: http.server.location
       value: return 404;
 ---
-# DM 앱에 액세스 쿠키만 넘긴다. 이유는 nginx.conf의 주석
+# 앱으로 가는 rule은 요청 ID를 항상 덮어쓴다(nginx.conf와 같은 규칙). /api/chats는 access-cookie-only에 함께 적는다
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsFilter
+metadata:
+  name: request-id
+spec:
+  snippets:
+    - context: http.server.location
+      value: proxy_set_header X-Request-Id $request_id;
+---
+# DM 앱에 액세스 쿠키만 넘기고 요청 ID를 덮어쓴다. 이유는 nginx.conf의 주석
 apiVersion: gateway.nginx.org/v1alpha1
 kind: SnippetsFilter
 metadata:
@@ -135,7 +160,9 @@ metadata:
 spec:
   snippets:
     - context: http.server.location
-      value: proxy_set_header Cookie "JWT_TOKEN=$cookie_JWT_TOKEN";
+      value: |
+        proxy_set_header Cookie "JWT_TOKEN=$cookie_JWT_TOKEN";
+        proxy_set_header X-Request-Id $request_id;
 ---
 # 기본값(1MB)이면 본 앱이 받는 사진도 413이 된다(nginx.conf의 client_max_body_size와 같은 값)
 apiVersion: gateway.nginx.org/v1alpha1

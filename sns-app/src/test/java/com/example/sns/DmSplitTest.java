@@ -228,7 +228,6 @@ class DmSplitTest {
                 "JWT_PUBLIC_KEY", publicKey,
                 "SPRING_KAFKA_BOOTSTRAP_SERVERS", embeddedKafka.getBrokersAsString(),
                 "SPRING_DATA_REDIS_HOST", environment.getRequiredProperty("spring.data.redis.host"),
-                "SPRING_DATA_REDIS_PORT", environment.getRequiredProperty("spring.data.redis.port"),
-                "SPRING_JPA_SHOW_SQL", "false"));
+                "SPRING_DATA_REDIS_PORT", environment.getRequiredProperty("spring.data.redis.port")));
     }
 }

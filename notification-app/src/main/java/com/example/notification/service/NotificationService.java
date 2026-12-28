@@ -22,17 +22,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
@@ -46,10 +45,10 @@ public class NotificationService {
     /** 드롭다운에 보여줄 최근 알림 개수 */
     private static final int RECENT_SIZE = 20;
 
-    /** 알림 이벤트 한 건을 반영한다. 규칙은 applyAll에 있다 */
+    /** 알림 이벤트 한 건을 반영한다. 규칙과 반환값은 applyAll에 있다 */
     @Transactional
-    public void apply(NotificationEvent event) {
-        applyAll(List.of(event));
+    public Optional<ConsumeResult> apply(NotificationEvent event) {
+        return applyAll(List.of(event)).get(0);
     }
 
     /**
@@ -67,25 +66,30 @@ public class NotificationService {
      *
      * 삭제 이벤트에서 배치를 나눈다. 벌크 DELETE가 영속성 컨텍스트를 비워서, 미리 조회한 엔티티가 detach되고
      * 그 뒤의 변경은 저장되지 않기 때문이다. 그래서 삭제 뒤의 이벤트는 다시 조회해서 반영한다.
+     *
+     * 이벤트 순서대로 결과를 돌려준다. 비어 있으면 반영한 것이고, 값이 있으면 넘긴 이유다. 롤백될 수 있어 여기서
+     * 로그를 찍지 않고, 커밋 뒤에 부른 쪽이 찍는다.
      */
     @Transactional
-    public void applyAll(List<NotificationEvent> events) {
+    public List<Optional<ConsumeResult>> applyAll(List<NotificationEvent> events) {
+        List<Optional<ConsumeResult>> results = new ArrayList<>(events.size());
         int from = 0;
         for (int i = 0; i < events.size(); i++) {
             if (events.get(i).action() == NotificationEvent.Action.TARGET_DELETED) {
-                applyUntilDeletion(events.subList(from, i));
-                applyTargetDeleted(events.get(i));
+                applyUntilDeletion(events.subList(from, i), results);
+                results.add(applyTargetDeleted(events.get(i)));
                 from = i + 1;
             }
         }
-        applyUntilDeletion(events.subList(from, events.size()));
+        applyUntilDeletion(events.subList(from, events.size()), results);
+        return results;
     }
 
     /**
      * 삭제 이벤트가 없는 구간을 반영한다. 필요한 것을 한 번씩만 조회해 두고, 앞 이벤트가 바꾼 것을 뒤 이벤트가 보도록
      * 메모리에서 이어서 판단한다. 쓰기는 판단이 끝난 뒤에 모아서 한다.
      */
-    private void applyUntilDeletion(List<NotificationEvent> events) {
+    private void applyUntilDeletion(List<NotificationEvent> events, List<Optional<ConsumeResult>> results) {
         if (events.isEmpty()) {
             return;
         }
@@ -96,20 +100,21 @@ public class NotificationService {
 
         for (NotificationEvent event : events) {
             if (!loaded.processedIds().add(event.eventId())) {
-                skip(ConsumeResult.DUPLICATE, event);
+                results.add(skip(ConsumeResult.DUPLICATE));
                 continue;
             }
             processed.add(new ProcessedNotificationEvent(event.eventId()));
 
             if (event.action() == NotificationEvent.Action.CREATE
                     && deletedKeysOf(event).anyMatch(loaded.deletedKeys()::contains)) {
-                skip(ConsumeResult.SKIPPED, event);
+                results.add(skip(ConsumeResult.SKIPPED));
                 continue;
             }
             if (event.type().isCancellable() && !recordLatestAction(event, loaded.latestActions(), newActions)) {
-                skip(ConsumeResult.STALE, event);
+                results.add(skip(ConsumeResult.STALE));
                 continue;
             }
+            results.add(Optional.empty());
             if (!concernsOther(event)) {
                 continue;
             }
@@ -174,13 +179,13 @@ public class NotificationService {
         return new Loaded(processedIds, deletedKeys, latestActions, notifications);
     }
 
-    private void applyTargetDeleted(NotificationEvent event) {
+    private Optional<ConsumeResult> applyTargetDeleted(NotificationEvent event) {
         if (processedEventRepository.existsById(event.eventId())) {
-            skip(ConsumeResult.DUPLICATE, event);
-            return;
+            return skip(ConsumeResult.DUPLICATE);
         }
         processedEventRepository.save(new ProcessedNotificationEvent(event.eventId()));
         removeTargetNotifications(event.deletedTarget());
+        return Optional.empty();
     }
 
     /**
@@ -206,10 +211,10 @@ public class NotificationService {
         unreadRecipients.forEach(recipientId -> pushPublisher.notificationBadge(recipientId, null));
     }
 
-    private void skip(ConsumeResult result, NotificationEvent event) {
+    private Optional<ConsumeResult> skip(ConsumeResult result) {
         // 배치가 롤백되면 한 건씩 다시 반영하므로 커밋 전에 세면 두 번 센다
         AfterCommit.run(() -> deliveryMetrics.consumed(result));
-        log.info("알림 이벤트 {}를 반영하지 않고 넘긴다({}): {} {}", event.eventId(), result, event.type(), event.action());
+        return Optional.of(result);
     }
 
     /** 이 중 하나라도 지워졌으면 알림을 만들지 않는다 */

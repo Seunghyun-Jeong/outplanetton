@@ -24,7 +24,9 @@ configMapGenerator:
       - JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=40
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=host.minikube.internal:19092
       - SPRING_DATA_REDIS_HOST=host.minikube.internal
-      - SPRING_JPA_SHOW_SQL=false
+      # 컨테이너 사용자는 /app에 쓸 수 없어 로그 파일이 오류 없이 만들어지지 않는다. 빈 값으로 꺼서 콘솔로만 내보낸다
+      - LOGGING_FILE_NAME=
+      - LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs
   - name: sns-app-config
     literals:
       - SPRING_DATASOURCE_URL=jdbc:mysql://host.minikube.internal:3307/sns_check?serverTimezone=UTC&characterEncoding=UTF-8

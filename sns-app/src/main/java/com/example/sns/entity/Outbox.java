@@ -67,6 +67,10 @@ public class Outbox {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
+    /** 이 이벤트를 만든 요청의 ID. 릴레이는 다른 스레드라 MDC로 이어지지 않아 행에 적는다. 요청 밖에서 생겼으면 null */
+    @Column(length = 32)
+    private String requestId;
+
     private LocalDateTime processedAt;
 
     private int attempts;
@@ -77,12 +81,14 @@ public class Outbox {
     @Column(length = MAX_ERROR_LENGTH)
     private String lastError;
 
-    public Outbox(String topic, String eventId, Long messageKey, String payload, LocalDateTime createdAt) {
+    public Outbox(String topic, String eventId, Long messageKey, String payload, LocalDateTime createdAt,
+                  String requestId) {
         this.topic = topic;
         this.eventId = eventId;
         this.messageKey = messageKey;
         this.payload = payload;
         this.createdAt = createdAt;
+        this.requestId = requestId;
     }
 
     /** 실패를 한 번 센다. 상한에 닿으면 실패로 확정하고 true를 돌려준다 */

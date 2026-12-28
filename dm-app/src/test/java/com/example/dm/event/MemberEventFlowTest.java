@@ -10,12 +10,15 @@ import com.example.dm.repository.DmMemberRepository;
 import com.example.dm.service.ChatService;
 import com.example.dm.support.TestMembers;
 import com.example.messages.json.EventJson;
+import com.example.messages.logging.LogCapture;
 import com.example.messages.member.MemberEvent;
 import com.example.messages.member.MemberTopic;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,6 +92,32 @@ class MemberEventFlowTest {
             embeddedKafka.consumeFromAnEmbeddedTopic(consumer, MemberTopic.DLT);
             ConsumerRecord<String, String> dead = KafkaTestUtils.getSingleRecord(consumer, MemberTopic.DLT, WAIT);
             assertThat(Map.entry(dead.partition(), dead.value())).isEqualTo(Map.entry(2, "not json"));
+        }
+    }
+
+    @Test
+    @DisplayName("회원 이벤트의 결과 로그에 요청 ID가 붙고, 다음 이벤트에는 남지 않는다")
+    void 결과_로그에_요청_ID() {
+        MemberEvent joined = MemberEvent.of(5000L, 0, "traced", null, null);
+        // 같은 키라 같은 파티션, 같은 스레드에서 이어서 처리된다
+        MemberEvent again = MemberEvent.of(5000L, 0, "traced", null, null);
+        ProducerRecord<String, String> record = new ProducerRecord<>(
+                MemberTopic.NAME, "5000", eventJson.write(joined));
+        record.headers().add("X-Request-Id", "a".repeat(32).getBytes(StandardCharsets.UTF_8));
+
+        try (LogCapture logs = LogCapture.capture()) {
+            kafkaTemplate.send(record);
+            send(again);
+
+            await().atMost(WAIT).untilAsserted(() -> assertThat(logs.containing(again.eventId())).isNotEmpty());
+            assertThat(logs.containing(joined.eventId())).singleElement().satisfies(event -> {
+                assertThat(LogCapture.requestId(event)).isEqualTo("a".repeat(32));
+                assertThat(event.getFormattedMessage()).endsWith("결과=반영").doesNotContain("traced");
+            });
+            assertThat(logs.containing(again.eventId())).singleElement().satisfies(event -> {
+                assertThat(LogCapture.requestId(event)).isNull();
+                assertThat(event.getFormattedMessage()).contains("결과=넘김");
+            });
         }
     }
 

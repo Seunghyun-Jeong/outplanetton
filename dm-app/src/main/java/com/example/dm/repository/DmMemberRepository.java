@@ -17,7 +17,7 @@ public interface DmMemberRepository extends JpaRepository<DmMember, Long> {
     @Query("UPDATE DmMember m SET m.version = :version, m.username = :username, "
             + "m.profileImageUrl = :profileImageUrl, m.suspendedUntil = :suspendedUntil "
             + "WHERE m.id = :id AND m.version < :version AND m.withdrawn = false")
-    void updateIfNewer(@Param("id") Long id, @Param("version") long version, @Param("username") String username,
+    int updateIfNewer(@Param("id") Long id, @Param("version") long version, @Param("username") String username,
                        @Param("profileImageUrl") String profileImageUrl,
                        @Param("suspendedUntil") LocalDateTime suspendedUntil);
 
@@ -25,5 +25,5 @@ public interface DmMemberRepository extends JpaRepository<DmMember, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE DmMember m SET m.version = :version, m.username = null, m.profileImageUrl = null, "
             + "m.suspendedUntil = null, m.withdrawn = true WHERE m.id = :id AND m.withdrawn = false")
-    void withdraw(@Param("id") Long id, @Param("version") long version);
+    int withdraw(@Param("id") Long id, @Param("version") long version);
 }

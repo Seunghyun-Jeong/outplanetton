@@ -1,17 +1,21 @@
 package com.example.notification.event;
 
 import com.example.messages.json.EventJson;
+import com.example.messages.logging.RequestId;
 import com.example.messages.notification.NotificationDeliveryMetrics;
+import com.example.messages.notification.NotificationDeliveryMetrics.ConsumeResult;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationTopic;
 import com.example.notification.service.NotificationService;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.TopicPartition;
+import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.listener.BatchListenerFailedException;
 import org.springframework.stereotype.Component;
@@ -22,6 +26,8 @@ import org.springframework.stereotype.Component;
  * 같은 받는 사람의 이벤트는 같은 파티션에 들어오고, 한 파티션은 소비자 하나가 차례대로 읽으므로 순서가 지켜진다.
  * 서버가 여러 대면 같은 groupId의 소비자끼리 파티션을 나눠 맡는다. groupId는 본 앱이 소비하던 때의 값 그대로라,
  * 앱을 나눠 배포하는 순간 Kafka에 남아 있던 이벤트를 이어서 읽는다. 릴레이와 달리 ShedLock이 필요 없다.
+ *
+ * 이벤트마다 결과를 한 줄 남기고, 그 줄에는 그 이벤트를 만든 요청의 ID(Kafka 헤더)를 붙인다. 이벤트 내용은 남기지 않는다.
  *
  * 받은 배치는 한 트랜잭션으로 반영한다(applyAll). 실패하면 통째로 롤백되므로 앞에서부터 한 건씩 다시 반영해
  * 문제인 건을 찾고 BatchListenerFailedException으로 알린다. 그러면 에러 핸들러가 앞 건의 오프셋은 커밋하고 그 건부터
@@ -52,8 +58,14 @@ public class NotificationEventConsumer {
         // 한 건이면 배치 반영이 실패했을 때 같은 일을 두 번 하게 되므로 바로 건별로 반영한다
         if (records.size() > 1) {
             try {
-                notificationService.applyAll(records.stream().map(this::read).toList());
+                List<NotificationEvent> events = records.stream().map(this::read).toList();
+                List<Optional<ConsumeResult>> results = notificationService.applyAll(events);
                 records.forEach(this::countRetry);
+                for (int i = 0; i < records.size(); i++) {
+                    try (MDC.MDCCloseable ignored = putMdc(records.get(i))) {
+                        logResult(events.get(i), results.get(i));
+                    }
+                }
                 return;
             } catch (RuntimeException e) {
                 log.warn("알림 이벤트 {}건의 배치 반영에 실패해 한 건씩 다시 반영한다: {}", records.size(), e.toString());
@@ -61,14 +73,35 @@ public class NotificationEventConsumer {
         }
         for (ConsumerRecord<String, String> record : records) {
             countRetry(record);
-            try {
-                notificationService.apply(read(record));
-            } catch (RuntimeException e) {
-                failedOffsets.put(partitionOf(record), record.offset());
-                // DLT의 예외 메시지 헤더에는 이 메시지만 남으므로 원인을 붙인다
-                throw new BatchListenerFailedException("알림 이벤트를 반영하지 못했다: " + e.getMessage(), e, record);
+            try (MDC.MDCCloseable ignored = putMdc(record)) {
+                try {
+                    NotificationEvent event = read(record);
+                    logResult(event, notificationService.apply(event));
+                } catch (RuntimeException e) {
+                    failedOffsets.put(partitionOf(record), record.offset());
+                    // 에러 핸들러의 로그는 MDC를 비운 뒤에 찍히므로 요청 ID로 찾을 수 있게 여기서도 남긴다
+                    log.warn("알림 이벤트를 반영하지 못했다: partition={}, offset={}", record.partition(), record.offset(), e);
+                    // DLT의 예외 메시지 헤더에는 이 메시지만 남으므로 원인을 붙인다
+                    throw new BatchListenerFailedException("알림 이벤트를 반영하지 못했다: " + e.getMessage(), e, record);
+                }
             }
         }
+    }
+
+    private static MDC.MDCCloseable putMdc(ConsumerRecord<String, String> record) {
+        return RequestId.putMdc(RequestId.read(record.headers()));
+    }
+
+    private static void logResult(NotificationEvent event, Optional<ConsumeResult> skipped) {
+        String kind = event.action() == NotificationEvent.Action.TARGET_DELETED
+                ? event.action() + " " + event.deletedTarget().kind()
+                : event.action() + " " + event.type();
+        String result = skipped.map(reason -> "넘김(" + switch (reason) {
+            case DUPLICATE -> "이미 처리한 이벤트";
+            case STALE -> "더 최근 행동이 이미 반영됨";
+            case SKIPPED -> "대상이 삭제됨";
+        } + ")").orElse("반영");
+        log.info("알림 이벤트 처리: eventId={}, 종류={}, 결과={}", event.eventId(), kind, result);
     }
 
     private NotificationEvent read(ConsumerRecord<String, String> record) {

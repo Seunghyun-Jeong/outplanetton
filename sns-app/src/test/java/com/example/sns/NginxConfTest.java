@@ -1,7 +1,10 @@
 package com.example.sns;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
+import static org.awaitility.Awaitility.await;
 
 import java.io.IOException;
 import java.net.Socket;
@@ -15,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
+import org.testcontainers.containers.output.OutputFrame;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.utility.MountableFile;
@@ -39,6 +43,7 @@ class NginxConfTest {
                 add_header X-App main always;
                 add_header X-Uri $request_uri always;
                 add_header X-Cookie $http_cookie always;
+                add_header X-Seen-Request-Id $http_x_request_id always;
                 location / { return 200; }
             }
             server {
@@ -46,6 +51,7 @@ class NginxConfTest {
                 add_header X-App dm always;
                 add_header X-Uri $request_uri always;
                 add_header X-Cookie $http_cookie always;
+                add_header X-Seen-Request-Id $http_x_request_id always;
                 location / { return 200; }
             }
             """;
@@ -125,6 +131,33 @@ class NginxConfTest {
                 .containsEntry("X-App", "dm").containsEntry("X-Cookie", "JWT_TOKEN=access");
     }
 
+    @Test
+    @DisplayName("앱으로 넘기는 모든 location은 브라우저가 보낸 X-Request-Id를 덮어쓴다")
+    void 요청_ID를_덮어쓴다() throws IOException {
+        for (Response response : List.of(send("GET", PHOTO_HOST, "/uploads/a.png"),
+                send("GET", SERVICE_HOST, "/api/chats"), send("GET", SERVICE_HOST, "/"))) {
+            assertThat(response.headers().get("X-Seen-Request-Id")).matches("[0-9a-f]{32}");
+        }
+    }
+
+    @Test
+    @DisplayName("접속 로그는 요청마다 한 줄이고 요청 ID가 있으며 쿼리 문자열이 남지 않는다")
+    void 접속_로그() throws IOException {
+        for (String host : List.of(SERVICE_HOST, PHOTO_HOST)) {
+            String path = "/uploads/log-" + host.hashCode();
+            String id = send("GET", host, path + "?q=secret-query").headers().get("X-Seen-Request-Id");
+
+            // 로그는 응답보다 늦게 도착할 수 있다
+            await().untilAsserted(() -> assertThat(FRONT.getLogs(OutputFrame.OutputType.STDOUT).lines()
+                    .filter(line -> line.contains(path)))
+                    .singleElement(as(STRING))
+                    // 서비스 호스트는 /uploads/를 앱에 넘기지 않아 ID를 되돌려받지 못한다
+                    .containsPattern(" " + (id != null ? id : "[0-9a-f]{32}") + " ")
+                    .contains("GET \"" + path + "\" ")
+                    .doesNotContain("secret-"));
+        }
+    }
+
     /** 앱에 넘기지 않고 앞단에서 404로 끝나야 한다 */
     private void assertBlocked(String method, String host, String path) throws IOException {
         Response response = send(method, host, path);
@@ -139,6 +172,8 @@ class NginxConfTest {
             socket.getOutputStream().write((method + " " + path + " HTTP/1.1\r\n"
                     + "Host: " + host + "\r\n"
                     + "Cookie: " + COOKIES + "\r\n"
+                    + "X-Request-Id: from-browser\r\n"
+                    + "Referer: http://localhost:8000/?q=secret-referer\r\n"
                     + "Content-Length: 0\r\n"
                     + "Connection: close\r\n\r\n").getBytes(UTF_8));
             String[] head = new String(socket.getInputStream().readAllBytes(), UTF_8).split("\r\n\r\n", 2)[0]

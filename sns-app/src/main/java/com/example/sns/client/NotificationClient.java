@@ -1,5 +1,6 @@
 package com.example.sns.client;
 
+import com.example.messages.logging.RequestId;
 import com.example.messages.notification.NotificationApiPaths;
 import com.example.messages.notification.NotificationItem;
 import com.example.messages.notification.UnreadCountResponse;
@@ -37,7 +38,15 @@ public class NotificationClient {
                 .connectTimeout(connectTimeout)
                 .build());
         requestFactory.setReadTimeout(readTimeout);
-        this.restClient = builder.baseUrl(baseUrl).requestFactory(requestFactory).build();
+        this.restClient = builder.baseUrl(baseUrl).requestFactory(requestFactory)
+                // 배지 스레드처럼 요청 밖에서 부르면 ID가 없다. 헤더를 붙이지 않고 알림 앱이 새로 만들게 둔다
+                .requestInitializer(request -> {
+                    String requestId = RequestId.current();
+                    if (requestId != null) {
+                        request.getHeaders().set(RequestId.HEADER, requestId);
+                    }
+                })
+                .build();
     }
 
     /** 최근 알림. 최신순 */

@@ -3,8 +3,8 @@ package com.example.sns.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -41,6 +41,7 @@ import net.javacrumbs.shedlock.core.LockProvider;
 import net.javacrumbs.shedlock.core.SimpleLock;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.TimeoutException;
@@ -186,7 +187,7 @@ class NotificationOutboxTest {
             NotificationEvent event = NotificationEvent.created(
                     author.getId(), liker.getId(), NotificationType.POST_LIKE, postId);
             return new Outbox(NotificationTopic.NAME, event.eventId(), author.getId(), eventJson.write(event),
-                    event.occurredAt());
+                    event.occurredAt(), null);
         }).toList());
 
         relay.relayBacklog();
@@ -247,7 +248,7 @@ class NotificationOutboxTest {
     void 브로커_장애는_횟수를_세지_않고_다시_보낸다() {
         // 브로커가 꺼져 있으면 KafkaTemplate은 실패한 결과를 돌려주지 않고 이렇게 던진다(실제 브로커를 끄고 확인한 모양)
         doThrow(new KafkaException("Send failed", new TimeoutException("Topic notification-events not present in metadata after 5000 ms.")))
-                .when(kafkaTemplate).send(anyString(), anyString(), anyString());
+                .when(kafkaTemplate).send(any(ProducerRecord.class));
 
         postLikeService.like(post.getId(), liker.getUsername());
         for (int i = 0; i < 10; i++) {
@@ -268,7 +269,7 @@ class NotificationOutboxTest {
     @Test
     @DisplayName("줄 자체가 문제인 실패는 상한만큼 세고 실패로 확정해 더 보내지 않는다")
     void 줄_문제는_상한을_넘으면_실패로_확정한다() {
-        doReturn(failed(new RecordTooLargeException("메시지가 너무 큼"))).when(kafkaTemplate).send(anyString(), anyString(), anyString());
+        doReturn(failed(new RecordTooLargeException("메시지가 너무 큼"))).when(kafkaTemplate).send(any(ProducerRecord.class));
         postLikeService.like(post.getId(), liker.getUsername());
 
         for (int i = 0; i < 10; i++) {
@@ -289,7 +290,9 @@ class NotificationOutboxTest {
             throw new TimeoutException("일시 장애");
         }, CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS));
         doReturn(lateFailure).doCallRealMethod()
-                .when(kafkaTemplate).send(eq(NotificationTopic.NAME), eq(author.getId().toString()), anyString());
+                .when(kafkaTemplate).send(argThat((ProducerRecord<String, String> record) -> record != null
+                        && record.topic().equals(NotificationTopic.NAME)
+                        && record.key().equals(author.getId().toString())));
 
         postLikeService.like(post.getId(), liker.getUsername());       // author: 좋아요 (실패)
         postLikeService.unlike(post.getId(), liker.getUsername());     // author: 취소 (Kafka에 들어감)

@@ -41,6 +41,11 @@ public class AppProcess {
         return "http://127.0.0.1:" + port;
     }
 
+    /** 앱이 운영 설정의 상대 경로로 파일 로그를 남기는 곳 */
+    public Path logFile(String applicationName) {
+        return directory.resolve("logs").resolve(applicationName + "-" + port + ".json");
+    }
+
     /** 띄우고 health가 UP이 될 때까지 기다린다 */
     public void start(Map<String, String> environment) throws IOException {
         if (directory == null) {

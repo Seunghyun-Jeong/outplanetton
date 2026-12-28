@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.messages.logging.LogCapture;
 import com.example.messages.member.MemberEvent;
 import com.example.dm.entity.DmMember;
 import com.example.dm.repository.DmMemberRepository;
@@ -81,6 +82,20 @@ class ChatApiTest {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"id\":(\\d+)").matcher(body);
         m.find();
         return Long.valueOf(m.group(1));
+    }
+
+    @Test
+    @DisplayName("DM을 보내고 읽어도 로그에 메시지 내용이 없다")
+    void 로그에_메시지_내용이_없다() throws Exception {
+        Long roomId = openRoom();
+
+        try (LogCapture logs = LogCapture.capture()) {
+            send(roomId, myCookie, "secret-dm-content");
+            mockMvc.perform(get("/api/chats/{roomId}/messages", roomId).cookie(otherCookie))
+                    .andExpect(status().isOk());
+
+            assertThat(logs.containing("secret-dm-content")).isEmpty();
+        }
     }
 
     @Test

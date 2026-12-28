@@ -2,7 +2,7 @@ package com.example.sns.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,10 +47,22 @@ class OutboxRelayTest {
 
         relay.relayPending();
 
-        verify(kafka).send(NotificationTopic.NAME, "7", "n1");
-        verify(kafka).send(MemberTopic.NAME, "7", "m1");
+        verify(kafka).send(record(NotificationTopic.NAME, "n1"));
+        verify(kafka).send(record(MemberTopic.NAME, "m1"));
         verify(metrics).record(Stage.PICKED, createdAt);
         org.mockito.Mockito.verifyNoMoreInteractions(metrics);
+    }
+
+    @Test
+    @DisplayName("요청 ID가 없는 행은 헤더 없이 보낸다")
+    void 요청_ID가_없으면_헤더가_없다() {
+        pending(row(NotificationTopic.NAME, "n1", LocalDateTime.now()));
+        succeed();
+
+        assertThat(relay.relayPending()).isEqualTo(1);
+
+        verify(kafka).send(org.mockito.ArgumentMatchers.<ProducerRecord<String, String>>argThat(
+                sent -> !sent.headers().iterator().hasNext()));
     }
 
     @Test
@@ -71,7 +84,7 @@ class OutboxRelayTest {
                 row(MemberTopic.NAME, "m1", now));
         succeed();
         // 보내는 순간 실패해 있으면 릴레이가 거기서 차례를 멈추므로, 응답이 늦게 실패로 오게 한다
-        when(kafka.send(NotificationTopic.NAME, "7", "n1")).thenReturn(CompletableFuture.supplyAsync(() -> {
+        when(kafka.send(record(NotificationTopic.NAME, "n1"))).thenReturn(CompletableFuture.supplyAsync(() -> {
             throw new TimeoutException("일시 장애");
         }, CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS)));
 
@@ -83,7 +96,7 @@ class OutboxRelayTest {
     void 전송이_실패하면_이어서_보내지_않는다() {
         pending(fullBatch());
         succeed();
-        when(kafka.send(NotificationTopic.NAME, "7", "n0")).thenReturn(CompletableFuture.supplyAsync(() -> {
+        when(kafka.send(record(NotificationTopic.NAME, "n0"))).thenReturn(CompletableFuture.supplyAsync(() -> {
             throw new TimeoutException("일시 장애");
         }, CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS)));
 
@@ -103,6 +116,12 @@ class OutboxRelayTest {
         verify(outbox, times(1)).findPending(any(Limit.class));
     }
 
+    /** 키는 모든 행이 7이다 */
+    private static ProducerRecord<String, String> record(String topic, String value) {
+        return argThat(sent -> sent != null && sent.topic().equals(topic) && sent.key().equals("7")
+                && sent.value().equals(value));
+    }
+
     private static Outbox[] fullBatch() {
         LocalDateTime now = LocalDateTime.now();
         return IntStream.range(0, OutboxRelay.BATCH_SIZE)
@@ -116,11 +135,11 @@ class OutboxRelayTest {
 
     @SuppressWarnings("unchecked")
     private void succeed() {
-        when(kafka.send(anyString(), anyString(), anyString()))
+        when(kafka.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
     }
 
     private static Outbox row(String topic, String payload, LocalDateTime createdAt) {
-        return new Outbox(topic, payload, 7L, payload, createdAt);
+        return new Outbox(topic, payload, 7L, payload, createdAt, null);
     }
 }

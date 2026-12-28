@@ -1,6 +1,7 @@
 package com.example.sns.event;
 
 import com.example.messages.json.EventJson;
+import com.example.messages.logging.RequestId;
 import com.example.messages.member.MemberEvent;
 import com.example.messages.member.MemberTopic;
 import com.example.messages.notification.NotificationEvent;
@@ -41,13 +42,13 @@ public class OutboxEventListener {
     @Transactional(propagation = Propagation.MANDATORY)
     public void on(NotificationEvent event) {
         outboxRepository.save(new Outbox(NotificationTopic.NAME,
-                event.eventId(), event.recipientId(), eventJson.write(event), event.occurredAt()));
+                event.eventId(), event.recipientId(), eventJson.write(event), event.occurredAt(), RequestId.current()));
     }
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void on(MemberEvent event) {
         outboxRepository.save(new Outbox(MemberTopic.NAME,
-                event.eventId(), event.memberId(), eventJson.write(event), event.occurredAt()));
+                event.eventId(), event.memberId(), eventJson.write(event), event.occurredAt(), RequestId.current()));
     }
 }

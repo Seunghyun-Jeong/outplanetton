@@ -1,5 +1,7 @@
 plugins {
 	id 'java-library'
+	// 로그를 확인하는 테스트 코드를 세 앱의 테스트가 같이 쓴다(src/testFixtures)
+	id 'java-test-fixtures'
 }
 
 dependencyManagement {
@@ -32,5 +34,8 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	// 앱에서는 spring-boot-starter-web에 들어 있는 것. 테스트에서 시각을 앱과 같은 모양으로 적는 데 쓴다
 	testImplementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+	// 요청 ID 필터와 리스너 테스트. 앱에서는 웹 서버가 주는 것
+	testImplementation 'jakarta.servlet:jakarta.servlet-api'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	testFixturesImplementation 'ch.qos.logback:logback-classic'
 }

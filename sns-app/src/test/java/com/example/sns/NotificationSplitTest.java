@@ -1,5 +1,7 @@
 package com.example.sns;
 
+import static org.assertj.core.api.Assertions.as;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -27,6 +29,14 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.util.UUID;
+import jakarta.servlet.http.Cookie;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -54,7 +64,8 @@ import org.testcontainers.containers.GenericContainer;
  *
  * 컨텍스트를 끝나고 버린다. 릴레이 스케줄러를 켠 컨텍스트가 남으면 다른 테스트가 만든 Outbox 줄에 끼어든다.
  */
-@SpringBootTest(properties = {
+// 요청 ID 테스트만 실제 서버로 보낸다. MockMvc에는 요청 ID를 MDC에 넣는 리스너가 없다
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:notificationsplit;MODE=MySQL;NON_KEYWORDS=USER;DB_CLOSE_DELAY=-1",
         "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
         "notification.outbox.relay.enabled=true"
@@ -87,6 +98,9 @@ class NotificationSplitTest {
     static void stopDatabase() {
         MYSQL.stop();
     }
+
+    @LocalServerPort
+    private int port;
 
     @Autowired
     private MockMvc mockMvc;
@@ -221,6 +235,29 @@ class NotificationSplitTest {
                 .containsExactlyInAnyOrder("FOLLOW", "COMMENT", "MENTION");
     }
 
+    @Test
+    @DisplayName("좋아요 요청의 ID로 알림 앱의 JSON 파일 로그에서 그 이벤트의 처리 결과를 찾을 수 있다")
+    void 요청_ID가_알림_앱의_파일_로그까지_간다() throws Exception {
+        User author = testUsers.create("iauthor");
+        Post post = testPosts.create(author);
+        String requestId = UUID.randomUUID().toString().replace("-", "");
+        Cookie cookie = testUsers.cookie(testUsers.create("iactor"));
+
+        HttpResponse<Void> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + port + "/api/posts/" + post.getId() + "/like"))
+                .header("Cookie", cookie.getName() + "=" + cookie.getValue())
+                .header("X-Request-Id", requestId)
+                .PUT(HttpRequest.BodyPublishers.noBody())
+                .build(), HttpResponse.BodyHandlers.discarding());
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(Files.readAllLines(NOTIFICATION_APP.logFile("sns-notification")))
+                        .filteredOn(line -> line.contains(requestId))
+                        .singleElement(as(STRING))
+                        .contains("\"http.request.id\":\"" + requestId + "\"", "알림 이벤트 처리", "결과=반영"));
+    }
+
     private NotificationEvent cancel(User recipient, User actor) {
         return NotificationEvent.cancelled(recipient.getId(), actor.getId(), NotificationType.FOLLOW, null);
     }
@@ -232,8 +269,7 @@ class NotificationSplitTest {
                 "NOTIFICATION_DB_PASSWORD", DB_PASSWORD,
                 "SPRING_KAFKA_BOOTSTRAP_SERVERS", embeddedKafka.getBrokersAsString(),
                 "SPRING_DATA_REDIS_HOST", environment.getRequiredProperty("spring.data.redis.host"),
-                "SPRING_DATA_REDIS_PORT", environment.getRequiredProperty("spring.data.redis.port"),
-                "SPRING_JPA_SHOW_SQL", "false"));
+                "SPRING_DATA_REDIS_PORT", environment.getRequiredProperty("spring.data.redis.port")));
     }
 
     private void like(User user, Post post) throws Exception {

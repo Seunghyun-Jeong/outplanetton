@@ -1,5 +1,6 @@
 package com.example.notification.event;
 
+import static com.example.messages.logging.LogCapture.requestId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
@@ -11,15 +12,18 @@ import static org.mockito.Mockito.verify;
 
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.json.EventJson;
+import com.example.messages.logging.LogCapture;
 import com.example.messages.notification.NotificationTopic;
 import com.example.messages.notification.NotificationType;
 import com.example.notification.entity.Notification;
 import com.example.notification.repository.NotificationRepository;
 import com.example.notification.service.NotificationService;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -27,6 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -214,6 +219,61 @@ class NotificationConsumerFailureTest {
         assertThat(count("notification.consume.retry") - retriesBefore).isZero();
     }
 
+    @Test
+    @DisplayName("한 배치로 받아도 이벤트마다 결과 로그에 자기 요청 ID가 붙고, 헤더가 없는 이벤트도 처리한다")
+    void 배치의_결과_로그에_각자의_ID() {
+        NotificationEvent first = likeFrom(liker);
+        NotificationEvent second = likeFrom(otherLiker);
+        NotificationEvent noHeader = likeFrom(4L);
+
+        try (LogCapture logs = LogCapture.capture()) {
+            sendAsOneBatch(record(first, "a".repeat(32)), record(second, "b".repeat(32)), record(noHeader, null),
+                    record(first, "c".repeat(32)));
+
+            awaitLikesFrom(liker, otherLiker, 4L);
+            // 앞 테스트의 메시지가 다시 올 수 있어 이 테스트의 eventId만 본다
+            await().atMost(TIMEOUT).untilAsserted(() -> assertThat(logs.containing(first.eventId())).hasSize(2));
+            assertThat(logs.containing(first.eventId()))
+                    .extracting(event -> requestId(event) + " " + event.getFormattedMessage().split("결과=")[1])
+                    .containsExactly("a".repeat(32) + " 반영", "c".repeat(32) + " 넘김(이미 처리한 이벤트)");
+            assertThat(logs.containing(second.eventId())).extracting(LogCapture::requestId)
+                    .containsExactly("b".repeat(32));
+            assertThat(logs.containing(noHeader.eventId())).extracting(LogCapture::requestId)
+                    .containsExactly((String) null);
+        }
+    }
+
+    @Test
+    @DisplayName("배치가 롤백돼 한 건씩 다시 반영해도 결과 로그는 한 번만 남고, 실패 로그와 DLT 메시지에 요청 ID가 있다")
+    void 롤백된_배치의_결과는_남기지_않는다() {
+        NotificationEvent before = likeFrom(otherLiker);
+        NotificationEvent poison = likeFrom(liker);
+        failAlways(poison);
+
+        try (LogCapture logs = LogCapture.capture()) {
+            sendAsOneBatch(record(before, "a".repeat(32)), record(poison, "b".repeat(32)));
+
+            ConsumerRecord<String, String> dead = awaitDeadLetter(r -> r.value().contains(poison.eventId()));
+            assertThat(dead.headers().lastHeader("X-Request-Id").value())
+                    .asString(StandardCharsets.UTF_8).isEqualTo("b".repeat(32));
+            awaitLikesFrom(otherLiker);
+            assertThat(logs.containing(before.eventId())).extracting(LogCapture::requestId)
+                    .containsExactly("a".repeat(32));
+            assertThat(logs.containing(poison.eventId())).isEmpty();
+            assertThat(logs.containing("알림 이벤트를 반영하지 못했다: partition")).isNotEmpty()
+                    .extracting(LogCapture::requestId).containsOnly("b".repeat(32));
+        }
+    }
+
+    private ProducerRecord<String, String> record(NotificationEvent event, String requestId) {
+        ProducerRecord<String, String> record = new ProducerRecord<>(
+                NotificationTopic.NAME, author.toString(), eventJson.write(event));
+        if (requestId != null) {
+            record.headers().add("X-Request-Id", requestId.getBytes(StandardCharsets.UTF_8));
+        }
+        return record;
+    }
+
     /** DLT에 메시지가 보인 뒤에 건수를 세므로 기다려야 한다 */
     private void awaitOneDeadLetterCounted() {
         await().atMost(TIMEOUT).untilAsserted(() ->
@@ -235,13 +295,21 @@ class NotificationConsumerFailureTest {
 
     /** 컨테이너를 멈춘 동안 쌓아 두고 시작해서, 여러 건이 한 배치로 오게 만든다 */
     private void sendAsOneBatch(String... payloads) {
+        sendAsOneBatch(Arrays.stream(payloads)
+                .map(payload -> new ProducerRecord<>(NotificationTopic.NAME, author.toString(), payload))
+                .<ProducerRecord<String, String>>toArray(ProducerRecord[]::new));
+    }
+
+    @SafeVarargs
+    private void sendAsOneBatch(ProducerRecord<String, String>... records) {
         restartRecordingBatches(() -> {
-            for (String payload : payloads) {
-                kafkaTemplate.send(NotificationTopic.NAME, author.toString(), payload).join();
+            for (ProducerRecord<String, String> record : records) {
+                kafkaTemplate.send(record).join();
             }
         });
         await().atMost(TIMEOUT).untilAsserted(() -> assertThat(batches).isNotEmpty());
-        assertThat(batches.get(0)).containsExactly(payloads);
+        assertThat(batches.get(0)).containsExactly(
+                Arrays.stream(records).map(ProducerRecord::value).toArray(String[]::new));
     }
 
     /** 리스너가 받는 배치를 기록한다. 인터셉터는 컨테이너를 다시 시작해야 적용된다 */

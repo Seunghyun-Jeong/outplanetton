@@ -1,5 +1,6 @@
 package com.example.sns.event;
 
+import com.example.messages.logging.RequestId;
 import com.example.messages.notification.NotificationDeliveryMetrics;
 import com.example.messages.notification.NotificationTopic;
 import com.example.sns.entity.Outbox;
@@ -15,7 +16,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.RetriableException;
+import org.slf4j.MDC;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.data.domain.Limit;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -108,7 +111,9 @@ public class OutboxRelay {
             Throwable failure = awaitFailure(s.result());
             if (failure != null) {
                 deferred.add(destination);
-                recordFailure(s.row().getId(), failure);
+                try (MDC.MDCCloseable ignored = RequestId.putMdc(s.row().getRequestId())) {
+                    recordFailure(s.row().getId(), failure);
+                }
             } else if (!deferred.contains(destination)) {
                 acknowledged.add(s.row().getId());
             }
@@ -131,9 +136,11 @@ public class OutboxRelay {
         List<Sent> sent = new ArrayList<>();
         for (Outbox row : pending) {
             String key = row.getMessageKey() != null ? row.getMessageKey().toString() : null;
+            ProducerRecord<String, String> record = new ProducerRecord<>(row.getTopic(), key, row.getPayload());
+            RequestId.write(record.headers(), row.getRequestId());
             CompletableFuture<SendResult<String, String>> result;
             try {
-                result = kafkaTemplate.send(row.getTopic(), key, row.getPayload());
+                result = kafkaTemplate.send(record);
             } catch (RuntimeException e) {
                 result = CompletableFuture.failedFuture(e);
             }
