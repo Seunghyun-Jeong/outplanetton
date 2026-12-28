@@ -1,6 +1,7 @@
 package com.example.sns;
 
 import com.example.messages.json.EventJson;
+import com.example.messages.kafka.ProducerFailureLogging;
 import com.example.messages.lock.SchedulerLockConfig;
 import com.example.messages.lock.ShedLock;
 import com.example.messages.logging.RequestIdFilter;
@@ -17,7 +18,7 @@ import org.springframework.context.annotation.Import;
 @SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
 @EntityScan(basePackageClasses = {SnsApplication.class, ShedLock.class})
 @Import({EventJson.class, NotificationDeliveryMetrics.class, SchedulerLockConfig.class, PhotoUrls.class,
-		RequestIdFilter.class, RequestIdListener.class})
+		RequestIdFilter.class, RequestIdListener.class, ProducerFailureLogging.class})
 public class SnsApplication {
 
 	public static void main(String[] args) {

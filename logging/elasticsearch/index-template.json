@@ -1,0 +1,22 @@
+{
+  "index_patterns": ["logs-sns-default"],
+  "data_stream": {},
+  "priority": 200,
+  "composed_of": ["logs@mappings", "ecs@mappings"],
+  "template": {
+    "settings": {
+      "number_of_replicas": 0
+    },
+    "lifecycle": {
+      "data_retention": "14d"
+    },
+    "data_stream_options": {
+      "failure_store": {
+        "enabled": true,
+        "lifecycle": {
+          "data_retention": "14d"
+        }
+      }
+    }
+  }
+}

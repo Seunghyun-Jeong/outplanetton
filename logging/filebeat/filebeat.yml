@@ -1,0 +1,16 @@
+# 줄을 그대로 Logstash로 보낸다. 어느 로그인지만 표시하고 파싱은 Logstash의 filter.conf에서 한다
+filebeat.inputs:
+  - type: filestream
+    id: app
+    # 회전된 .gz는 읽지 않는다
+    paths: ["/var/log/sns/*.json"]
+    fields: {log_source: app}
+    fields_under_root: true
+  - type: filestream
+    id: nginx
+    paths: ["/var/log/sns/nginx/*.log"]
+    fields: {log_source: nginx}
+    fields_under_root: true
+
+output.logstash:
+  hosts: ["logstash:5044"]

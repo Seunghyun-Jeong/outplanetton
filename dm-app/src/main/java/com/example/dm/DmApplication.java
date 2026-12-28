@@ -1,6 +1,7 @@
 package com.example.dm;
 
 import com.example.messages.json.EventJson;
+import com.example.messages.kafka.ProducerFailureLogging;
 import com.example.messages.logging.RequestIdFilter;
 import com.example.messages.logging.RequestIdListener;
 import com.example.messages.push.PushPublishMetrics;
@@ -13,7 +14,7 @@ import org.springframework.context.annotation.Import;
 
 @SpringBootApplication
 @Import({EventJson.class, PushPublisher.class, PushPublishMetrics.class, ApiExceptionHandler.class, PhotoUrls.class,
-        RequestIdFilter.class, RequestIdListener.class})
+        RequestIdFilter.class, RequestIdListener.class, ProducerFailureLogging.class})
 public class DmApplication {
 
     public static void main(String[] args) {

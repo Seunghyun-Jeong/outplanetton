@@ -9,10 +9,19 @@
 # 다시 만들면 되는 값이라 디스크에 저장하지 않는다(--save "" --appendonly no).
 # 테스트(sns-app/src/test/java/com/example/sns/support/RedisTestContainer.java)가 같은 이미지를 쓴다.
 #
+# logs 프로필(elasticsearch, logging-setup, logstash, kibana, filebeat): 로그 수집. 메모리를 많이 써서 평소에는 띄우지 않는다.
+# 실행: docker compose --profile logs up -d. Filebeat가 ./logs의 앱 JSON 로그와 nginx 로그를 읽어 Logstash로 보내고,
+# Elasticsearch에 14일 보관한다. 설정은 logging/, 확인은 scripts/verify-logs.sh. Kibana는 http://localhost:5601(elastic 계정).
+# 비밀번호는 개발용 기본값이다. 배포할 때는 ELASTIC_PASSWORD, KIBANA_PASSWORD, LOGSTASH_PASSWORD 환경 변수로 덮는다.
+#
 # s3: 업로드한 사진을 두는 S3 호환 저장소(SeaweedFS). 본 앱 여러 대가 같은 사진을 보려고 서버 디스크 대신 쓴다.
 # 사진은 원본이라 볼륨에 남긴다(compose down 뒤에도 유지, down -v면 지워진다). 버킷은 토픽처럼 앱이 아니라 여기가 만든다.
 # 키는 개발용이라 이 컴퓨터에서만 닿게 127.0.0.1에 연다. 본 앱 application.properties의 기본값과 같게 둔다.
 # 테스트(sns-app/src/test/java/com/example/sns/support/S3TestContainer.java)가 같은 이미지를 쓴다.
+x-elastic-password: &elastic-password ${ELASTIC_PASSWORD:-sns-local-elastic}
+x-kibana-password: &kibana-password ${KIBANA_PASSWORD:-sns-local-kibana}
+x-logstash-password: &logstash-password ${LOGSTASH_PASSWORD:-sns-local-logstash}
+
 services:
   s3:
     image: chrislusf/seaweedfs:4.59
@@ -105,6 +114,93 @@ services:
       - "127.0.0.1:8000:80"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # 이미지의 /var/log/nginx는 표준 출력으로 가는 링크다. 폴더를 덮어 파일로 남겨야 Filebeat가 읽는다
+      # (Docker의 local 로깅 드라이버가 저장한 콘솔 로그는 Filebeat가 읽지 못한다). docker compose logs에는 안 나온다
+      - ./logs/nginx:/var/log/nginx
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9
+    profiles: ["logs"]
+    ports:
+      - "127.0.0.1:9200:9200"
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: -Xms768m -Xmx768m
+      ELASTIC_PASSWORD: *elastic-password
+      xpack.security.enabled: "true"
+      # compose 네트워크와 127.0.0.1에서만 닿는다
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      # 쓰지 않는데 메모리를 먹는다
+      xpack.ml.enabled: "false"
+      ingest.geoip.downloader.enabled: "false"
+    mem_limit: 1536m
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -u elastic:$$ELASTIC_PASSWORD 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=1s'"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  # 계정, 권한, 인덱스 템플릿을 만들고 끝난다. Kibana와 Logstash는 이것이 끝난 뒤 뜬다
+  logging-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9
+    profiles: ["logs"]
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      ELASTIC_PASSWORD: *elastic-password
+      KIBANA_PASSWORD: *kibana-password
+      LOGSTASH_PASSWORD: *logstash-password
+    volumes:
+      - ./logging/elasticsearch:/setup:ro
+    entrypoint: ["/bin/sh", "/setup/setup.sh"]
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.5.9
+    profiles: ["logs"]
+    depends_on:
+      logging-setup:
+        condition: service_completed_successfully
+    environment:
+      LS_JAVA_OPTS: -Xms512m -Xmx512m
+      LOGSTASH_PASSWORD: *logstash-password
+    mem_limit: 1024m
+    volumes:
+      - ./logging/logstash/pipeline:/usr/share/logstash/pipeline:ro
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.9
+    profiles: ["logs"]
+    depends_on:
+      logging-setup:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:5601:5601"
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: *kibana-password
+      TELEMETRY_OPTIN: "false"
+      TELEMETRY_ENABLED: "false"
+    mem_limit: 1024m
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:9.5.9
+    profiles: ["logs"]
+    # 호스트 사용자가 만든 로그 파일과 설정 파일을 읽어야 한다
+    user: root
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    mem_limit: 200m
+    volumes:
+      - ./logging/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ./logs:/var/log/sns:ro
+      # 어디까지 읽었는지(registry). 없으면 컨테이너를 다시 만들 때마다 처음부터 다시 보낸다
+      - filebeat-data:/usr/share/filebeat/data
 
 volumes:
   s3-data:
+  es-data:
+  filebeat-data:
