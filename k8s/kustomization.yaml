@@ -40,6 +40,9 @@ configMapGenerator:
       # Spring Boot는 쿠버네티스에서 뜨면 X-Forwarded-* 헤더를 자동으로 믿는다. Gateway는 자기 포트(80)를 넣는데
       # 브라우저는 노드 포트(30080)로 접속해, 그대로 두면 WebSocket의 출처 검사가 403을 준다
       - SERVER_FORWARD_HEADERS_STRATEGY=none
+      # 파드 대역에서 온 연결만 X-Forwarded-For를 믿는다(Gateway의 nginx 파드 IP는 바뀌어 대역으로 둔다).
+      # 다른 파드가 직접 붙어 꾸미지 못하게 network-policy.yaml이 nginx 파드만 받는다
+      - CLIENT_IP_TRUSTED_PROXIES=10.244.0.0/16
   - name: notification-app-config
     literals:
       - SPRING_DATASOURCE_URL=jdbc:mysql://host.minikube.internal:3307/sns_notification?serverTimezone=UTC&characterEncoding=UTF-8

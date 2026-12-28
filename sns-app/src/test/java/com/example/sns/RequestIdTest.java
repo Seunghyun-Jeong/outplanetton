@@ -141,11 +141,27 @@ class RequestIdTest {
         }
     }
 
+    @Test
+    @DisplayName("로그인 이력에 요청 ID가 남는다")
+    void 로그인_이력에도_ID가_있다() throws Exception {
+        testUsers.create("tracked");
+
+        send(loginRequest("tracked", "Test1234!").header("X-Request-Id", ID));
+
+        assertThat(jdbcTemplate.queryForList("select request_id from login_history where user_id = "
+                + "(select id from user where username = 'tracked')", String.class))
+                .containsExactly(ID);
+    }
+
     private HttpResponse<String> login(String username, String password) throws Exception {
-        return send(request("/api/users/login")
+        return send(loginRequest(username, password));
+    }
+
+    private HttpRequest.Builder loginRequest(String username, String password) {
+        return request("/api/users/login")
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(
-                        "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}")));
+                        "{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}"));
     }
 
     private HttpRequest.Builder request(String path) {

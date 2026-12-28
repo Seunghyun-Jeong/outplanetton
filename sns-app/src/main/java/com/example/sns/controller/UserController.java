@@ -2,12 +2,15 @@ package com.example.sns.controller;
 
 import com.example.messages.auth.AuthCookies;
 import com.example.sns.config.AuthTokenIssuer;
+import com.example.sns.config.ClientIpResolver;
 import com.example.sns.config.MyUserDetails;
 import com.example.sns.dto.UserLoginRequest;
 import com.example.sns.dto.UserSignUpRequest;
 import com.example.sns.dto.UserUpdateRequestDto;
+import com.example.sns.entity.LoginHistory;
 import com.example.sns.entity.User;
 import com.example.sns.repository.UserRepository;
+import com.example.sns.service.LoginHistoryService;
 import com.example.sns.service.RefreshTokenService;
 import com.example.sns.service.UserService;
 import com.example.sns.util.DateTimeDisplay;
@@ -43,6 +46,8 @@ public class UserController {
     private final PasswordEncoder passwordEncoder;
     private final AuthTokenIssuer authTokenIssuer;
     private final RefreshTokenService refreshTokenService;
+    private final LoginHistoryService loginHistoryService;
+    private final ClientIpResolver clientIpResolver;
 
     @PostMapping("/signup")
     public ResponseEntity<Map<String, String>> signUp(@ModelAttribute @Valid UserSignUpRequest request) {
@@ -55,21 +60,28 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, String>> login(@RequestBody UserLoginRequest request, HttpServletResponse response) {
+    public ResponseEntity<Map<String, String>> login(@RequestBody UserLoginRequest request,
+            HttpServletRequest httpRequest, HttpServletResponse response) {
+        String ip = clientIpResolver.resolve(httpRequest);
         Optional<User> userOpt = userRepository.findByUsername(request.getUsername());
 
         if (userOpt.isEmpty() || !passwordEncoder.matches(request.getPassword(), userOpt.get().getPassword())) {
+            loginHistoryService.record(userOpt.map(User::getId).orElse(null),
+                    userOpt.isPresent() ? LoginHistory.Result.WRONG_PASSWORD : LoginHistory.Result.UNKNOWN_USERNAME, ip);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("message", "아이디 또는 비밀번호를 잘못 입력하셨습니다."));
         }
         User user = userOpt.get();
 
         if (user.isSuspended()) {
+            loginHistoryService.record(user.getId(), LoginHistory.Result.SUSPENDED, ip);
             return  ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("message", "로그인 하려는 계정은 현재 정지되었습니다. \n이용 정지 종료: " + DateTimeDisplay.minutes(user.getSuspendedUntil())));
         }
 
         authTokenIssuer.issueLogin(user, response);
+        // 토큰 발급이 실패하면 성공이 아니므로 발급 뒤에 남긴다
+        loginHistoryService.record(user.getId(), LoginHistory.Result.SUCCESS, ip);
 
         return ResponseEntity.ok(Map.of(
                 "message", "로그인 성공"

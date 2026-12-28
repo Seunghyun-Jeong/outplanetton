@@ -241,10 +241,11 @@ async function checkNetworkPolicy() {
   await kubectl('run', probePod, '--image=busybox:1.37', '--restart=Never', '--command', '--', 'sleep', '300');
   await kubectl('wait', `pod/${probePod}`, '--for=condition=Ready', '--timeout=60s');
   // 대조: 여기가 안 닿으면 아래가 안 닿는 것은 NetworkPolicy 때문이라고 볼 수 없다
-  assert(await canConnect('sns-app', 8080), '대조 실패: 임시 파드에서 본 앱 Service(sns-app:8080)에 접속 안 됨');
+  // sns-nginx는 NGF가 "Gateway이름-GatewayClass이름"으로 만드는 nginx의 Service
+  assert(await canConnect('sns-nginx', 80), '대조 실패: 임시 파드에서 Gateway의 nginx Service(sns-nginx:80)에 접속 안 됨');
 
-  // Service에 없는 포트(8121, 8131)는 NetworkPolicy가 없어도 Service 이름으로는 막히므로 파드 IP로도 본다
-  const blocked = [['notification-app', 8120, 8121], ['dm-app', 8130, 8131]];
+  // Service에 없는 포트(8089, 8121, 8131)는 NetworkPolicy가 없어도 Service 이름으로는 막히므로 파드 IP로도 본다
+  const blocked = [['sns-app', 8080, 8089], ['notification-app', 8120, 8121], ['dm-app', 8130, 8131]];
   const targets = (await Promise.all(blocked.map(async ([app, ...ports]) => {
     const [pod] = await readyPods(app);
     assert(pod, `Ready인 ${app} 파드 없음`);
@@ -253,7 +254,7 @@ async function checkNetworkPolicy() {
   const results = await Promise.all(targets.map(([host, port]) => canConnect(host, port)));
   const open = targets.filter((_, i) => results[i]).map((t) => t.join(':'));
   assert(open.length === 0, `임시 파드에서 접속됨: ${open.join(', ')}`);
-  return '본 앱 Service에는 접속됨';
+  return 'Gateway의 nginx Service에는 접속됨';
 }
 
 const mainPage = async () => {
@@ -368,7 +369,7 @@ async function main() {
       likeChecks(),
       dmChecks(),
       check('Gateway 메인 페이지 200', mainPage),
-      check('NetworkPolicy: 임시 파드에서 알림 앱(8120, 8121)과 DM 앱(8130, 8131) 접속 차단', checkNetworkPolicy),
+      check('NetworkPolicy: 임시 파드에서 본 앱(8080, 8089), 알림 앱(8120, 8121), DM 앱(8130, 8131) 접속 차단', checkNetworkPolicy),
     ]);
 
     if (sender) {
