@@ -1,0 +1,204 @@
+# 공개 서버의 k3s. DB, Kafka, Redis, 사진 저장소는 같은 서버의 Docker(docker-compose.server.yml)에 있다.
+# 서버에서 root로만 렌더링한다(k8s/server/apply.sh). 비밀값 파일이 서버에만 있다
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sns
+resources:
+  - ../base
+  - redirect-route.yaml
+  - hsts.yaml
+  - issuer.yaml
+
+patches:
+  # 두 HTTPS 리스너가 같은 Secret을 가리키면 cert-manager가 두 호스트명을 담은 인증서 하나를 만든다
+  - target:
+      kind: Gateway
+      name: sns
+    patch: |-
+      - op: add
+        path: /metadata/annotations
+        value:
+          cert-manager.io/issuer: letsencrypt
+      - op: add
+        path: /spec/listeners/-
+        value:
+          name: https-web
+          protocol: HTTPS
+          port: 443
+          hostname: SERVICE_HOST
+          tls:
+            mode: Terminate
+            certificateRefs:
+              - name: sns-tls
+          allowedRoutes:
+            namespaces:
+              from: Same
+      - op: add
+        path: /spec/listeners/-
+        value:
+          name: https-photo
+          protocol: HTTPS
+          port: 443
+          hostname: img.SERVICE_HOST
+          tls:
+            mode: Terminate
+            certificateRefs:
+              - name: sns-tls
+          allowedRoutes:
+            namespaces:
+              from: Same
+  # 앱 route는 HTTPS에만 붙인다. http 리스너에는 리다이렉트(redirect-route.yaml)만 둔다
+  - target:
+      kind: HTTPRoute
+      name: sns
+    patch: |-
+      - op: add
+        path: /spec/parentRefs/0/sectionName
+        value: https-web
+  - target:
+      kind: HTTPRoute
+      name: sns-photo
+    patch: |-
+      - op: add
+        path: /spec/parentRefs/0/sectionName
+        value: https-photo
+  # externalTrafficPolicy는 NGF의 기본값이지만, 클라이언트 IP가 남는지가 여기에 달려 있어 적는다
+  - target:
+      kind: NginxProxy
+      name: sns
+    patch: |-
+      - op: add
+        path: /spec/kubernetes
+        value:
+          service:
+            type: LoadBalancer
+            externalTrafficPolicy: Local
+  # 클러스터 밖(compose)의 주소는 여기 한 곳에만 적는다. Docker 기본 브리지의 IP는 외부 인터페이스가 아니고,
+  # Docker가 뜨면 항상 있어 부팅 순서에 걸리지 않는다(cni0은 k3s가 떠야 생긴다)
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/hostAliases
+        value:
+          - ip: 172.17.0.1
+            hostnames:
+              - host.sns.internal
+  # 재부팅하면 앱 4개와 로그 쪽이 2코어를 나눠 써서 시작이 느리다(M1의 VM에서 약 100초). 서버의 코어가 더 느려도
+  # 기본 한도(3분)에 걸려 재시작을 반복하지 않게 8분으로 늘린다
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/startupProbe/failureThreshold
+        value: 240
+
+configMapGenerator:
+  # 아래 replacements의 원본. 클러스터에는 만들지 않는다
+  - name: site
+    envs:
+      - site.env
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        config.kubernetes.io/local-config: "true"
+  - name: common-config
+    behavior: merge
+    literals:
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=host.sns.internal:19092
+      - SPRING_DATA_REDIS_HOST=host.sns.internal
+  - name: sns-app-config
+    behavior: merge
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://host.sns.internal:3306/sns_db?serverTimezone=UTC&characterEncoding=UTF-8
+      - STORAGE_S3_ENDPOINT=http://host.sns.internal:8333
+      - STORAGE_S3_BUCKET=sns-uploads
+      - SERVICE_BASE_URL=https://SERVICE_HOST
+      - PHOTO_BASE_URL=https://img.SERVICE_HOST
+      # k3s의 파드 대역. 믿는 이유와 제한은 local/kustomization.yaml과 같다
+      - CLIENT_IP_TRUSTED_PROXIES=10.42.0.0/16
+  - name: notification-app-config
+    behavior: merge
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://host.sns.internal:3306/sns_notification?serverTimezone=UTC&characterEncoding=UTF-8
+  - name: dm-app-config
+    behavior: merge
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://host.sns.internal:3306/sns_dm?serverTimezone=UTC&characterEncoding=UTF-8
+      - PHOTO_BASE_URL=https://img.SERVICE_HOST
+
+secretGenerator:
+  - name: app-secrets
+    envs:
+      - secrets.env
+  - name: dm-app-secrets
+    envs:
+      - dm-secrets.env
+
+# 도메인과 ACME 서버는 site.env 한 곳에만 적는다(site.env.example). 위의 SERVICE_HOST 자리를 채운다
+replacements:
+  - source:
+      kind: ConfigMap
+      name: site
+      fieldPath: data.SERVICE_HOST
+    targets:
+      - select:
+          kind: Gateway
+          name: sns
+        fieldPaths:
+          - spec.listeners.[name=https-web].hostname
+      - select:
+          kind: Gateway
+          name: sns
+        fieldPaths:
+          - spec.listeners.[name=https-photo].hostname
+        options:
+          delimiter: "."
+          index: 1
+      - select:
+          kind: HTTPRoute
+          name: sns-redirect
+        fieldPaths:
+          - spec.hostnames.0
+      - select:
+          kind: HTTPRoute
+          name: sns-redirect
+        fieldPaths:
+          - spec.hostnames.1
+        options:
+          delimiter: "."
+          index: 1
+      - select:
+          kind: ConfigMap
+          name: sns-app-config
+        fieldPaths:
+          - data.SERVICE_BASE_URL
+        options:
+          delimiter: "//"
+          index: 1
+      - select:
+          kind: ConfigMap
+          name: sns-app-config
+        fieldPaths:
+          - data.PHOTO_BASE_URL
+        options:
+          delimiter: "img."
+          index: 1
+      - select:
+          kind: ConfigMap
+          name: dm-app-config
+        fieldPaths:
+          - data.PHOTO_BASE_URL
+        options:
+          delimiter: "img."
+          index: 1
+  - source:
+      kind: ConfigMap
+      name: site
+      fieldPath: data.ACME_SERVER
+    targets:
+      - select:
+          kind: Issuer
+          name: letsencrypt
+        fieldPaths:
+          - spec.acme.server

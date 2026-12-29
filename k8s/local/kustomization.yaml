@@ -1,0 +1,69 @@
+# 로컬 minikube. DB, Kafka, Redis, 사진 저장소는 맥의 Docker에 있다
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sns
+resources:
+  - ../base
+
+patches:
+  # 클러스터를 만들 때 연 노드 포트(30080)로 받는다. 기본값인 LoadBalancer는 minikube에서 주소를 받지 못한다
+  - target:
+      kind: NginxProxy
+      name: sns
+    patch: |-
+      - op: add
+        path: /spec/kubernetes
+        value:
+          service:
+            type: NodePort
+            nodePorts:
+              - port: 30080
+                listenerPort: 80
+  - target:
+      kind: HTTPRoute
+      name: sns-photo
+    patch: |-
+      - op: add
+        path: /spec/hostnames
+        value:
+          - img.localhost
+
+configMapGenerator:
+  - name: common-config
+    behavior: merge
+    literals:
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=host.minikube.internal:19092
+      - SPRING_DATA_REDIS_HOST=host.minikube.internal
+  - name: sns-app-config
+    behavior: merge
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://host.minikube.internal:3307/sns_check?serverTimezone=UTC&characterEncoding=UTF-8
+      - STORAGE_S3_ENDPOINT=http://host.minikube.internal:8333
+      # 측정용 DB와 짝인 확인용 버킷. 실제 사진(sns-uploads)과 나눈다
+      - STORAGE_S3_BUCKET=sns-check
+      # 브라우저가 접속하는 주소. 쿠키의 Secure와 WebSocket 출처가 이 값으로 정해진다
+      - SERVICE_BASE_URL=http://127.0.0.1:30080
+      # 사진 호스트(위의 sns-photo). dm-app-config와 같게 둔다
+      - PHOTO_BASE_URL=http://img.localhost:30080
+      # 파드 대역에서 온 연결만 X-Forwarded-For를 믿는다(Gateway의 nginx 파드 IP는 바뀌어 대역으로 둔다).
+      # 다른 파드가 직접 붙어 꾸미지 못하게 network-policy.yaml이 nginx 파드만 받는다
+      - CLIENT_IP_TRUSTED_PROXIES=10.244.0.0/16
+  - name: notification-app-config
+    behavior: merge
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://host.minikube.internal:3307/sns_notification?serverTimezone=UTC&characterEncoding=UTF-8
+  - name: dm-app-config
+    behavior: merge
+    literals:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://host.minikube.internal:3307/sns_dm?serverTimezone=UTC&characterEncoding=UTF-8
+      - PHOTO_BASE_URL=http://img.localhost:30080
+
+# 값은 git에 올리지 않는 secrets.env(k8s/secrets.env.example 참고). 각 Deployment가 자기 키만 골라 받는다
+secretGenerator:
+  - name: app-secrets
+    envs:
+      - secrets.env
+  # app-secrets에는 토큰을 만들 수 있는 개인 키가 있어 DM 앱의 Secret은 따로 둔다(k8s/dm-secrets.env.example 참고)
+  - name: dm-app-secrets
+    envs:
+      - dm-secrets.env

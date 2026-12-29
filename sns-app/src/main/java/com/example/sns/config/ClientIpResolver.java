@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
  * 요청을 보낸 클라이언트의 IP. X-Forwarded-For는 아무나 꾸며 보낼 수 있어, 연결한 상대가 믿는 프록시일 때만 읽는다.
  *
  * server.forward-headers-strategy를 쓰지 않는 이유: 켜면 포트 헤더까지 반영돼 쿠버네티스에서 WebSocket 출처 검사가
- * 403을 준다(k8s/kustomization.yaml).
+ * 403을 준다(k8s/의 local, server kustomization.yaml).
  */
 @Component
 public class ClientIpResolver {

@@ -1,0 +1,20 @@
+# HSTS는 Gateway 전체에 건다. $https가 on이 아니면 값이 비어 nginx가 헤더를 넣지 않는다(http 응답에는 없다).
+# max-age가 1일인 이유: 인증서 갱신이 실패하면 방문자는 경고를 넘기고 들어올 수도 없다. 실제 갱신을 확인한 뒤 늘린다.
+# includeSubDomains와 preload는 되돌리기 어려워 넣지 않는다
+apiVersion: gateway.nginx.org/v1alpha1
+kind: SnippetsPolicy
+metadata:
+  name: hsts
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: sns
+  snippets:
+    - context: http
+      value: |
+        map $https $hsts {
+            on "max-age=86400";
+        }
+    - context: http.server
+      value: add_header Strict-Transport-Security $hsts always;

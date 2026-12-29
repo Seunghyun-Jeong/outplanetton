@@ -1,0 +1,45 @@
+# 환경이 달라도 같은 것. 이 폴더만으로는 배포하지 않고 local, server의 kustomization.yaml이 가져다 쓴다
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sns
+resources:
+  - namespace.yaml
+  - sns-app.yaml
+  - notification-app.yaml
+  - dm-app.yaml
+  - gateway.yaml
+  - network-policy.yaml
+
+patches:
+  - path: app-deployment-patch.yaml
+    target:
+      kind: Deployment
+
+# application.properties의 localhost 기본값을 환경 변수로 덮는다.
+# DB, Kafka, Redis, 사진 저장소(클러스터 밖)의 주소처럼 환경마다 다른 값은 overlay가 behavior: merge로 더한다
+configMapGenerator:
+  - name: common-config
+    literals:
+      # 앱은 시간대 없는 시각(LocalDateTime)을 저장한다. 컨테이너 기본값(UTC)이면 로컬에서 쓴 데이터와 9시간 어긋난다
+      - TZ=Asia/Seoul
+      # 기본 최대 힙(limit의 25%)은 작다. 힙 밖에서 본 앱 약 330Mi, 알림 앱 약 250Mi를 쓰는 것이 측정돼(배포 직후, 가벼운 요청) 40%로 둔다
+      - JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=40
+      # 컨테이너 사용자는 /app에 쓸 수 없어 로그 파일이 오류 없이 만들어지지 않는다. 빈 값으로 꺼서 콘솔로만 내보낸다
+      - LOGGING_FILE_NAME=
+      - LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs
+  - name: sns-app-config
+    literals:
+      - NOTIFICATION_CLIENT_BASE_URL=http://notification-app:8120
+      - SPRING_THYMELEAF_CACHE=true
+      # Spring Boot는 쿠버네티스에서 뜨면 X-Forwarded-* 헤더를 자동으로 믿는다. Gateway는 자기 포트를 넣는데
+      # 브라우저가 접속한 포트와 다르면(로컬의 노드 포트 30080) WebSocket의 출처 검사가 403을 준다.
+      # 공개 주소는 SERVICE_BASE_URL로 정하므로 헤더가 필요 없다
+      - SERVER_FORWARD_HEADERS_STRATEGY=none
+  - name: notification-app-config
+    literals:
+      # 기본값 127.0.0.1이면 다른 파드의 본 앱이 닿지 못한다. 접근 제한은 network-policy.yaml이 맡는다
+      - SERVER_ADDRESS=0.0.0.0
+  - name: dm-app-config
+    literals:
+      # 기본값 127.0.0.1이면 Gateway의 파드가 닿지 못한다. 접근 제한은 network-policy.yaml이 맡는다
+      - SERVER_ADDRESS=0.0.0.0

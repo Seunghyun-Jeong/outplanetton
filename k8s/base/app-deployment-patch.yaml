@@ -1,4 +1,4 @@
-# 모든 앱의 Deployment에서 같이 바뀌어야 하는 값(kustomization.yaml의 patches).
+# 모든 앱의 Deployment에서 같이 바뀌어야 하는 값(base/kustomization.yaml의 patches).
 # strategic merge patch는 컨테이너를 이름으로 찾으므로 앱의 컨테이너 이름은 모두 app이다
 apiVersion: apps/v1
 kind: Deployment
@@ -13,7 +13,7 @@ spec:
         runAsNonRoot: true
       containers:
         - name: app
-          # 레지스트리 없이 deploy.sh가 클러스터에 직접 넣는다
+          # 레지스트리 없이 k8s/deploy.sh가 클러스터에 직접 넣는다
           imagePullPolicy: Never
           securityContext:
             allowPrivilegeEscalation: false

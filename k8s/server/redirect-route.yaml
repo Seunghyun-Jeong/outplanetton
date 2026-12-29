@@ -1,0 +1,19 @@
+# 80은 443으로 보내기만 한다. 호스트명을 적는 이유: cert-manager가 HTTP-01 인증 동안 만드는 임시 HTTPRoute에는
+# 호스트명이 있어, 여기에 없으면 그동안 같은 호스트의 다른 경로가 404가 된다
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: sns-redirect
+spec:
+  parentRefs:
+    - name: sns
+      sectionName: http
+  hostnames:
+    - SERVICE_HOST
+    - img.SERVICE_HOST
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301

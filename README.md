@@ -189,8 +189,8 @@ Java 21, Docker, minikube 1.39, kubectl, Node.js가 필요합니다. `bootRun`�
    ```
 4. Secret 파일을 만들고 값을 채웁니다. DB 계정과 JWT 키는 로컬 실행과 같은 방식이고, `S3_ACCESS_KEY`와 `S3_SECRET_KEY`는 `docker-compose.yml`에 있는 값을 씁니다.
    ```bash
-   cp k8s/secrets.env.example k8s/secrets.env
-   cp k8s/dm-secrets.env.example k8s/dm-secrets.env
+   cp k8s/secrets.env.example k8s/local/secrets.env
+   cp k8s/dm-secrets.env.example k8s/local/dm-secrets.env
    ```
 5. 이미지를 빌드해 배포하고, 서비스가 정상 동작하는지 확인합니다.
    ```bash

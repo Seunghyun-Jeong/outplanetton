@@ -1,0 +1,15 @@
+# acme.server는 site.env의 ACME_SERVER가 채운다. Let's Encrypt가 만료 안내 메일을 없애 이메일은 넣지 않는다
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: ACME_SERVER
+    privateKeySecretRef:
+      name: acme-account-key
+    solvers:
+      # parentRefs를 적지 않는다. Gateway에 annotation이 있으면 cert-manager가 임시 HTTPRoute에 그 Gateway를
+      # 스스로 넣어, 여기에도 적으면 같은 Gateway의 parentRef가 둘이 되고 NGF가 status도 남기지 않고 무시한다
+      - http01:
+          gatewayHTTPRoute: {}

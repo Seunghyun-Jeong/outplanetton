@@ -1,4 +1,5 @@
-# 앞단. 로컬의 nginx.conf와 같은 규칙이다(구현체는 NGINX Gateway Fabric, 설치는 deploy.sh)
+# 앞단. 로컬의 nginx.conf와 같은 규칙이다(구현체는 NGINX Gateway Fabric, 설치는 k8s/cluster.sh).
+# 리스너의 호스트명, TLS, nginx의 Service처럼 환경마다 다른 값은 overlay(local, server)가 더한다
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -18,7 +19,6 @@ spec:
         namespaces:
           from: Same
 ---
-# 클러스터를 만들 때 연 노드 포트(30080)로 받는다. 기본값인 LoadBalancer는 minikube에서 주소를 받지 못한다
 apiVersion: gateway.nginx.org/v1alpha2
 kind: NginxProxy
 metadata:
@@ -28,12 +28,6 @@ spec:
   logging:
     accessLog:
       format: '$time_iso8601 $request_id $remote_addr $request_method "$uri" $status $body_bytes_sent $request_time "$upstream_addr" "$upstream_response_time" "$http_user_agent"'
-  kubernetes:
-    service:
-      type: NodePort
-      nodePorts:
-        - port: 30080
-          listenerPort: 80
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -86,7 +80,8 @@ spec:
         - name: sns-app
           port: 8080
 ---
-# 사진 전용 호스트. 사진 읽기만 쿠키 없이 본 앱으로 넘기고 나머지는 404(nginx.conf의 img.localhost와 같은 규칙)
+# 사진 전용 호스트. 사진 읽기만 쿠키 없이 본 앱으로 넘기고 나머지는 404(nginx.conf의 img.localhost와 같은 규칙).
+# 호스트명은 overlay가 정한다
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -94,8 +89,6 @@ metadata:
 spec:
   parentRefs:
     - name: sns
-  hostnames:
-    - img.localhost
   rules:
     - matches:
         - path:

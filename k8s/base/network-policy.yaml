@@ -40,7 +40,7 @@ spec:
           port: 8130
 ---
 # 본 앱도 Gateway의 nginx 파드만 서비스 포트에 닿게 한다. 파드 대역에서 온 X-Forwarded-For를 믿으므로
-# (kustomization.yaml의 CLIENT_IP_TRUSTED_PROXIES) 다른 파드가 직접 붙으면 IP를 꾸밀 수 있다. 관리 포트(8089)도 열지 않는다
+# (overlay의 CLIENT_IP_TRUSTED_PROXIES) 다른 파드가 직접 붙으면 IP를 꾸밀 수 있다. 관리 포트(8089)도 열지 않는다
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

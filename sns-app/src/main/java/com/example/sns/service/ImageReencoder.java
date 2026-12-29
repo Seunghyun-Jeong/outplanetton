@@ -77,7 +77,7 @@ public class ImageReencoder {
     // WebP와 스캔이 여러 개인 JPEG는 축소하며 읽어도 전체를 메모리에 올린다. 메모리 768MB 컨테이너에 띄운 앱(평소 480~560MB)에서
     // 1,600만 화소 progressive 4:4:4는 한 장씩이면 최대 658MB였고, 두 장을 동시에 처리하면 OOM kill됐다(1GB에서는 990MB).
     // 그래서 이 크기까지만 받고 한 장씩 디코딩한다. 한 장씩이어도 해제한 메모리가 쌓이지 않으려면
-    // MALLOC_MMAP_THRESHOLD_ 설정이 필요하다(k8s/sns-app.yaml)
+    // MALLOC_MMAP_THRESHOLD_ 설정이 필요하다(k8s/base/sns-app.yaml)
     private static final long MAX_BUFFERED_PIXELS = 16_000_000;
     // 색 프로파일은 보통 수 KB다. 압축을 풀 크기를 정하지 않으면 작은 파일이 힙을 다 쓴다
     private static final int MAX_PROFILE_BYTES = 1024 * 1024;
