@@ -73,8 +73,9 @@ public class PostService {
     private final PhotoUrls photoUrls;
     private final RecommendationService recommendationService;
     private final SearchService searchService;
+    private final PhotoDeletionService photoDeletionService;
 
-    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService) {
+    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService, PhotoDeletionService photoDeletionService) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.postLikeRepository = postLikeRepository;
@@ -89,6 +90,7 @@ public class PostService {
         this.photoUrls = photoUrls;
         this.recommendationService = recommendationService;
         this.searchService = searchService;
+        this.photoDeletionService = photoDeletionService;
     }
 
     /**
@@ -451,6 +453,7 @@ public class PostService {
             throw new ForbiddenException("게시글 삭제 권한이 없습니다.");
         }
 
+        photoDeletionService.schedule(post.getImageUrl());
         postRepository.delete(post);
         // 댓글과 멘션 알림에도 postId가 있어서 댓글마다 보내지 않는다
         eventPublisher.publishEvent(NotificationEvent.targetDeleted(DeletedTarget.Kind.POST, postId));

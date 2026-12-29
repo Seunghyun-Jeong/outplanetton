@@ -10,7 +10,10 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 /** 업로드 테스트가 같이 쓰는 사진 데이터. 업로드는 사진을 디코딩하므로 실제로 열리는 것만 통과한다 */
 public final class TestImages {
@@ -64,6 +67,32 @@ public final class TestImages {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** 빨강, 파랑 두 프레임에 반복 설정, 주석, XMP, trailer 뒤의 바이트를 붙인 GIF */
+    public static byte[] animatedGif() {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("gif").next();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (var output = new MemoryCacheImageOutputStream(bytes)) {
+            writer.setOutput(output);
+            writer.prepareWriteSequence(null);
+            writer.writeToSequence(new IIOImage(solid(64, 64, Color.RED), null, null), null);
+            writer.writeToSequence(new IIOImage(solid(64, 64, Color.BLUE), null, null), null);
+            writer.endWriteSequence();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        byte[] gif = bytes.toByteArray();
+        int first = 13 + ((gif[10] & 0x80) == 0 ? 0 : 3 << ((gif[10] & 7) + 1));
+        String blocks = "!\u00FF\u000BNETSCAPE2.0\u0003\u0001\0\0\0"
+                + "!\u00FE\u000Esecret-comment\0"
+                + "!\u00FF\u000BXMP DataXMP\u0003gps\0";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(gif, 0, first);
+        out.writeBytes(blocks.getBytes(StandardCharsets.ISO_8859_1));
+        out.write(gif, first, gif.length - first);
+        out.writeBytes("secret-trailing".getBytes(StandardCharsets.ISO_8859_1));
+        return out.toByteArray();
     }
 
     /** EXIF(회전 방향, GPS)를 넣은 JPEG */

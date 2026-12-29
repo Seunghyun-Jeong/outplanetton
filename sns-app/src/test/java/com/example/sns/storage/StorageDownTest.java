@@ -2,6 +2,7 @@ package com.example.sns.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -9,10 +10,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.sns.entity.User;
+import com.example.sns.repository.PhotoDeletionRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.FileStorageService;
+import com.example.sns.service.PhotoDeletionService;
 import com.example.sns.support.TestImages;
+import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import java.io.IOException;
 import java.io.InputStream;
@@ -41,6 +45,9 @@ class StorageDownTest {
     @Autowired TestUsers testUsers;
     @Autowired UserRepository userRepository;
     @Autowired PostRepository postRepository;
+    @Autowired TestPosts testPosts;
+    @Autowired PhotoDeletionService photoDeletionService;
+    @Autowired PhotoDeletionRepository photoDeletionRepository;
     @MockitoSpyBean FileStorageService fileStorageService;
 
     private User user;
@@ -55,6 +62,34 @@ class StorageDownTest {
     @AfterEach
     void cleanUp() {
         userRepository.deleteById(user.getId());
+        photoDeletionRepository.deleteAll();
+    }
+
+    @Test
+    @DisplayName("저장소가 멈춰도 글 삭제는 성공하고 지울 사진은 남는다")
+    void 글_삭제는_성공한다() throws Exception {
+        Long postId = testPosts.create(user).getId();
+
+        mockMvc.perform(delete("/api/posts/" + postId).cookie(testUsers.cookie(user)))
+                .andExpect(status().isOk());
+        photoDeletionService.deletePending();
+
+        assertThat(postRepository.existsById(postId)).isFalse();
+        assertThat(photoDeletionRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("저장소가 멈춰도 탈퇴는 성공하고 지울 사진은 남는다")
+    void 탈퇴는_성공한다() throws Exception {
+        testPosts.create(user);
+
+        mockMvc.perform(delete("/api/users/me").cookie(testUsers.cookie(user)))
+                .andExpect(status().isOk());
+        photoDeletionService.deletePending();
+
+        assertThat(userRepository.existsById(user.getId())).isFalse();
+        // 글 사진과 프로필 사진
+        assertThat(photoDeletionRepository.count()).isEqualTo(2);
     }
 
     @Test

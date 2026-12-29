@@ -232,7 +232,7 @@ class ImageFormatTest {
     @Test
     @DisplayName("움직이는 GIF는 첫 프레임의 정지 사진 두 장과, 메타데이터를 버린 GIF를 저장한다")
     void 움직이는_GIF() throws Exception {
-        String url = uploadPost(animatedGif());
+        String url = uploadPost(TestImages.animatedGif());
 
         assertThat(url).endsWith("_gif_1600");
         String base = url.substring(0, url.length() - "_1600".length());
@@ -277,7 +277,7 @@ class ImageFormatTest {
     @DisplayName("프로필 사진으로 올린 움직이는 GIF는 첫 프레임만 저장한다")
     void 프로필_GIF() throws Exception {
         String body = mockMvc.perform(multipart("/api/users/profile-image")
-                        .file(new MockMultipartFile("profileImage", "a.gif", "image/gif", animatedGif()))
+                        .file(new MockMultipartFile("profileImage", "a.gif", "image/gif", TestImages.animatedGif()))
                         .cookie(testUsers.cookie(user)))
                 .andReturn().getResponse().getContentAsString();
         String url = new ObjectMapper().readTree(body).get("imageUrl").asText();
@@ -380,30 +380,6 @@ class ImageFormatTest {
             deflater.write(data);
         }
         return compressed.toByteArray();
-    }
-
-    /** 빨강, 파랑 두 프레임에 반복 설정, 주석, XMP, trailer 뒤의 바이트를 붙인 GIF */
-    private static byte[] animatedGif() throws IOException {
-        ImageWriter writer = ImageIO.getImageWritersByFormatName("gif").next();
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (var output = new MemoryCacheImageOutputStream(bytes)) {
-            writer.setOutput(output);
-            writer.prepareWriteSequence(null);
-            writer.writeToSequence(new IIOImage(TestImages.solid(64, 64, Color.RED), null, null), null);
-            writer.writeToSequence(new IIOImage(TestImages.solid(64, 64, Color.BLUE), null, null), null);
-            writer.endWriteSequence();
-        }
-        byte[] gif = bytes.toByteArray();
-        int first = 13 + ((gif[10] & 0x80) == 0 ? 0 : 3 << ((gif[10] & 7) + 1));
-        String blocks = "!\u00FF\u000BNETSCAPE2.0\u0003\u0001\0\0\0"
-                + "!\u00FE\u000Esecret-comment\0"
-                + "!\u00FF\u000BXMP DataXMP\u0003gps\0";
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        out.write(gif, 0, first);
-        out.writeBytes(blocks.getBytes(ISO_8859_1));
-        out.write(gif, first, gif.length - first);
-        out.writeBytes("secret-trailing".getBytes(ISO_8859_1));
-        return out.toByteArray();
     }
 
     /** sRGB 프로파일의 원색 좌표만 Display P3로 바꾼다. 밝기 곡선은 둘이 같다 */

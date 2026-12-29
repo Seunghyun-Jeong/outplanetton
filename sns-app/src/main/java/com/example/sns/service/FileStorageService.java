@@ -25,6 +25,8 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 @Service
 public class FileStorageService {
 
+    private static final String URL_PREFIX = "/uploads/";
+
     private final S3Client s3;
     private final ImageReencoder reencoder;
     private final String bucket;
@@ -79,7 +81,19 @@ public class FileStorageService {
         } catch (SdkException e) {
             throw new StorageUnavailableException(e);
         }
-        return "/uploads/" + key;
+        return URL_PREFIX + key;
+    }
+
+    /** DB에 적었던 주소의 사진을 크기별 파일까지 지운다. S3 삭제는 없는 파일이어도 성공해 다시 실행해도 된다 */
+    public void delete(String imageUrl) {
+        for (String url : PhotoUrls.files(imageUrl)) {
+            String key = url.substring(URL_PREFIX.length());
+            try {
+                s3.deleteObject(r -> r.bucket(bucket).key(key));
+            } catch (SdkException e) {
+                throw new StorageUnavailableException(e);
+            }
+        }
     }
 
     /** 저장된 사진을 연다. 돌려받은 스트림은 부른 쪽이 닫는다(닫지 않으면 저장소 연결이 샌다) */

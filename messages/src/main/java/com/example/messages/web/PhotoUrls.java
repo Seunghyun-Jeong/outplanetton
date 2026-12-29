@@ -1,5 +1,6 @@
 package com.example.messages.web;
 
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 
 /**
@@ -24,6 +25,17 @@ public class PhotoUrls {
             throw new IllegalStateException("photo.base-url이 비어 있습니다.");
         }
         this.baseUrl = baseUrl;
+    }
+
+    /** DB에 적은 주소 하나에 딸린, 저장소에 있는 모든 파일의 주소. 큰 사진 규칙이 아닌 것(옛 사진, 프로필)은 그 파일 하나 */
+    public static List<String> files(String path) {
+        if (!path.endsWith(LARGE)) {
+            return List.of(path);
+        }
+        String base = path.substring(0, path.length() - LARGE.length());
+        return base.endsWith(GIF)
+                ? List.of(path, base + THUMBNAIL, base)
+                : List.of(path, base + THUMBNAIL);
     }
 
     /** 사진이 없으면 null. 화면이 기본 프로필 사진을 쓴다 */

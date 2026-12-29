@@ -37,6 +37,7 @@ public class UserService {
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
     private final PhotoUrls photoUrls;
+    private final PhotoDeletionService photoDeletionService;
 
     public void signup(UserSignUpRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -66,6 +67,9 @@ public class UserService {
         Long userId = user.getId();
         List<Long> postIds = postRepository.findIdsByAuthorId(userId);
         List<Long> replyIds = commentRepository.findOthersReplyIdsByParentAuthorId(userId);
+
+        postRepository.findImageUrlsByAuthorId(userId).forEach(photoDeletionService::schedule);
+        photoDeletionService.schedule(user.getProfileImageUrl());
 
         userRepository.delete(user);
 
@@ -147,6 +151,8 @@ public class UserService {
         transactionTemplate.executeWithoutResult(status -> {
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+            // DB에는 지금 주소만 남아, 여기서 적지 않으면 옛 파일은 탈퇴 때도 찾을 수 없다
+            photoDeletionService.schedule(user.getProfileImageUrl());
             user.setProfileImageUrl(url);
             publishState(user);
         });
