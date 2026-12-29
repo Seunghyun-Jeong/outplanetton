@@ -3,83 +3,134 @@
 <head th:replace="~{fragments/head :: head}"></head>
 <body>
 <div th:replace="~{fragments/header :: header}"></div>
-<h2>회원가입</h2>
 
-<form id="signupForm">
-    <!-- 아이디 칸은 휴대폰 자판이 첫 글자를 대문자로 바꾸지 않게 한다. 가입 규칙이 소문자만 받는다 -->
-    <label for="username">ID :</label><br>
-    <input type="text" name="username" id="username" autocomplete="username" autocapitalize="none" spellcheck="false"><br><br>
+<main class="auth">
+    <h2>회원가입</h2>
 
-    <label for="password">비밀번호 :</label><br>
-    <input type="password" name="password" id="password" autocomplete="new-password"><br><br>
+    <form id="signupForm" class="auth-form">
+        <!-- 아이디 입력란은 휴대폰 자판이 첫 글자를 대문자로 바꾸지 않게 한다. 가입 규칙이 소문자만 받는다 -->
+        <label for="username">아이디</label>
+        <!-- HTML의 pattern 속성은 v 플래그로 해석해 가입 규칙의 정규식이 문법 오류가 될 수 있어 data 속성으로 넘긴다.
+             Thymeleaf가 data 속성 안의 T()를 막아서 th:with로 먼저 받는다 -->
+        <input type="text" name="username" id="username" autocomplete="username" autocapitalize="none" spellcheck="false"
+               aria-describedby="usernameMsg"
+               th:with="min=${T(com.example.sns.dto.UserSignUpRequest).USERNAME_MIN_LENGTH},
+                        max=${T(com.example.sns.dto.UserSignUpRequest).USERNAME_MAX_LENGTH},
+                        regex=${T(com.example.sns.dto.UserSignUpRequest).USERNAME_REGEX},
+                        lengthMessage=${T(com.example.sns.dto.UserSignUpRequest).USERNAME_LENGTH_MESSAGE},
+                        patternMessage=${T(com.example.sns.dto.UserSignUpRequest).USERNAME_CHARACTER_MESSAGE}"
+               th:data-min="${min}" th:data-max="${max}" th:data-regex="${regex}"
+               th:data-length-message="${lengthMessage}" th:data-pattern-message="${patternMessage}">
+        <div class="field-msg" id="usernameMsg">
+            <p class="field-error" aria-live="polite"></p>
+            <p class="field-hint" th:text="${T(com.example.sns.dto.UserSignUpRequest).USERNAME_HINT}"></p>
+        </div>
 
-    <label for="passwordConfirm">비밀번호 확인 :</label><br>
-    <input type="password" id="passwordConfirm" autocomplete="new-password"><br><br>
+        <label for="password">비밀번호</label>
+        <!-- maxlength를 걸지 않는다. 붙여 넣은 비밀번호가 모르는 사이에 잘린다 -->
+        <input type="password" name="password" id="password" autocomplete="new-password" aria-describedby="passwordMsg">
+        <div class="field-msg" id="passwordMsg">
+            <p class="field-error" aria-live="polite"></p>
+            <ul class="password-rules">
+                <li th:each="condition : ${T(com.example.sns.dto.UserSignUpRequest).PASSWORD_CONDITIONS}"
+                    th:data-regex="${condition.regex()}">
+                    <span th:text="${condition.label()}"></span>
+                    <span class="sr-only"></span>
+                </li>
+            </ul>
+        </div>
 
-    <button type="submit" id="signupSubmit">가입하기</button>
-</form>
+        <label for="passwordConfirm">비밀번호 확인</label>
+        <input type="password" id="passwordConfirm" autocomplete="new-password" aria-describedby="passwordConfirmMsg">
+        <div class="field-msg one-line" id="passwordConfirmMsg">
+            <p class="field-error" aria-live="polite"></p>
+        </div>
 
+        <p class="form-error" aria-live="polite"></p>
+        <button type="submit" id="signupSubmit">가입하기</button>
+    </form>
+
+    <p class="auth-switch">이미 계정이 있나요? <a th:href="@{/login}">로그인</a></p>
+</main>
+
+<script src="/js/authForm.js?v=1"></script>
 <script>
-    
+    const form = document.getElementById("signupForm");
+    const username = document.getElementById("username");
+    const password = document.getElementById("password");
+    const passwordConfirm = document.getElementById("passwordConfirm");
+    const conditions = Array.from(form.querySelectorAll(".password-rules li"));
 
-    function validateForm() {
-        const username = document.getElementById("username").value;
-        const password = document.getElementById("password").value;
-        const passwordConfirm = document.getElementById("passwordConfirm").value;
-
-        const usernameRegex = /^(?![0-9]+$)(?!.*[_.]{2})(?!^[._])(?!.*[._]$)[a-z0-9._]{4,10}$/;
-        if (!usernameRegex.test(username)) {
-            showToast("아이디는 4자 이상 10자 이하, 소문자와 숫자만 포함되며, 숫자만 사용하거나 .과 _를 제외한 특수문자 사용은 불가능합니다.", 'error');
-            return false;
-        }
-
-        const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+]).{8,15}$/;
-        if (!passwordRegex.test(password)) {
-            showToast("비밀번호에 알파벳 대문자, 소문자, 숫자, 특수문자를 반드시 포함해야 합니다.", 'error');
-            return false;
-        }
-
-        if (password !== passwordConfirm) {
-            showToast("비밀번호가 일치하지 않습니다.", 'error');
-            return false;
-        }
-
-        return true;
+    function updateConditions() {
+        const states = authForm.passwordStates(password.value, conditions.map(item => item.dataset.regex));
+        conditions.forEach((item, i) => {
+            item.classList.toggle("met", states[i]);
+            item.querySelector(".sr-only").textContent = states[i] ? "충족" : "미충족";
+        });
+        return states.every(Boolean);
     }
 
-    document.getElementById("signupForm").addEventListener("submit", function (e) {
+    // 입력란마다 검사해 틀리면 오류를 보이고 false를 돌려준다
+    const checks = new Map([
+        [username, () => {
+            const message = authForm.usernameError(username.value, username.dataset);
+            if (message) authForm.showFieldError(username, message);
+            return !message;
+        }],
+        [password, () => {
+            const valid = updateConditions();
+            if (!valid) authForm.showFieldError(password);
+            return valid;
+        }],
+        [passwordConfirm, () => {
+            const same = password.value === passwordConfirm.value;
+            if (!same) authForm.showFieldError(passwordConfirm, "비밀번호가 일치하지 않습니다.");
+            return same;
+        }]
+    ]);
+
+    // 벗어날 때는 오류를 보이기만 한다. 여기서 지우면 서버가 준 오류(아이디 중복)가 사라진다
+    checks.forEach((check, input) => {
+        input.addEventListener("blur", () => {
+            if (input.value) check();
+        });
+        input.addEventListener("input", () => authForm.clearFieldError(input));
+    });
+    password.addEventListener("input", () => {
+        updateConditions();
+        authForm.clearFieldError(passwordConfirm);
+    });
+    password.addEventListener("blur", () => {
+        if (passwordConfirm.value) checks.get(passwordConfirm)();
+    });
+    // 브라우저가 입력값을 되살려 놓았을 수 있다
+    updateConditions();
+
+    form.addEventListener("submit", function (e) {
         e.preventDefault();
 
-        if (!validateForm()) return;
+        authForm.showFormError(form, "");
+        checks.forEach((check, input) => authForm.clearFieldError(input));
+        const invalid = Array.from(checks).filter(([, check]) => !check());
+        if (invalid.length) {
+            invalid[0][0].focus();
+            return;
+        }
 
-        const formData = new FormData(document.getElementById("signupForm"));
-
-        // 응답이 오기 전에 다시 누르면 요청이 두 번 나간다. 실패했을 때만 다시 누를 수 있게 한다
-        const submitBtn = document.getElementById("signupSubmit");
-        submitBtn.disabled = true;
-
-        fetch("/api/users/signup", {
+        authForm.send(form, "/api/users/signup", {
             method: "POST",
-            body: formData
-        })
-            .then(async response => {
-                const data = await response.json();
-
-                if (response.ok) {
-                    toastAfterReload(data.message);
-                    if (data.redirectUrl) {
-                        window.location.href = data.redirectUrl;
-                    }
-                } else {
-                    showToast(data.message || "회원가입에 실패했습니다.", 'error');
-                    submitBtn.disabled = false;
+            body: new FormData(form)
+        }, {
+            fields: ["username", "password"],
+            failMessage: "회원가입에 실패했습니다.",
+            networkMessage: "서버 오류로 회원가입에 실패했습니다.",
+            onSuccess: data => {
+                toastAfterReload(data.message);
+                if (data.redirectUrl) {
+                    window.location.href = data.redirectUrl;
                 }
-            })
-            .catch(error => {
-                console.error("회원가입 요청 실패:", error);
-                showToast("서버 오류로 회원가입에 실패했습니다.", 'error');
-                submitBtn.disabled = false;
-            });
+            }
+        });
     });
 </script>
 

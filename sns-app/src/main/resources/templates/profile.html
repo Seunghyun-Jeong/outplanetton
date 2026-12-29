@@ -105,7 +105,13 @@
     <div class="img-modal-content">
         <h3 style="margin: 0;">닉네임 수정</h3>
         <input type="text" id="nicknameInput" th:value="${profileUsername}" aria-label="닉네임"
- />
+               th:with="min=${T(com.example.sns.dto.UserSignUpRequest).USERNAME_MIN_LENGTH},
+                        max=${T(com.example.sns.dto.UserSignUpRequest).USERNAME_MAX_LENGTH},
+                        regex=${T(com.example.sns.dto.UserSignUpRequest).USERNAME_REGEX},
+                        lengthRule=${T(com.example.sns.dto.UserSignUpRequest).USERNAME_LENGTH_RULE},
+                        characterRule=${T(com.example.sns.dto.UserSignUpRequest).USERNAME_CHARACTER_RULE}"
+               th:data-min="${min}" th:data-max="${max}" th:data-regex="${regex}"
+               th:data-length-rule="${lengthRule}" th:data-character-rule="${characterRule}" />
         <div style="display: flex; gap: 10px;">
             <button id="saveNicknameBtn" class="btn login-btn">저장</button>
             <button id="cancelNicknameBtn" class="btn">취소</button>
@@ -486,14 +492,14 @@
                 return;
             }
 
-            if (newNickname.length < 4 || newNickname.length > 10) {
-                showToast("닉네임은 4자 이상 10자 이하이어야 합니다.", 'error');
+            const rule = nicknameInput.dataset;
+            if (newNickname.length < Number(rule.min) || newNickname.length > Number(rule.max)) {
+                showToast("닉네임은 " + rule.lengthRule, 'error');
                 return;
             }
 
-            const usernamePattern = /^(?![0-9]+$)(?!.*[_.]{2})(?!^[._])(?!.*[._]$)[a-z0-9._]{4,10}$/;
-            if (!usernamePattern.test(newNickname)) {
-                showToast("닉네임은 영문 소문자, 숫자, '.', '_'만 사용 가능하며,\n숫자만으로 이루어질 수 없고,\n'.'와 '_'는 연속으로 사용하거나 맨 앞이나 맨 뒤에 올 수 없습니다.", 'error');
+            if (!new RegExp(rule.regex).test(newNickname)) {
+                showToast("닉네임은 " + rule.characterRule, 'error');
                 return;
             }
 

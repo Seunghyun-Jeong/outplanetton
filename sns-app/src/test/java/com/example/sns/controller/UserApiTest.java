@@ -48,6 +48,7 @@ class UserApiTest {
                         .param("username", "abcdefghijk")   // 11자
                         .param("password", "Test1234!"))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.field").value("username"))
                 .andExpect(jsonPath("$.message").value("아이디는 4자 이상 10자 이하여야 합니다."));
     }
 
@@ -75,8 +76,10 @@ class UserApiTest {
     void 약한_비밀번호는_400() throws Exception {
         mockMvc.perform(post("/api/users/signup")
                         .param("username", "okuser")
-                        .param("password", "abc"))
-                .andExpect(status().isBadRequest());
+                        .param("password", "abcdefgh"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.field").value("password"))
+                .andExpect(jsonPath("$.message").value("비밀번호는 영문 대문자, 소문자, 숫자, 특수문자를 모두 포함해야 합니다."));
     }
 
     @Test
@@ -89,7 +92,9 @@ class UserApiTest {
         mockMvc.perform(post("/api/users/signup")
                         .param("username", "dupuser")
                         .param("password", "Test1234!"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.field").value("username"))
+                .andExpect(jsonPath("$.message").value("이미 존재하는 ID입니다."));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.example.sns.advice;
 
 import com.example.messages.web.ApiExceptionHandler;
+import com.example.sns.exception.DuplicateUsernameException;
 import com.example.sns.exception.ImageBusyException;
 import com.example.sns.exception.NotificationUnavailableException;
 import com.example.sns.exception.StorageUnavailableException;
@@ -10,7 +11,6 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindException;
-import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,15 +45,23 @@ public class GlobalExceptionHandler extends ApiExceptionHandler {
         return body(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 
+    @ExceptionHandler(DuplicateUsernameException.class)
+    public ResponseEntity<Map<String, String>> handleDuplicateUsername(DuplicateUsernameException e) {
+        return fieldError("username", e.getMessage());
+    }
+
     /** 요청 DTO의 @Size, @Pattern 같은 검증에 걸린 경우 */
     @ExceptionHandler({MethodArgumentNotValidException.class, BindException.class})
     public ResponseEntity<Map<String, String>> handleValidationException(BindException e) {
-        String message = e.getBindingResult().getFieldErrors().stream()
-                .map(FieldError::getDefaultMessage)
-                .filter(m -> m != null && !m.isBlank())
+        return e.getBindingResult().getFieldErrors().stream()
+                .filter(error -> error.getDefaultMessage() != null && !error.getDefaultMessage().isBlank())
                 .findFirst()
-                .orElse("입력값이 올바르지 않습니다.");
+                .map(error -> fieldError(error.getField(), error.getDefaultMessage()))
+                .orElseGet(() -> body(HttpStatus.BAD_REQUEST, "입력값이 올바르지 않습니다."));
+    }
 
-        return body(HttpStatus.BAD_REQUEST, message);
+    // 화면은 field로 어느 입력란 옆에 보일지 고른다
+    private ResponseEntity<Map<String, String>> fieldError(String field, String message) {
+        return ResponseEntity.badRequest().body(Map.of("field", field, "message", message));
     }
 }

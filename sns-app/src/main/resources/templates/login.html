@@ -3,60 +3,58 @@
 <head th:replace="~{fragments/head :: head}"></head>
 <body>
 <div th:replace="~{fragments/header :: header}"></div>
-<h2>로그인</h2>
 
-<form id="loginForm">
-  <!-- 아이디 칸은 휴대폰 자판이 첫 글자를 대문자로 바꾸지 않게 한다. 가입 규칙이 소문자만 받는다 -->
-  <label for="username">ID :</label><br>
-  <input type="text" name="username" id="username" autocomplete="username" autocapitalize="none" spellcheck="false"><br><br>
+<main class="auth">
+  <h2>로그인</h2>
 
-  <label for="password">비밀번호 :</label><br>
-  <input type="password" name="password" id="password" autocomplete="current-password"><br><br>
+  <form id="loginForm" class="auth-form">
+    <!-- 아이디 입력란은 휴대폰 자판이 첫 글자를 대문자로 바꾸지 않게 한다. 가입 규칙이 소문자만 받는다 -->
+    <label for="username">아이디</label>
+    <input type="text" name="username" id="username" autocomplete="username" autocapitalize="none" spellcheck="false">
 
-  <button type="submit" id="loginSubmit">로그인</button>
-</form>
+    <label for="password">비밀번호</label>
+    <input type="password" name="password" id="password" autocomplete="current-password">
 
+    <!-- 어느 입력란이 틀렸는지 알려 주는 것처럼 보이지 않게, 로그인 오류는 모두 여기에 보인다 -->
+    <p class="form-error" aria-live="polite"></p>
+    <button type="submit" id="loginSubmit">로그인</button>
+  </form>
+
+  <p class="auth-switch">계정이 없나요? <a th:href="@{/signup}">회원가입</a></p>
+</main>
+
+<script src="/js/authForm.js?v=1"></script>
 <script>
-  
-
   document.getElementById("loginForm").addEventListener("submit", function (e) {
     e.preventDefault();
 
-    const username = document.getElementById("username").value;
-    const password = document.getElementById("password").value;
+    const form = e.target;
+    const username = document.getElementById("username");
+    const password = document.getElementById("password");
+    authForm.showFormError(form, '');
 
-    if (!username || !password) {
-      showToast("아이디와 비밀번호를 모두 입력해주세요.", 'error');
+    const empty = [username, password].find(input => !input.value);
+    if (empty) {
+      authForm.showFormError(form, "아이디와 비밀번호를 모두 입력해주세요.");
+      empty.focus();
       return;
     }
 
-    // 응답이 오기 전에 다시 누르면 요청이 두 번 나간다. 실패했을 때만 다시 누를 수 있게 한다
-    const submitBtn = document.getElementById("loginSubmit");
-    submitBtn.disabled = true;
-
-    fetch("/api/users/login", {
+    authForm.send(form, "/api/users/login", {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ username, password })
-    })
-            .then(async response => {
-              const data = await response.json();
-
-              if (response.ok) {
-                toastAfterReload(data.message);
-                window.location.href = "/";
-              } else {
-                showToast(data.message || "로그인에 실패했습니다.", 'error');
-                submitBtn.disabled = false;
-              }
-            })
-            .catch(error => {
-              console.error("로그인 요청 실패:", error);
-              showToast("서버 오류로 로그인에 실패했습니다.", 'error');
-              submitBtn.disabled = false;
-            });
+      body: JSON.stringify({ username: username.value, password: password.value })
+    }, {
+      fields: [],
+      failMessage: "로그인에 실패했습니다.",
+      networkMessage: "서버 오류로 로그인에 실패했습니다.",
+      onSuccess: data => {
+        toastAfterReload(data.message);
+        window.location.href = "/";
+      }
+    });
   });
 </script>
 

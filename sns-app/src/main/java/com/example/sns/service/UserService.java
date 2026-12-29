@@ -10,6 +10,7 @@ import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.DeletedTarget;
 import com.example.messages.web.NotFoundException;
 import com.example.messages.web.PhotoUrls;
+import com.example.sns.exception.DuplicateUsernameException;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
@@ -39,7 +40,7 @@ public class UserService {
 
     public void signup(UserSignUpRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
-            throw new IllegalArgumentException("이미 존재하는 ID입니다.");
+            throw new DuplicateUsernameException();
         }
 
         User user = User.builder()

@@ -164,13 +164,168 @@ h2 {
     text-align: center;
 }
 
-#signupForm, #loginForm, #postForm {
-    background-color: var(--surface-1);
-    border: 1px solid var(--hairline);
-    padding: 24px;
-    border-radius: var(--radius-lg);
+/* 로그인과 회원가입. 안내와 오류 자리는 높이를 고정해, 문구가 바뀌어도 아래 요소가 움직이지 않는다 */
+.auth {
     max-width: 400px;
-    margin: auto;
+    margin: 24px auto 0;
+}
+
+.auth-form input[type="text"],
+.auth-form input[type="password"] {
+    margin-bottom: 6px;
+}
+
+/* 안내 자리가 없는 입력란은 다음 이름표와 붙어 보이지 않게 간격을 직접 둔다 */
+.auth-form input:not([aria-describedby]) {
+    margin-bottom: 16px;
+}
+
+.auth-form input[aria-invalid="true"] {
+    border-color: var(--danger);
+}
+
+/* 테두리가 빨간 채라 초점이 옮겨 온 것이 보이도록 한 겹 더 두른다 */
+.auth-form input[aria-invalid="true"]:focus {
+    box-shadow: 0 0 0 1px var(--danger);
+}
+
+.field-msg {
+    height: 36px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    line-height: 18px;
+}
+
+.field-msg.one-line {
+    height: 18px;
+}
+
+.field-msg p,
+.password-rules,
+.form-error {
+    margin: 0;
+}
+
+.field-hint,
+.password-rules,
+.auth-switch {
+    color: var(--ink-subtle);
+}
+
+.field-error,
+.form-error {
+    color: var(--danger);
+}
+
+.field-error:not(:empty) ~ .field-hint,
+.field-error:not(:empty) ~ .password-rules {
+    display: none;
+}
+
+.password-rules {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    padding: 0;
+    list-style: none;
+}
+
+.password-rules li {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* 색만으로 구분하지 않도록 표시 모양도 바꾼다. 빈 원(아직), 체크(충족), X 표시(검사에 걸림) */
+.password-rules li::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+}
+
+.password-rules li.met {
+    color: var(--success);
+}
+
+.password-rules li.met::before {
+    height: 5px;
+    border-width: 0 0 2px 2px;
+    border-radius: 0;
+    transform: translateY(-1px) rotate(-45deg);
+}
+
+input[aria-invalid="true"] + .field-msg li:not(.met) {
+    color: var(--danger);
+}
+
+input[aria-invalid="true"] + .field-msg li:not(.met)::before {
+    border: none;
+    border-radius: 0;
+    background:
+        linear-gradient(45deg, transparent 43%, currentColor 43% 57%, transparent 57%),
+        linear-gradient(-45deg, transparent 43%, currentColor 43% 57%, transparent 57%);
+}
+
+/* 화면에는 안 보이고 스크린 리더만 읽는 글 */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* 정지 안내는 서버가 줄바꿈을 넣어 보낸다 */
+.form-error {
+    height: 36px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    line-height: 18px;
+    white-space: pre-line;
+}
+
+/* 가입 화면의 입력 오류는 입력란 옆에 보이므로 여기에는 짧은 문구만 온다 */
+#signupForm .form-error {
+    height: 18px;
+}
+
+.auth-switch {
+    margin: 16px 0 0;
+    font-size: 14px;
+    text-align: center;
+}
+
+.auth-switch a {
+    color: var(--link);
+}
+
+/* 넓은 화면은 상자 없이 하늘에 띄운다. 글자 뒤로 별이 지나가지 않게 바탕색으로 가리고 가장자리를 흐린다 */
+@media (min-width: 641px) {
+    .auth {
+        margin-top: 56px;
+        border-radius: 40px;
+        background: var(--canvas);
+        box-shadow: 0 0 48px 40px var(--canvas);
+    }
+}
+
+@media (max-width: 640px) {
+    .auth-form {
+        padding: 24px;
+        border: 1px solid var(--hairline);
+        border-radius: var(--radius-lg);
+        background-color: var(--surface-1);
+    }
+}
+
+/* 아주 좁은 화면에서는 아이디 규칙 문구가 3줄이 된다 */
+@media (max-width: 340px) {
+    #usernameMsg {
+        height: 54px;
+    }
 }
 
 label {

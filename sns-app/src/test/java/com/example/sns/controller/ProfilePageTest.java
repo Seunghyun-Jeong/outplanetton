@@ -100,6 +100,29 @@ class ProfilePageTest {
     }
 
     @Test
+    @DisplayName("닉네임 수정의 검사 값은 가입 화면의 아이디 규칙과 같다")
+    void 닉네임_검사는_가입_규칙을_쓴다() throws Exception {
+        User writer = testUsers.create("writer");
+
+        String signup = mockMvc.perform(get("/signup")).andReturn().getResponse().getContentAsString();
+        String profile = mockMvc.perform(get("/profile/{id}", writer.getId()).cookie(testUsers.cookie(writer)))
+                .andReturn().getResponse().getContentAsString();
+
+        for (String name : List.of("data-min", "data-max", "data-regex")) {
+            String expected = attribute(signup, "username", name);
+            assertThat(attribute(profile, "nicknameInput", name)).as(name).isEqualTo(expected);
+        }
+    }
+
+    private static String attribute(String html, String inputId, String name) {
+        Matcher tag = Pattern.compile("<input[^>]*id=\"" + inputId + "\"[^>]*>").matcher(html);
+        assertThat(tag.find()).as(inputId).isTrue();
+        Matcher value = Pattern.compile(name + "=\"([^\"]*)\"").matcher(tag.group());
+        assertThat(value.find()).as(inputId + " " + name).isTrue();
+        return value.group(1);
+    }
+
+    @Test
     @DisplayName("글이 늘어도 프로필을 여는 쿼리 수가 같다")
     void 글_수와_관계없이_쿼리_수가_같다() throws Exception {
         long few = countProfileQueries("few", 13);
