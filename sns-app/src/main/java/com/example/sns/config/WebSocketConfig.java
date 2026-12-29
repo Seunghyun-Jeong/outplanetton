@@ -26,10 +26,13 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 @RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketConfigurer {
     private final PushSocketHandler pushSocketHandler;
+    private final ServiceUrl serviceUrl;
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry.addHandler(pushSocketHandler, "/ws")
+                // TLS를 앞단이 끝내면 앱은 요청을 http로 알아 https Origin을 다른 출처로 본다. 같은 출처는 목록에 없어도 통과한다
+                .setAllowedOrigins(serviceUrl.origin())
                 .addInterceptors(new AuthHandshakeInterceptor());
     }
 

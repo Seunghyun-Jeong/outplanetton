@@ -2,7 +2,11 @@ package com.example.sns.service;
 
 import com.example.sns.entity.LoginHistory;
 import com.example.sns.util.Sha256;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -89,9 +93,10 @@ public class LoginAttemptLimiter {
      * @param username 표기를 통일한 아이디. 없는 아이디도 같은 기준으로 세야 막히는 시점이 같다
      */
     public Attempt start(String username, String ip) {
+        String source = countingUnit(ip);
         // 해시로 두는 이유: 아이디 입력란에 비밀번호를 넣는 사람이 있다
-        List<String> keys = List.of("login-attempt:ip:" + ip,
-                "login-attempt:pair:" + ip + ":" + Sha256.hex(username));
+        List<String> keys = List.of("login-attempt:ip:" + source,
+                "login-attempt:pair:" + source + ":" + Sha256.hex(username));
         try {
             List<?> result = run(START, keys);
             int limited = ((Long) result.get(0)).intValue();
@@ -105,6 +110,24 @@ public class LoginAttemptLimiter {
         } catch (DataAccessException e) {
             warn(e);
             return Attempt.UNCOUNTED;
+        }
+    }
+
+    // 회선 하나가 보통 IPv6 /64를 통째로 받아, 주소 전체로 세면 주소를 바꿔 가며 제한을 피할 수 있다
+    private static String countingUnit(String ip) {
+        // ':'가 있는 문자열은 DNS를 조회하지 않고 IPv6 표기로만 해석한다
+        if (!ip.contains(":")) {
+            return ip;
+        }
+        try {
+            InetAddress address = InetAddress.getByName(ip);
+            // IPv4-mapped 표기(::ffff:1.2.3.4)는 IPv4 주소로 해석된다. 앞 64비트로 묶으면 모든 IPv4가 하나가 된다
+            if (address instanceof Inet4Address) {
+                return address.getHostAddress();
+            }
+            return HexFormat.of().formatHex(address.getAddress(), 0, 8) + "/64";
+        } catch (UnknownHostException e) {
+            throw new IllegalArgumentException("IP 주소 형식이 아닙니다", e);
         }
     }
 

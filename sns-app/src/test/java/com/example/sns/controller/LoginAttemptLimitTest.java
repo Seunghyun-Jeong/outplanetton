@@ -139,6 +139,18 @@ class LoginAttemptLimitTest {
     }
 
     @Test
+    @DisplayName("IPv6는 같은 /64의 다른 주소로 바꿔도 막히고, 이력에는 주소 전체가 남는다")
+    void IPv6는_64비트_단위로_막는다() throws Exception {
+        testUsers.create("subnet");
+
+        fail("subnet", "2001:db8:0:1::1", 5);
+
+        assertThat(login("subnet", RIGHT, "2001:db8:0:1::2").getStatus()).isEqualTo(429);
+        assertThat(blockedRows()).extracting(row -> row.get("ip")).containsExactly("2001:db8:0:1::2");
+        assertThat(login("subnet", RIGHT, "2001:db8:0:2::1").getStatus()).isEqualTo(200);
+    }
+
+    @Test
     @DisplayName("성공하면 계정 횟수는 지워지고 IP 횟수는 실패한 만큼 남는다")
     void 성공하면_계정_횟수만_지운다() throws Exception {
         testUsers.create("forgetful");

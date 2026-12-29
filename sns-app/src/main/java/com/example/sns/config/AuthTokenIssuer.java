@@ -24,6 +24,7 @@ public class AuthTokenIssuer {
 
     private final JwtUtil jwtUtil;
     private final RefreshTokenService refreshTokenService;
+    private final ServiceUrl serviceUrl;
 
     /** 로그인 성공. 액세스와 리프레시를 함께 발급한다 */
     public void issueLogin(User user, HttpServletResponse response) {
@@ -55,7 +56,7 @@ public class AuthTokenIssuer {
     private void write(HttpServletResponse response, String name, String value, Duration maxAge) {
         ResponseCookie cookie = ResponseCookie.from(name, value)
                 .httpOnly(true)
-                .secure(false)      // 로컬은 http라 false. 배포하면 true로 올려야 한다
+                .secure(serviceUrl.isHttps())   // 로컬은 http라, 항상 켜면 브라우저가 쿠키를 저장하지 않는다
                 .path("/")
                 .sameSite("Lax")
                 .maxAge(maxAge)

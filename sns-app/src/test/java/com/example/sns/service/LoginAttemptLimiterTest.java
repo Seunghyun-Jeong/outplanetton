@@ -99,6 +99,42 @@ class LoginAttemptLimiterTest {
         assertThat(LoginAttemptKeys.all(redis)).isEmpty();
     }
 
+    @Test
+    @DisplayName("IPv6는 앞 64비트가 같으면 주소와 표기가 달라도 함께 세고, 다르면 따로 센다")
+    void IPv6는_64비트_단위() {
+        List<String> sameSubnet = List.of("2001:db8:0:1::1", "2001:db8:0:1:ffff:ffff:ffff:ffff",
+                "2001:0db8:0000:0001:0000:0000:0000:0001", "2001:DB8:0:1::2", "2001:db8:0:1:1234::");
+        sameSubnet.forEach(ip -> limiter.fail(limiter.start("alice", ip)));
+
+        assertThat(limiter.start("alice", "2001:db8:0:1::99").blockedBy())
+                .isEqualTo(LoginHistory.Result.BLOCKED_ACCOUNT);
+        assertThat(limiter.start("alice", "2001:db8:0:2::1").blocked()).isFalse();
+    }
+
+    @Test
+    @DisplayName("IPv6의 IP 한도도 앞 64비트 단위로 센다")
+    void IPv6의_IP_한도() {
+        for (int i = 0; i < 50; i++) {
+            limiter.start("user" + i, "2001:db8:0:1::" + Integer.toHexString(i + 1));
+        }
+
+        assertThat(limiter.start("other", "2001:db8:0:1:abcd::1").blockedBy())
+                .isEqualTo(LoginHistory.Result.BLOCKED_IP);
+    }
+
+    @Test
+    @DisplayName("IPv4-mapped 주소는 IPv4 주소와 같이 세고, IPv4는 주소 전체로 센다")
+    void IPv4_mapped() {
+        for (int i = 0; i < 5; i++) {
+            limiter.fail(limiter.start("alice", i % 2 == 0 ? IP : "::ffff:" + IP));
+        }
+
+        assertThat(limiter.start("alice", IP).blocked()).isTrue();
+        assertThat(limiter.start("alice", "::ffff:" + IP).blocked()).isTrue();
+        // 앞 64비트로 묶으면 모든 IPv4-mapped 주소가 하나가 된다
+        assertThat(limiter.start("alice", "::ffff:203.0.113.10").blocked()).isFalse();
+    }
+
     private LettuceConnectionFactory connect() {
         LettuceConnectionFactory factory = new LettuceConnectionFactory(host, port);
         factory.afterPropertiesSet();
