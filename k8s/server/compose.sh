@@ -4,4 +4,5 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 exec docker compose \
   --env-file k8s/server/secrets.env --env-file k8s/server/dm-secrets.env --env-file k8s/server/compose.env \
+  --env-file k8s/server/backup.env \
   -f docker-compose.yml -f docker-compose.server.yml "$@"

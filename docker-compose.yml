@@ -118,6 +118,8 @@ services:
       # 이미지의 /var/log/nginx는 표준 출력으로 가는 링크다. 폴더를 덮어 파일로 남겨야 Filebeat가 읽는다
       # (Docker의 local 로깅 드라이버가 저장한 콘솔 로그는 Filebeat가 읽지 못한다). docker compose logs에는 안 나온다
       - ./logs/nginx:/var/log/nginx
+      # 시작할 때 로그를 회전한다
+      - ./logging/nginx/rotate-logs.sh:/docker-entrypoint.d/40-rotate-logs.sh:ro
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9

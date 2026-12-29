@@ -1,0 +1,16 @@
+# /opt/sns는 k8s/deploy.sh가 파일을 보내는 폴더다
+[Unit]
+Description=SNS DB and photo backup
+Requires=docker.service
+After=docker.service
+# 재부팅 직후에 밀린 백업이 돌면 MySQL이 뜨기 전이라 실패할 수 있고, 다시 시도하지 않으면 다음 날까지 백업이 없다.
+# 계속 실패하는 원인이면 끝없이 반복하지 않게 12시간에 6번까지만 시작한다. 24시간으로 잡으면 다음 날 같은
+# 시각의 실행이 구간 안에 걸려 막힐 수 있다
+StartLimitIntervalSec=12h
+StartLimitBurst=6
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/sns/k8s/server/backup.sh
+Restart=on-failure
+RestartSec=10min

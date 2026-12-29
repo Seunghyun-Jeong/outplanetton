@@ -6,6 +6,11 @@ cd "$(dirname "$0")/../.."
 bash k8s/server/check-env.sh
 bash k8s/server/compose.sh up -d
 
+# 백업과 파드 로그 정리. 뒤의 배포가 실패해도 돌아야 해서 앞에 둔다
+install -m 0644 k8s/server/systemd/* /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now sns-backup.timer sns-pod-log-cleanup.timer
+
 KUBECTL=(k3s kubectl)
 source k8s/cluster.sh
 install_gateway

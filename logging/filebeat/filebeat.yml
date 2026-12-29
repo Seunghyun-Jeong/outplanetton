@@ -11,6 +11,31 @@ filebeat.inputs:
     paths: ["/var/log/sns/nginx/*.log"]
     fields: {log_source: nginx}
     fields_under_root: true
+  # 아래 둘은 공개 서버의 쿠버네티스 로그다. /var/log/pods는 docker-compose.server.yml만 마운트해 로컬에서는 읽는 것이 없다.
+  # container 파서가 CRI 접두사를 떼고 16KB에서 나뉜 줄을 잇는다. kubelet이 회전해 압축한 파일까지 읽어야
+  # Filebeat가 멈춘 동안 회전된 로그를 놓치지 않는다. .tmp는 압축 중인 파일이다
+  - type: filestream
+    id: pod-app
+    paths:
+      - /var/log/pods/sns_sns-app-*/app/*.log*
+      - /var/log/pods/sns_notification-app-*/app/*.log*
+      - /var/log/pods/sns_dm-app-*/app/*.log*
+    parsers:
+      - container: {format: cri}
+    compression: auto
+    prospector.scanner.exclude_files: ['\.tmp$']
+    fields: {log_source: app}
+    fields_under_root: true
+  # NGINX Gateway Fabric이 Gateway(k8s/base/gateway.yaml의 sns)마다 "sns-nginx"라는 nginx 파드를 만든다
+  - type: filestream
+    id: pod-gateway
+    paths: ["/var/log/pods/sns_sns-nginx-*/nginx/*.log*"]
+    parsers:
+      - container: {format: cri}
+    compression: auto
+    prospector.scanner.exclude_files: ['\.tmp$']
+    fields: {log_source: nginx}
+    fields_under_root: true
 
 output.logstash:
   hosts: ["logstash:5044"]

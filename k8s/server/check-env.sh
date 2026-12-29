@@ -5,7 +5,8 @@ cd "$(dirname "$0")/../.."
 
 failed=0
 for pair in secrets.env:k8s/secrets.env.example dm-secrets.env:k8s/dm-secrets.env.example \
-    compose.env:k8s/server/compose.env.example site.env:k8s/server/site.env.example; do
+    compose.env:k8s/server/compose.env.example backup.env:k8s/server/backup.env.example \
+    site.env:k8s/server/site.env.example; do
   file=k8s/server/${pair%%:*}
   example=${pair#*:}
   if [[ ! -f $file ]]; then

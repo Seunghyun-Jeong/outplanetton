@@ -1,0 +1,9 @@
+# 파드의 원본 로그에는 마스킹하지 않은 IP가 있어 회전된 파일도 14일(logging/elasticsearch/index-template.json과 같은 값)만
+# 둔다. 쓰고 있는 0.log는 이름이 맞지 않아 지워지지 않는다. -mtime +13은 만 14일이 지난 파일이다.
+# 백업이 실패해도 돌게 따로 둔다
+[Unit]
+Description=Delete rotated pod logs older than 14 days
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/find /var/log/pods -type f -name "*.log.*" -mtime +13 -delete

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -29,8 +30,12 @@ class LogstashFilterTest {
 
     private static final String IMAGE = "docker.elastic.co/logstash/logstash:9.5.9";
     private static final String ID = "0123456789abcdef0123456789abcdef";
+    private static final String POD_ID = "fedcba9876543210fedcba9876543210";
     private static final String IPV4 = "203.0.113.77";
     private static final String IPV6 = "2001:db8:abcd:1234:5678:9abc:def0:42";
+
+    private static final String NOT_ADDRESSES =
+            "at 01:02:03 nginx/1.27.5 OpenSSL 3.0.13 port :443 std::bad_alloc 999.1.1.1";
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String, JsonNode> EVENTS = new LinkedHashMap<>();
@@ -54,10 +59,29 @@ class LogstashFilterTest {
         input.add(nginx("gateway", "time=2026-12-28T01:02:03.456Z level=INFO msg=\"Starting NGINX agent\" "
                 + "path=/secret-path"));
         input.add(nginx("unknown", "secret-unknown from " + IPV4));
+        // NGF의 nginx는 info 수준까지 남겨 ", client: " 형식이 아닌 줄의 본문에도 IP가 있다
+        input.add(nginx("errorClientClosed", "2026/12/28 01:02:03 [info] 1732#1732: *244 client " + IPV4
+                + " closed keepalive connection"));
+        input.add(nginx("errorAddresses", "2026/12/28 01:02:03 [info] 7#7: peer " + IPV4 + ":443, [" + IPV6
+                + "]:443, " + IPV6 + ":443, " + IPV6 + ": reset by " + IPV6 + "."));
+        input.add(nginx("errorNotAddresses", "2026/12/28 01:02:03 [info] 7#7: " + NOT_ADDRESSES));
+        input.add(nginx("gatewayAddress", "time=2026-12-28T01:02:03.456Z level=INFO msg=\"Connected to " + IPV4
+                + ":8443\""));
         input.add(sample("brokenJson", "app", "{\"@timestamp\":\"2026-12-28T01:02:03Z\",\"message\":\"secret-broken"));
         input.add(sample("app", "app", "{\"@timestamp\":\"2026-12-28T01:02:03.123456789Z\",\"log.level\":\"INFO\","
                 + "\"process.pid\":7,\"service.name\":\"sns\",\"log.logger\":\"com.example.sns.Sample\","
                 + "\"message\":\"좋아요 반영\",\"ecs.version\":\"8.11\",\"http.request.id\":\"" + ID + "\"}"));
+        // 쿠버네티스 파드의 로그. CRI 접두사는 Filebeat가 떼고 stream 필드를 붙여 보낸다(FilebeatPodLogTest)
+        input.add(pod("podApp", "app", "stdout", "{\"@timestamp\":\"2026-12-28T01:02:03.200Z\",\"log.level\":"
+                + "\"INFO\",\"service.name\":\"sns\",\"message\":\"파드 요청 처리\",\"http.request.id\":\""
+                + POD_ID + "\"}"));
+        input.add(pod("podGatewayAccess", "nginx", "stdout",
+                access(IPV4, "\"10.42.0.9:8080\" \"0.010\"").replace(ID, POD_ID)
+                        .replace("\"/api/posts\"", "\"/api/posts?q=secret-pod-query\"")));
+        input.add(pod("podGatewayError", "nginx", "stderr", "2026/12/28 01:02:03 [error] 29#29: *3 connect()"
+                + " failed while connecting to upstream, client: " + IPV4 + ", server: secret-host, request: "
+                + "\"GET /api/posts?token=secret-token HTTP/1.1\", upstream: \"http://10.42.0.9:8080/api/posts\""));
+        input.add(pod("podJvm", "app", "stderr", "Picked up JAVA_TOOL_OPTIONS: -Dsecret-option=1"));
 
         try (GenericContainer<?> logstash = new GenericContainer<>(IMAGE)
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("..", "logging", "logstash", "pipeline",
@@ -112,6 +136,17 @@ class LogstashFilterTest {
         assertThat(event("errorQueryInMessage").at("/source/ip").asText()).isEqualTo("2001:db8:abcd::");
         assertThat(event("accessUnmaskableIp").has("source")).isFalse();
         assertThat(event("accessUnmaskableIp").at("/url/path").asText()).isEqualTo("/api/posts");
+    }
+
+    @Test
+    @DisplayName("nginx 로그 본문의 IP도 같은 규칙으로 마스킹하고, IP가 아닌 값은 바꾸지 않는다")
+    void 본문의_IP_마스킹() {
+        assertThat(event("errorClientClosed").path("message").asText())
+                .isEqualTo("client 203.0.113.0 closed keepalive connection");
+        assertThat(event("errorAddresses").path("message").asText()).isEqualTo("peer 203.0.113.0:443, "
+                + "[2001:db8:abcd::]:443, 2001:db8:abcd:::443, 2001:db8:abcd::: reset by 2001:db8:abcd::.");
+        assertThat(event("errorNotAddresses").path("message").asText()).isEqualTo(NOT_ADDRESSES);
+        assertThat(event("gatewayAddress").path("message").asText()).isEqualTo("Connected to 203.0.113.0:8443");
     }
 
     @Test
@@ -180,11 +215,30 @@ class LogstashFilterTest {
     @Test
     @DisplayName("결과 이벤트와 Logstash 로그에 원문, 쿼리 문자열, 원래 IP, Filebeat 필드가 없다")
     void 남으면_안_되는_값() {
-        assertThat(EVENTS).hasSize(11);
+        assertThat(EVENTS).hasSize(19);
         assertThat(containerLogs).doesNotContain("secret", IPV4, IPV6);
         EVENTS.values().forEach(event -> assertThat(event.toString())
                 .doesNotContain("\"original\":\"2026", "\"agent\":{", "\"host\"", "\"input\"", "\"offset\"",
-                        "log_source", "@version"));
+                        "log_source", "\"stream\"", "@version"));
+    }
+
+    @Test
+    @DisplayName("파드 로그는 stream 필드 없이 저장되고, 요청 ID 하나로 Gateway와 앱 로그가 이어진다")
+    void 파드_로그() {
+        for (String name : List.of("podApp", "podGatewayAccess", "podGatewayError", "podJvm")) {
+            assertThat(event(name).has("stream")).as(name).isFalse();
+        }
+        assertThat(EVENTS.values().stream()
+                .filter(event -> event.at("/http/request/id").asText().equals(POD_ID))
+                .map(event -> event.at("/service/name").asText()))
+                .containsExactlyInAnyOrder("sns", "nginx");
+        assertThat(event("podGatewayAccess").at("/source/ip").asText()).isEqualTo("203.0.113.0");
+        assertThat(event("podGatewayAccess").at("/url/path").asText()).isEqualTo("/api/posts");
+        assertThat(event("podGatewayError").at("/event/dataset").asText()).isEqualTo("nginx.error");
+        assertThat(event("podGatewayError").at("/source/ip").asText()).isEqualTo("203.0.113.0");
+        assertThat(event("podGatewayError").at("/url/path").asText()).isEqualTo("/api/posts");
+        assertThat(event("podJvm").path("tags").toString()).isEqualTo("[\"parse_failure\"]");
+        assertThat(event("podJvm").has("message")).isFalse();
     }
 
     private static JsonNode event(String name) {
@@ -199,6 +253,11 @@ class LogstashFilterTest {
 
     private static String nginx(String name, String line) throws JsonProcessingException {
         return sample(name, "nginx", line);
+    }
+
+    private static String pod(String name, String source, String stream, String line) throws JsonProcessingException {
+        ObjectNode event = (ObjectNode) JSON.readTree(sample(name, source, line));
+        return JSON.writeValueAsString(event.put("stream", stream));
     }
 
     /** Filebeat가 보내는 모양. 원문 사본(event.original)과 Filebeat의 필드까지 넣어 지워지는지 본다 */

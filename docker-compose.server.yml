@@ -83,8 +83,44 @@ services:
     environment:
       ELASTICSEARCH_PASSWORD: *kibana-password
 
+  # 파드와 Gateway의 콘솔 로그. 읽는 경로는 logging/filebeat/filebeat.yml
   filebeat:
     restart: unless-stopped
+    volumes:
+      - /var/log/pods:/var/log/pods:ro
+
+  # 백업과 복원(k8s/server/backup.sh, restore.sh)이 run --rm으로 쓴다. up으로는 뜨지 않는다.
+  # 스크립트는 photos:(원본 사진 버킷)와 backup:(백업 버킷)만 알고, 주소와 버킷 이름은 여기에 둔다.
+  # no_check_bucket: 버킷은 앱이나 스크립트가 만들지 않는다. 백업 버킷은 Object Storage에서 미리 만든다
+  rclone:
+    image: rclone/rclone:1.76.1
+    profiles: ["backup"]
+    environment:
+      # 설정 파일은 없고 환경 변수만 쓴다
+      RCLONE_CONFIG: /dev/null
+      # 기본값은 저장소가 꺼져 있을 때 몇 분 동안 재시도한다. 빨리 실패시키고 재시도는 systemd에 맡긴다(sns-backup.service)
+      RCLONE_CONTIMEOUT: 10s
+      RCLONE_LOW_LEVEL_RETRIES: "3"
+      RCLONE_CONFIG_SEAWEED_TYPE: s3
+      RCLONE_CONFIG_SEAWEED_PROVIDER: SeaweedFS
+      RCLONE_CONFIG_SEAWEED_ENDPOINT: http://s3:8333
+      RCLONE_CONFIG_SEAWEED_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?}
+      RCLONE_CONFIG_SEAWEED_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?}
+      RCLONE_CONFIG_SEAWEED_FORCE_PATH_STYLE: "true"
+      RCLONE_CONFIG_SEAWEED_NO_CHECK_BUCKET: "true"
+      RCLONE_CONFIG_STORE_TYPE: s3
+      RCLONE_CONFIG_STORE_PROVIDER: Other
+      RCLONE_CONFIG_STORE_ENDPOINT: ${BACKUP_S3_ENDPOINT:?}
+      RCLONE_CONFIG_STORE_REGION: ${BACKUP_S3_REGION:?}
+      RCLONE_CONFIG_STORE_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY:?}
+      RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_KEY:?}
+      RCLONE_CONFIG_STORE_FORCE_PATH_STYLE: "true"
+      RCLONE_CONFIG_STORE_NO_CHECK_BUCKET: "true"
+      # sns-uploads는 위 s3의 S3_BUCKET과 같은 값
+      RCLONE_CONFIG_PHOTOS_TYPE: alias
+      RCLONE_CONFIG_PHOTOS_REMOTE: seaweed:sns-uploads
+      RCLONE_CONFIG_BACKUP_TYPE: alias
+      RCLONE_CONFIG_BACKUP_REMOTE: store:${BACKUP_S3_BUCKET:?}
 
 volumes:
   mysql-data:
