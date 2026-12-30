@@ -5,10 +5,12 @@ import com.example.sns.config.AuthTokenIssuer;
 import com.example.sns.config.ClientIpResolver;
 import com.example.sns.config.MyUserDetails;
 import com.example.sns.dto.UserLoginRequest;
+import com.example.sns.dto.UserPasswordRequest;
 import com.example.sns.dto.UserSignUpRequest;
 import com.example.sns.dto.UserUpdateRequestDto;
 import com.example.sns.entity.LoginHistory;
 import com.example.sns.entity.User;
+import com.example.sns.exception.InvalidFieldException;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.LoginAttemptLimiter;
 import com.example.sns.service.LoginHistoryService;
@@ -77,30 +79,20 @@ public class UserController {
     public ResponseEntity<Map<String, String>> login(@Valid @RequestBody UserLoginRequest request,
             HttpServletRequest httpRequest, HttpServletResponse response) {
         String ip = clientIpResolver.resolve(httpRequest);
-        // MySQL은 alice, Alice, alicé를 같은 회원으로 찾는다. 표기를 통일하지 않으면 표기를 바꿔 시도 제한을 피하거나
-        // 막히는 시점으로 아이디가 있는지 알아낼 수 있다
-        String username = request.getUsername().toLowerCase(Locale.ROOT);
+        String username = loginKey(request.getUsername());
         Optional<User> userOpt = userRepository.findByUsername(username)
-                .filter(found -> found.getUsername().toLowerCase(Locale.ROOT).equals(username));
+                .filter(found -> loginKey(found.getUsername()).equals(username));
         Long userId = userOpt.map(User::getId).orElse(null);
 
         LoginAttemptLimiter.Attempt attempt = loginAttemptLimiter.start(username, ip);
         if (attempt.blocked()) {
-            // 막힌 요청은 해시 비교가 없어 빠르게 반복할 수 있다. 다 남기면 이력 테이블이 공격자 마음대로 커진다
-            if (attempt.firstBlock()) {
-                loginHistoryService.record(userId, attempt.blockedBy(), ip);
-            }
-            long minutes = Math.ceilDiv(attempt.retryAfterSeconds(), 60L);
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(attempt.retryAfterSeconds()))
-                    .body(Map.of("message", "로그인 시도가 많습니다. " + minutes + "분 뒤에 다시 시도해 주세요."));
+            return tooManyAttempts(attempt, userId, ip);
         }
 
         boolean passwordMatches = passwordEncoder.matches(request.getPassword(),
                 userOpt.map(User::getPassword).orElse(unknownUserHash));
         if (userOpt.isEmpty() || !passwordMatches) {
-            loginAttemptLimiter.fail(attempt);
-            loginHistoryService.record(userId,
+            recordFailure(attempt, userId,
                     userOpt.isPresent() ? LoginHistory.Result.WRONG_PASSWORD : LoginHistory.Result.UNKNOWN_USERNAME, ip);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("message", "아이디 또는 비밀번호를 잘못 입력하셨습니다."));
@@ -121,6 +113,54 @@ public class UserController {
         return ResponseEntity.ok(Map.of(
                 "message", "로그인 성공"
         ));
+    }
+
+    @PutMapping("/password")
+    public ResponseEntity<Map<String, String>> changePassword(@Valid @RequestBody UserPasswordRequest request,
+            @AuthenticationPrincipal MyUserDetails user, HttpServletRequest httpRequest, HttpServletResponse response) {
+        String ip = clientIpResolver.resolve(httpRequest);
+        // 탈취한 세션으로 현재 비밀번호를 대입해 보지 못하게, 로그인과 같은 횟수로 센다
+        LoginAttemptLimiter.Attempt attempt = loginAttemptLimiter.start(loginKey(user.getUsername()), ip);
+        if (attempt.blocked()) {
+            return tooManyAttempts(attempt, user.getUserId(), ip);
+        }
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            recordFailure(attempt, user.getUserId(), LoginHistory.Result.WRONG_PASSWORD, ip);
+            throw new InvalidFieldException("currentPassword", "현재 비밀번호가 일치하지 않습니다.");
+        }
+        loginAttemptLimiter.succeed(attempt);
+        if (request.getNewPassword().equals(request.getCurrentPassword())) {
+            throw new InvalidFieldException("newPassword", "현재 비밀번호와 다르게 입력해 주세요.");
+        }
+
+        User changed = userService.changePassword(user.getUserId(), user.getPassword(), request.getNewPassword());
+        authTokenIssuer.issueLogin(changed, response);
+
+        return ResponseEntity.ok(Map.of("message", "비밀번호를 변경했습니다."));
+    }
+
+    // MySQL은 alice, Alice, alicé를 같은 회원으로 찾는다. 표기를 통일하지 않으면 표기를 바꿔 시도 제한을 피하거나
+    // 막히는 시점으로 아이디가 있는지 알아낼 수 있다
+    private static String loginKey(String username) {
+        return username.toLowerCase(Locale.ROOT);
+    }
+
+    private ResponseEntity<Map<String, String>> tooManyAttempts(LoginAttemptLimiter.Attempt attempt, Long userId,
+            String ip) {
+        // 막힌 요청은 해시 비교가 없어 빠르게 반복할 수 있다. 다 남기면 이력 테이블이 공격자 마음대로 커진다
+        if (attempt.firstBlock()) {
+            loginHistoryService.record(userId, attempt.blockedBy(), ip);
+        }
+        long minutes = Math.ceilDiv(attempt.retryAfterSeconds(), 60L);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(attempt.retryAfterSeconds()))
+                .body(Map.of("message", "시도가 많습니다. " + minutes + "분 뒤에 다시 시도해 주세요."));
+    }
+
+    private void recordFailure(LoginAttemptLimiter.Attempt attempt, Long userId, LoginHistory.Result result,
+            String ip) {
+        loginAttemptLimiter.fail(attempt);
+        loginHistoryService.record(userId, result, ip);
     }
 
     @PostMapping("/logout")

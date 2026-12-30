@@ -72,6 +72,8 @@ public class PushSubscriber implements MessageListener {
             // DM 수는 DM 앱이 세므로 신호만 넘기고 브라우저가 묻는다. 본 앱은 DM 앱을 부르지 않는다
             case CHAT_BADGE -> deliver(push, () -> Map.of("type", "chat-badge"));
             case CONTENT -> deliver(push, push::content);
+            case CLOSE_SOCKETS -> metrics.received(socketHandler.closeLocal(push.userId())
+                    ? ReceiveResult.SENT : ReceiveResult.NO_SESSION);
         }
     }
 

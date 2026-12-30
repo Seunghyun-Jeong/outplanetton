@@ -19,17 +19,18 @@ public record MemberEvent(
         String profileImageUrl,
         LocalDateTime suspendedUntil,
         boolean withdrawn,
-        LocalDateTime occurredAt
+        LocalDateTime occurredAt,
+        long tokenVersion
 ) {
     public static MemberEvent of(Long memberId, long version, String username, String profileImageUrl,
-                                 LocalDateTime suspendedUntil) {
+                                 LocalDateTime suspendedUntil, long tokenVersion) {
         return new MemberEvent(UUID.randomUUID().toString(), memberId, version, username, profileImageUrl,
-                suspendedUntil, false, LocalDateTime.now());
+                suspendedUntil, false, LocalDateTime.now(), tokenVersion);
     }
 
     public static MemberEvent withdrawn(Long memberId, long version) {
         return new MemberEvent(UUID.randomUUID().toString(), memberId, version, null, null, null, true,
-                LocalDateTime.now());
+                LocalDateTime.now(), 0);
     }
 
     /** 정지 중인지 판단하는 규칙. 회원 엔티티와 DM 회원 사본이 같이 쓴다 */

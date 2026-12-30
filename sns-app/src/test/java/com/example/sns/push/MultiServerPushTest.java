@@ -3,7 +3,6 @@ package com.example.sns.push;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.example.messages.push.PushPublishMetrics;
 import com.example.messages.push.PushPublisher;
 import com.example.sns.SnsApplication;
 import com.example.sns.support.FakeSocketSession;
@@ -71,8 +70,7 @@ class MultiServerPushTest {
     }
 
     private ConfigurableApplicationContext start(String ddlAuto) {
-        // 본 앱은 발행하지 않는다. 알림 앱과 DM 앱 대신 발행하려고 테스트가 더한다
-        return new SpringApplicationBuilder(SnsApplication.class, PushPublisher.class, PushPublishMetrics.class).run(
+        return new SpringApplicationBuilder(SnsApplication.class).run(
                 "--spring.datasource.url=" + DB_URL,
                 "--spring.jpa.hibernate.ddl-auto=" + ddlAuto,
                 "--notification.client.base-url=http://127.0.0.1:" + notificationApp.getAddress().getPort(),

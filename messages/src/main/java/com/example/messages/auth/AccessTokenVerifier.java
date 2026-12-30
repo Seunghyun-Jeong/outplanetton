@@ -21,7 +21,10 @@ public class AccessTokenVerifier {
     public Optional<AccessToken> verify(String token) {
         try {
             Claims claims = parser.parseSignedClaims(token).getPayload();
-            return Optional.of(new AccessToken(claims.get("userId", Long.class)));
+            // 클레임이 없는 것은 이 값이 생기기 전에 발급한 토큰이다. 0으로 보지 않으면 배포하는 순간 모두 로그아웃된다
+            Long tokenVersion = claims.get(TokenVersion.CLAIM, Long.class);
+            return Optional.of(new AccessToken(claims.get("userId", Long.class),
+                    tokenVersion == null ? 0 : tokenVersion));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }

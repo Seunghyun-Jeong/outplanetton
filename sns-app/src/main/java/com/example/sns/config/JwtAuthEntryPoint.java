@@ -60,7 +60,7 @@ public class JwtAuthEntryPoint implements AuthenticationEntryPoint {
         Optional<AccessToken> accessToken = accessTokenVerifier.verify(
                 AuthCookies.read(request, AuthCookies.ACCESS));
         if (accessToken.isPresent()) {
-            return userRepository.findById(accessToken.get().userId());
+            return userRepository.findByAccessToken(accessToken.get());
         }
 
         // 여기서는 회전시키지 않는 조회만 쓴다. 에러 응답을 만들면서 토큰을 바꿔서는 안 된다.

@@ -216,6 +216,20 @@ class DmSplitTest {
         assertThat(dm("GET", "/api/chats", null, null).statusCode()).isEqualTo(401);
     }
 
+    @Test
+    @DisplayName("비밀번호를 바꾸면 DM 앱도 옛 액세스 토큰을 거절하고 새 토큰은 받는다")
+    void 비밀번호_변경이_DM_앱에_닿는다() throws Exception {
+        User me = signUp("wmember");
+        Cookie old = testUsers.cookie(me);
+        awaitMember(old);
+
+        User changed = userService.changePassword(me.getId(), me.getPassword(), "Newpass12!");
+
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(dm("GET", "/api/chats", old, null).statusCode()).isEqualTo(401));
+        assertThat(dm("GET", "/api/chats", testUsers.cookie(changed), null).statusCode()).isEqualTo(200);
+    }
+
     /** 회원 이벤트가 나가야 DM 앱에 사본이 생기므로, 저장소에 바로 넣지 않고 가입시킨다 */
     private User signUp(String username) {
         UserSignUpRequest request = new UserSignUpRequest();

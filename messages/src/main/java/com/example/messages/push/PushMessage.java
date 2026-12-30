@@ -23,7 +23,9 @@ public record PushMessage(Long userId, Kind kind, JsonNode content, LocalDateTim
     public enum Kind {
         NOTIFICATION_BADGE,
         CHAT_BADGE,
-        CONTENT
+        CONTENT,
+        /** 받는 사람의 소켓을 모두 닫는다. 비밀번호를 바꿨을 때 */
+        CLOSE_SOCKETS
     }
 
     public static PushMessage notificationBadge(Long userId, LocalDateTime occurredAt) {
@@ -32,6 +34,10 @@ public record PushMessage(Long userId, Kind kind, JsonNode content, LocalDateTim
 
     public static PushMessage chatBadge(Long userId) {
         return new PushMessage(userId, Kind.CHAT_BADGE, null, null, Instant.now());
+    }
+
+    public static PushMessage closeSockets(Long userId) {
+        return new PushMessage(userId, Kind.CLOSE_SOCKETS, null, null, Instant.now());
     }
 
     public static PushMessage content(Long userId, JsonNode content) {

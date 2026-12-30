@@ -11,7 +11,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 /**
  * 모든 실시간 푸시의 입구. 서비스 코드는 소켓을 직접 건드리지 않고 이것만 부른다.
  * 받는 사람이 어느 서버에 접속해 있는지 모르므로 Redis 채널로 발행하고, 받은 서버들이 알아서 가려 보낸다(본 앱의 PushSubscriber).
- * 알림 앱과 DM 앱이 발행하므로 여기 두고 각자 @Import로 등록한다.
+ * 세 앱이 발행하므로 여기 두고 각자 @Import로 등록한다.
  *
  * 트랜잭션 안에서 부르면 커밋 뒤에 발행한다. 받는 서버가 배지를 다시 셀 때 커밋되기 전 데이터는 보이지 않기 때문이다.
  * 롤백되면 발행하지 않는다. 트랜잭션이 없으면 바로 발행한다(AfterCommit). 호출하는 곳은 이 판단을 따로 두지 않는다.
@@ -34,6 +34,10 @@ public class PushPublisher {
 
     public void chatBadge(Long userId) {
         publish(PushMessage.chatBadge(userId));
+    }
+
+    public void closeSockets(Long userId) {
+        publish(PushMessage.closeSockets(userId));
     }
 
     /** 내용을 그대로 클라이언트에게 보낸다. payload가 곧 소켓으로 나가는 JSON이다 */

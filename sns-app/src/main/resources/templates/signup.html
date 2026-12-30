@@ -26,96 +26,34 @@
             <p class="field-hint" th:text="${T(com.example.sns.dto.UserSignUpRequest).USERNAME_HINT}"></p>
         </div>
 
-        <label for="password">비밀번호</label>
-        <!-- maxlength를 걸지 않는다. 붙여 넣은 비밀번호가 모르는 사이에 잘린다 -->
-        <input type="password" name="password" id="password" autocomplete="new-password" aria-describedby="passwordMsg">
-        <div class="field-msg" id="passwordMsg">
-            <p class="field-error" aria-live="polite"></p>
-            <ul class="password-rules">
-                <li th:each="condition : ${T(com.example.sns.dto.UserSignUpRequest).PASSWORD_CONDITIONS}"
-                    th:data-regex="${condition.regex()}">
-                    <span th:text="${condition.label()}"></span>
-                    <span class="sr-only"></span>
-                </li>
-            </ul>
-        </div>
-
-        <label for="passwordConfirm">비밀번호 확인</label>
-        <input type="password" id="passwordConfirm" autocomplete="new-password" aria-describedby="passwordConfirmMsg">
-        <div class="field-msg one-line" id="passwordConfirmMsg">
-            <p class="field-error" aria-live="polite"></p>
-        </div>
+        <th:block th:replace="~{fragments/passwordFields :: passwordFields('password', '비밀번호', 'passwordConfirm', '비밀번호 확인')}"></th:block>
 
         <p class="form-error" aria-live="polite"></p>
-        <button type="submit" id="signupSubmit">가입하기</button>
+        <button type="submit">가입하기</button>
     </form>
 
     <p class="auth-switch">이미 계정이 있나요? <a th:href="@{/login}">로그인</a></p>
 </main>
 
-<script src="/js/authForm.js?v=1"></script>
+<script src="/js/authForm.js?v=2"></script>
 <script>
     const form = document.getElementById("signupForm");
     const username = document.getElementById("username");
     const password = document.getElementById("password");
     const passwordConfirm = document.getElementById("passwordConfirm");
-    const conditions = Array.from(form.querySelectorAll(".password-rules li"));
 
-    function updateConditions() {
-        const states = authForm.passwordStates(password.value, conditions.map(item => item.dataset.regex));
-        conditions.forEach((item, i) => {
-            item.classList.toggle("met", states[i]);
-            item.querySelector(".sr-only").textContent = states[i] ? "충족" : "미충족";
-        });
-        return states.every(Boolean);
-    }
-
-    // 입력란마다 검사해 틀리면 오류를 보이고 false를 돌려준다
-    const checks = new Map([
+    const validate = authForm.bindChecks(form, [
         [username, () => {
             const message = authForm.usernameError(username.value, username.dataset);
             if (message) authForm.showFieldError(username, message);
             return !message;
         }],
-        [password, () => {
-            const valid = updateConditions();
-            if (!valid) authForm.showFieldError(password);
-            return valid;
-        }],
-        [passwordConfirm, () => {
-            const same = password.value === passwordConfirm.value;
-            if (!same) authForm.showFieldError(passwordConfirm, "비밀번호가 일치하지 않습니다.");
-            return same;
-        }]
+        ...authForm.passwordChecks(password, passwordConfirm)
     ]);
-
-    // 벗어날 때는 오류를 보이기만 한다. 여기서 지우면 서버가 준 오류(아이디 중복)가 사라진다
-    checks.forEach((check, input) => {
-        input.addEventListener("blur", () => {
-            if (input.value) check();
-        });
-        input.addEventListener("input", () => authForm.clearFieldError(input));
-    });
-    password.addEventListener("input", () => {
-        updateConditions();
-        authForm.clearFieldError(passwordConfirm);
-    });
-    password.addEventListener("blur", () => {
-        if (passwordConfirm.value) checks.get(passwordConfirm)();
-    });
-    // 브라우저가 입력값을 되살려 놓았을 수 있다
-    updateConditions();
 
     form.addEventListener("submit", function (e) {
         e.preventDefault();
-
-        authForm.showFormError(form, "");
-        checks.forEach((check, input) => authForm.clearFieldError(input));
-        const invalid = Array.from(checks).filter(([, check]) => !check());
-        if (invalid.length) {
-            invalid[0][0].focus();
-            return;
-        }
+        if (!validate()) return;
 
         authForm.send(form, "/api/users/signup", {
             method: "POST",

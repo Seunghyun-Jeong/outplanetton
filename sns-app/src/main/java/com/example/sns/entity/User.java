@@ -14,6 +14,7 @@ import jakarta.persistence.Version;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -41,6 +42,15 @@ public class User {
     @ColumnDefault("0")
     @Column(nullable = false)
     private long version;
+
+    /**
+     * 비밀번호를 바꿀 때만 올라간다. 토큰에 담긴 값이 이보다 낮으면 무효다(TokenVersion).
+     * 낙관적 락의 version은 프로필만 고쳐도 올라가 여기에 쓸 수 없다
+     */
+    @Setter(AccessLevel.NONE)
+    @ColumnDefault("0")
+    @Column(nullable = false)
+    private long tokenVersion;
 
     @Column
     private String profileImageUrl;
@@ -95,6 +105,11 @@ public class User {
 
     public void updateUsername(String newUsername) {
         this.username = newUsername;
+    }
+
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+        this.tokenVersion++;
     }
 
     public boolean isSuspended() {

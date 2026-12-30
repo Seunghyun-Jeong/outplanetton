@@ -46,16 +46,17 @@ public class UserSignUpRequest {
     public record PasswordCondition(String label, String regex) {
     }
 
+    public static final String PASSWORD_REGEX = "^(?=.*" + PASSWORD_LOWERCASE + ")(?=.*" + PASSWORD_UPPERCASE
+            + ")(?=.*" + PASSWORD_DIGIT + ")(?=.*" + PASSWORD_SPECIAL + ").+$";
+    public static final String PASSWORD_LENGTH_MESSAGE =
+            "비밀번호는 " + PASSWORD_MIN_LENGTH + "자 이상 " + PASSWORD_MAX_LENGTH + "자 이하여야 합니다.";
+    public static final String PASSWORD_CHARACTER_MESSAGE = "비밀번호는 영문 대문자, 소문자, 숫자, 특수문자를 모두 포함해야 합니다.";
+
     @Size(min = USERNAME_MIN_LENGTH, max = USERNAME_MAX_LENGTH, message = USERNAME_LENGTH_MESSAGE)
     @Pattern(regexp = USERNAME_REGEX, message = USERNAME_CHARACTER_MESSAGE)
     private String username;
 
-    @Size(min = PASSWORD_MIN_LENGTH, max = PASSWORD_MAX_LENGTH,
-            message = "비밀번호는 " + PASSWORD_MIN_LENGTH + "자 이상 " + PASSWORD_MAX_LENGTH + "자 이하여야 합니다.")
-    @Pattern(
-            regexp = "^(?=.*" + PASSWORD_LOWERCASE + ")(?=.*" + PASSWORD_UPPERCASE + ")(?=.*" + PASSWORD_DIGIT
-                    + ")(?=.*" + PASSWORD_SPECIAL + ").+$",
-            message = "비밀번호는 영문 대문자, 소문자, 숫자, 특수문자를 모두 포함해야 합니다."
-    )
+    @Size(min = PASSWORD_MIN_LENGTH, max = PASSWORD_MAX_LENGTH, message = PASSWORD_LENGTH_MESSAGE)
+    @Pattern(regexp = PASSWORD_REGEX, message = PASSWORD_CHARACTER_MESSAGE)
     private String password;
 }

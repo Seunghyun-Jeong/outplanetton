@@ -83,7 +83,7 @@ class LoginAttemptLimitTest {
         assertThat(blocked.getStatus()).isEqualTo(429);
         assertThat(Long.parseLong(blocked.getHeader("Retry-After"))).isBetween(590L, 600L);
         assertThat(ConcurrentRequests.body(blocked))
-                .contains("로그인 시도가 많습니다. 10분 뒤에 다시 시도해 주세요.");
+                .contains("시도가 많습니다. 10분 뒤에 다시 시도해 주세요.");
         assertThat(blocked.getCookie("JWT_TOKEN")).isNull();
     }
 

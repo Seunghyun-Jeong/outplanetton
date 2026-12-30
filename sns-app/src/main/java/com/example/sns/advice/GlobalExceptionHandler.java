@@ -3,6 +3,7 @@ package com.example.sns.advice;
 import com.example.messages.web.ApiExceptionHandler;
 import com.example.sns.exception.DuplicateUsernameException;
 import com.example.sns.exception.ImageBusyException;
+import com.example.sns.exception.InvalidFieldException;
 import com.example.sns.exception.NotificationUnavailableException;
 import com.example.sns.exception.StorageUnavailableException;
 import java.util.Map;
@@ -48,6 +49,11 @@ public class GlobalExceptionHandler extends ApiExceptionHandler {
     @ExceptionHandler(DuplicateUsernameException.class)
     public ResponseEntity<Map<String, String>> handleDuplicateUsername(DuplicateUsernameException e) {
         return fieldError("username", e.getMessage());
+    }
+
+    @ExceptionHandler(InvalidFieldException.class)
+    public ResponseEntity<Map<String, String>> handleInvalidField(InvalidFieldException e) {
+        return fieldError(e.getField(), e.getMessage());
     }
 
     /** 요청 DTO의 @Size, @Pattern 같은 검증에 걸린 경우 */

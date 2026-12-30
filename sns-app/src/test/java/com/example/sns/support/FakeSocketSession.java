@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.stream.Stream;
+import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -25,13 +26,19 @@ public class FakeSocketSession {
     private final List<String> received = new CopyOnWriteArrayList<>();
     private final Set<String> sendingThreads = new CopyOnWriteArraySet<>();
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private volatile boolean closed;
+    private WebSocketSession session;
 
     public static FakeSocketSession connect(PushSocketHandler handler, Long userId) {
         FakeSocketSession fake = new FakeSocketSession();
         WebSocketSession session = mock(WebSocketSession.class);
         when(session.getAttributes()).thenReturn(Map.of("userId", userId));
-        when(session.isOpen()).thenReturn(true);
+        when(session.isOpen()).thenAnswer(invocation -> !fake.closed);
         try {
+            doAnswer(invocation -> {
+                fake.closed = true;
+                return null;
+            }).when(session).close(any(CloseStatus.class));
             doAnswer(invocation -> {
                 fake.received.add(((TextMessage) invocation.getArgument(0)).getPayload());
                 fake.sendingThreads.add(Thread.currentThread().getName());
@@ -41,7 +48,18 @@ public class FakeSocketSession {
             throw new IllegalStateException(e);
         }
         handler.afterConnectionEstablished(session);
+        fake.session = session;
         return fake;
+    }
+
+    /** 핸들러에 붙은 세션. 핸들러는 이 객체를 잠그고 보낸다 */
+    public WebSocketSession session() {
+        return session;
+    }
+
+    /** 서버가 이 세션을 닫았는지 */
+    public boolean closed() {
+        return closed;
     }
 
     /** 받은 메시지. 하트비트 ping은 뺀다 */

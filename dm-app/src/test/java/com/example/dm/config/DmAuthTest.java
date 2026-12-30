@@ -97,14 +97,32 @@ class DmAuthTest {
     void 정지된_본인은_403() throws Exception {
         DmMember me = testMembers.create("me");
         Cookie cookie = testMembers.cookie(me);
-        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "me", null, LocalDateTime.now().plusDays(1)));
+        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "me", null, LocalDateTime.now().plusDays(1), 0));
 
         mockMvc.perform(get("/api/chats").cookie(cookie))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("현재 이용이 정지된 계정입니다."));
 
-        dmMemberService.apply(MemberEvent.of(me.getId(), 2, "me", null, LocalDateTime.now().minusSeconds(1)));
+        dmMemberService.apply(MemberEvent.of(me.getId(), 2, "me", null, LocalDateTime.now().minusSeconds(1), 0));
         mockMvc.perform(get("/api/chats").cookie(cookie)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("사본보다 낮은 버전의 토큰은 401, 같거나 높은 토큰은 통과")
+    void 낮은_버전의_토큰은_401() throws Exception {
+        DmMember me = testMembers.create("me");
+        Cookie issuedBefore = testMembers.cookie(me);
+        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "me", null, null, 2));
+
+        for (Cookie old : List.of(issuedBefore, testMembers.cookie(me, 1))) {
+            mockMvc.perform(get("/api/chats").cookie(old))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.message").value("로그인이 필요합니다."));
+        }
+        // 방금 새로 받은 토큰은 늦게 따라오는 사본보다 높을 수 있다
+        for (long version : new long[]{2, 3}) {
+            mockMvc.perform(get("/api/chats").cookie(testMembers.cookie(me, version))).andExpect(status().isOk());
+        }
     }
 
     @Test

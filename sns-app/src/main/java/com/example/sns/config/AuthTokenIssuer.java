@@ -34,7 +34,8 @@ public class AuthTokenIssuer {
 
     /** 액세스 토큰만 새로 굽는다. 로그인과 자동 갱신에서 쓴다 */
     public void writeAccessToken(User user, HttpServletResponse response) {
-        String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name());
+        String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name(),
+                user.getTokenVersion());
         write(response, AuthCookies.ACCESS, token, JwtUtil.VALIDITY);
     }
 

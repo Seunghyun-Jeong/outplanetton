@@ -82,4 +82,21 @@ class RefreshQueryCountTest {
                 && !c.startsWith(AuthTokenIssuer.REFRESH_COOKIE + "=" + raw));
         assertThat(queries).as("리프레시 갱신 쿼리 %d회", queries).isEqualTo(3);
     }
+
+    @Test
+    @DisplayName("액세스 토큰 인증은 토큰 버전을 확인해도 회원 조회 한 번이다")
+    void 액세스_토큰_인증은_쿼리_한_번() throws Exception {
+        User user = testUsers.create("onequery");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
+        request.setCookies(testUsers.cookie(user));
+        entityManager.flush();
+        entityManager.clear();
+
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        jwtAuthFilter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication().getName()).isEqualTo("onequery");
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+    }
 }

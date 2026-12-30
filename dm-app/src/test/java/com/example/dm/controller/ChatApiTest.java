@@ -339,7 +339,7 @@ class ChatApiTest {
     @DisplayName("상대의 이름과 사진은 회원 테이블이 아니라 사본의 값이다")
     void 사본의_값을_쓴다() throws Exception {
         Long roomId = openRoom();
-        dmMemberService.apply(MemberEvent.of(other.getId(), 1, "copied", "/uploads/copy.png", null));
+        dmMemberService.apply(MemberEvent.of(other.getId(), 1, "copied", "/uploads/copy.png", null, 0));
 
         mockMvc.perform(get("/api/chats/{roomId}", roomId).cookie(myCookie))
                 .andExpect(jsonPath("$.partnerUsername").value("copied"))

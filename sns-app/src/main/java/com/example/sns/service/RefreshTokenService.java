@@ -1,5 +1,6 @@
 package com.example.sns.service;
 
+import com.example.messages.auth.TokenVersion;
 import com.example.sns.entity.RefreshToken;
 import com.example.sns.entity.User;
 import com.example.sns.repository.RefreshTokenRepository;
@@ -50,6 +51,8 @@ public class RefreshTokenService {
         refreshTokenRepository.save(RefreshToken.builder()
                 .tokenHash(Sha256.hex(raw))
                 .user(user)
+                // 비밀번호를 확인할 때 읽은 값이어야 한다. 그사이 바뀌었으면 이 토큰은 저장돼도 무효다
+                .tokenVersion(user.getTokenVersion())
                 .familyId(UUID.randomUUID().toString())
                 .expiresAt(now.plus(VALIDITY))
                 .createdAt(now)
@@ -102,6 +105,8 @@ public class RefreshTokenService {
         refreshTokenRepository.save(RefreshToken.builder()
                 .tokenHash(Sha256.hex(rotated))
                 .user(token.getUser())
+                // 회원의 지금 값을 담으면, 비밀번호 변경 전에 읽은 토큰이 변경 뒤의 토큰으로 바뀐다
+                .tokenVersion(token.getTokenVersion())
                 .familyId(token.getFamilyId())     // 같은 로그인에서 이어진 것이므로 묶음을 그대로 물려받는다
                 .expiresAt(token.getExpiresAt())
                 .createdAt(now)
@@ -111,7 +116,7 @@ public class RefreshTokenService {
     }
 
     /**
-     * 아직 쓸 수 있는 토큰을 주인과 함께 돌려준다. 없거나 만료됐거나 유예까지 지난 옛 토큰이면 비어 있는 값.
+     * 아직 쓸 수 있는 토큰을 주인과 함께 돌려준다. 없거나 만료됐거나 유예까지 지난 옛 토큰, 비밀번호 변경 전의 토큰이면 비어 있는 값.
      * 자동 갱신은 이것 하나로 주인 확인과 회전을 같이 한다. 주인도 이 조회에서 함께 읽은 것이라
      * 정지 여부는 지금 DB의 값이다.
      */
@@ -130,6 +135,13 @@ public class RefreshTokenService {
         LocalDateTime now = LocalDateTime.now();
 
         if (token.isExpired(now)) {
+            return Optional.empty();
+        }
+
+        // 비밀번호를 바꿀 때 행을 지우지 않고 버전으로 거른다. 지우는 방식이면 변경과 동시에 옛 비밀번호로 로그인하거나
+        // 갱신한 요청이 삭제 뒤에 새 행을 넣어 살아남는다. 버전 비교는 언제 저장되든 무효라 잠금이 필요 없다.
+        // 남은 행은 만료되면 정리 작업이 지운다
+        if (TokenVersion.isOutdated(token.getTokenVersion(), token.getUser().getTokenVersion())) {
             return Optional.empty();
         }
 

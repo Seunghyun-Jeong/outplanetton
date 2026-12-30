@@ -2,6 +2,7 @@ package com.example.dm.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.messages.json.EventJson;
 import com.example.messages.member.MemberEvent;
 import com.example.dm.entity.DmMember;
 import com.example.dm.repository.DmMemberRepository;
@@ -25,6 +26,9 @@ class DmMemberApplyTest {
 
     @Autowired
     private DmMemberRepository dmMemberRepository;
+
+    @Autowired
+    private EventJson eventJson;
 
     @Test
     @DisplayName("가입, 이름 변경, 사진 변경, 정지, 해제가 차례로 사본에 반영된다")
@@ -51,6 +55,27 @@ class DmMemberApplyTest {
 
         apply(state(4, "renamed", "/uploads/a.png", null));
         assertThat(copy().isSuspended()).isFalse();
+    }
+
+    @Test
+    @DisplayName("토큰 버전은 처음 만들 때와 새 이벤트를 반영할 때 따라온다")
+    void 토큰_버전이_반영된다() {
+        apply(MemberEvent.of(ID, 0, "versioned", null, null, 1));
+        assertThat(copy().getTokenVersion()).isEqualTo(1);
+
+        apply(MemberEvent.of(ID, 1, "versioned", null, null, 2));
+        assertThat(copy().getTokenVersion()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("이 앱이 모르는 필드가 더해진 이벤트도 읽는다")
+    void 모르는_필드는_무시한다() {
+        // 본 앱이 필드를 더하고 먼저 배포되면 옛 DM 앱이 이런 이벤트를 받는다
+        MemberEvent event = eventJson.read("""
+                {"eventId":"e1","memberId":1,"version":3,"username":"name","withdrawn":false,\
+                "occurredAt":"2026-12-30T10:00:00","addedLater":1}""", MemberEvent.class);
+
+        assertThat(event.username()).isEqualTo("name");
     }
 
     @Test
@@ -110,7 +135,7 @@ class DmMemberApplyTest {
     }
 
     private static MemberEvent state(long version, String username, String imageUrl, LocalDateTime suspendedUntil) {
-        return MemberEvent.of(ID, version, username, imageUrl, suspendedUntil);
+        return MemberEvent.of(ID, version, username, imageUrl, suspendedUntil, 0);
     }
 
     private void apply(MemberEvent event) {

@@ -43,6 +43,7 @@ public class TestUsers {
 
     public Cookie cookie(User user) {
         return new Cookie(AuthCookies.ACCESS,
-                jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name()));
+                jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole().name(),
+                        user.getTokenVersion()));
     }
 }

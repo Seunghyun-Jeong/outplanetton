@@ -46,7 +46,7 @@ test('field가 없거나 화면에 없는 field면 폼 전체 오류다', () => 
 
 test('401과 429 문구는 서버가 준 그대로 폼 전체 오류다', () => {
   for (const message of ['아이디 또는 비밀번호를 잘못 입력하셨습니다.',
-    '로그인 시도가 많습니다. 10분 뒤에 다시 시도해 주세요.']) {
+    '시도가 많습니다. 10분 뒤에 다시 시도해 주세요.']) {
     assert.deepStrictEqual(plain(splitError({ message }, [])), { field: null, message });
   }
 });

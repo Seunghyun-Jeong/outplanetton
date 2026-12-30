@@ -164,7 +164,7 @@ h2 {
     text-align: center;
 }
 
-/* 로그인과 회원가입. 안내와 오류 자리는 높이를 고정해, 문구가 바뀌어도 아래 요소가 움직이지 않는다 */
+/* 로그인, 회원가입, 비밀번호 변경. 안내와 오류 자리는 높이를 고정해, 문구가 바뀌어도 아래 요소가 움직이지 않는다 */
 .auth {
     max-width: 400px;
     margin: 24px auto 0;
@@ -287,8 +287,9 @@ input[aria-invalid="true"] + .field-msg li:not(.met)::before {
     white-space: pre-line;
 }
 
-/* 가입 화면의 입력 오류는 입력란 옆에 보이므로 여기에는 짧은 문구만 온다 */
-#signupForm .form-error {
+/* 가입과 비밀번호 변경 화면의 입력 오류는 입력란 옆에 보이므로 여기에는 짧은 문구만 온다 */
+#signupForm .form-error,
+#passwordForm .form-error {
     height: 18px;
 }
 
@@ -428,8 +429,7 @@ button:disabled {
 
 /* 주요 동작은 화면마다 하나만 강조색으로 채운다. 강조색이 여러 곳에 있으면 무엇이 주인지 흐려진다.
    업로드 버튼은 login-btn 클래스도 달고 있어서 그 "배경 없음"보다 뒤에 둔다 */
-#loginSubmit,
-#signupSubmit,
+.auth-form button[type="submit"],
 .post-upload-btn {
     width: 100%;
     background-color: var(--primary);
@@ -437,8 +437,7 @@ button:disabled {
     color: var(--ink);
 }
 
-#loginSubmit:hover,
-#signupSubmit:hover,
+.auth-form button[type="submit"]:hover,
 .post-upload-btn:hover {
     background-color: var(--primary-hover);
     color: var(--ink);

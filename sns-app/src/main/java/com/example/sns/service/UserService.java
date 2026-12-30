@@ -8,6 +8,7 @@ import com.example.sns.entity.User;
 import com.example.messages.member.MemberEvent;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.DeletedTarget;
+import com.example.messages.push.PushPublisher;
 import com.example.messages.web.NotFoundException;
 import com.example.messages.web.PhotoUrls;
 import com.example.sns.exception.DuplicateUsernameException;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +41,7 @@ public class UserService {
     private final PhotoUrls photoUrls;
     private final PhotoDeletionService photoDeletionService;
     private final UserBlockService userBlockService;
+    private final PushPublisher pushPublisher;
 
     public void signup(UserSignUpRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -55,6 +58,26 @@ public class UserService {
         transactionTemplate.executeWithoutResult(status -> {
             userRepository.save(user);
             publishState(user);
+        });
+    }
+
+    /**
+     * 토큰 버전을 올려 지금까지 발급한 토큰을 모두 무효로 하고 소켓을 닫는다. 이 기기의 새 토큰은 돌려준 회원으로 발급한다.
+     * verifiedHash는 현재 비밀번호를 확인할 때 쓴 해시다. 확인과 새 해시 계산은 느려 트랜잭션 밖에서 한다
+     */
+    public User changePassword(Long userId, String verifiedHash, String newPassword) {
+        String encoded = passwordEncoder.encode(newPassword);
+        return transactionTemplate.execute(status -> {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+            // 확인한 뒤 그사이 다른 요청이 바꿨으면, 확인한 비밀번호는 이미 현재 비밀번호가 아니다
+            if (!user.getPassword().equals(verifiedHash)) {
+                throw new OptimisticLockingFailureException("password changed by another request");
+            }
+            user.changePassword(encoded);
+            publishState(user);
+            pushPublisher.closeSockets(userId);
+            return user;
         });
     }
 
@@ -180,6 +203,6 @@ public class UserService {
         // 버전은 flush할 때 올라간다. 올라간 값을 담아야 받는 쪽이 옛 이벤트로 보지 않는다
         userRepository.flush();
         eventPublisher.publishEvent(MemberEvent.of(user.getId(), user.getVersion(), user.getUsername(),
-                user.getProfileImageUrl(), user.getSuspendedUntil()));
+                user.getProfileImageUrl(), user.getSuspendedUntil(), user.getTokenVersion()));
     }
 }

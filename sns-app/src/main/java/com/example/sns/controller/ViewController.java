@@ -62,6 +62,11 @@ public class ViewController {
         return "login";
     }
 
+    @GetMapping("/password")
+    public String passwordPage() {
+        return "password";
+    }
+
     @GetMapping("/post")
     public String postPage(@AuthenticationPrincipal MyUserDetails user) {
         if (user == null) {

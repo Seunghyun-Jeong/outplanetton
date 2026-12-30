@@ -1,5 +1,7 @@
 package com.example.sns.repository;
 
+import com.example.messages.auth.AccessToken;
+import com.example.messages.auth.TokenVersion;
 import com.example.messages.web.NotFoundException;
 import com.example.sns.entity.User;
 import jakarta.persistence.LockModeType;
@@ -17,6 +19,12 @@ import org.springframework.data.repository.query.Param;
 public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByUsername(String username);
     Optional<User> findByUsername(String username);
+
+    /** 액세스 토큰의 주인. 탈퇴했거나 비밀번호 변경 전의 토큰이면 빈 값 */
+    default Optional<User> findByAccessToken(AccessToken token) {
+        return findById(token.userId())
+                .filter(user -> !TokenVersion.isOutdated(token.tokenVersion(), user.getTokenVersion()));
+    }
 
     /**
      * 좋아요와 취소는 회원 행부터 잠가(FOR UPDATE) 같은 사람의 요청을 차례로 처리한다. 트랜잭션의 첫 쿼리여야 한다.

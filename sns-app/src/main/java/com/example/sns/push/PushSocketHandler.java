@@ -97,7 +97,7 @@ public class PushSocketHandler extends TextWebSocketHandler {
                 // 오래 응답이 없으면 죽은 연결로 보고 닫는다.
                 // 닫아야 클라이언트도 재연결과 폴링을 다시 시작할 수 있다.
                 if (seen != null && now - seen > DEAD_AFTER_MS) {
-                    closeQuietly(session);
+                    closeQuietly(session, CloseStatus.SESSION_NOT_RELIABLE);
                     continue;
                 }
 
@@ -106,15 +106,16 @@ public class PushSocketHandler extends TextWebSocketHandler {
                         send(session, new TextMessage("{\"type\":\"ping\"}"));
                     }
                 } catch (IOException e) {
-                    closeQuietly(session);
+                    closeQuietly(session, CloseStatus.SESSION_NOT_RELIABLE);
                 }
             }
         }
     }
 
-    private void closeQuietly(WebSocketSession session) {
+    private void closeQuietly(WebSocketSession session, CloseStatus status) {
         try {
-            session.close(CloseStatus.SESSION_NOT_RELIABLE);
+            // send의 잠금을 잡지 않는다. 죽은 연결에 보내다 멈춘 스레드를 기다리면 하트비트와 푸시 수신 스레드까지 멈춘다
+            session.close(status);
         } catch (IOException ignored) {
             // 이미 끊긴 세션이면 닫기도 실패할 수 있다. afterConnectionClosed 에서 정리된다.
         }
@@ -128,6 +129,19 @@ public class PushSocketHandler extends TextWebSocketHandler {
         synchronized (session) {
             session.sendMessage(message);
         }
+    }
+
+    /**
+     * 이 서버에 있는 그 사람의 세션을 모두 닫는다. 브라우저는 스스로 다시 연결하므로 새 쿠키를 받은 기기만 다시 붙는다.
+     * 하나라도 있었으면 true
+     */
+    boolean closeLocal(Long userId) {
+        Set<WebSocketSession> userSessions = sessions.get(userId);
+        if (userSessions == null || userSessions.isEmpty()) {
+            return false;
+        }
+        userSessions.forEach(session -> closeQuietly(session, CloseStatus.POLICY_VIOLATION));
+        return true;
     }
 
     /** 이 사람의 세션이 이 서버에 있는지 */

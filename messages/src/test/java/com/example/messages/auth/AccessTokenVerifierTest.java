@@ -31,7 +31,18 @@ class AccessTokenVerifierTest {
     @Test
     @DisplayName("정상 토큰이면 회원 id를 돌려준다")
     void 정상_토큰() {
-        assertThat(verifier.verify(signed(keys, 60_000))).contains(new AccessToken(7L));
+        assertThat(verifier.verify(signed(keys, 60_000))).contains(new AccessToken(7L, 0));
+    }
+
+    @Test
+    @DisplayName("tokenVersion 클레임이 있으면 그 값을 돌려주고, 낮은 값만 무효로 본다")
+    void 토큰_버전() {
+        String token = token(60_000).claim(TokenVersion.CLAIM, 3).signWith(keys.getPrivate(), Jwts.SIG.RS256).compact();
+
+        assertThat(verifier.verify(token)).contains(new AccessToken(7L, 3));
+        assertThat(TokenVersion.isOutdated(1, 2)).isTrue();
+        assertThat(TokenVersion.isOutdated(2, 2)).isFalse();
+        assertThat(TokenVersion.isOutdated(3, 2)).isFalse();
     }
 
     @Test

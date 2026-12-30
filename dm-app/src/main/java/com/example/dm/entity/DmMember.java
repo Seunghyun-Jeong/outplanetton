@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * DM이 읽는 회원 사본. 회원 이벤트로만 만들고 바꾼다. 회원 테이블은 본 앱의 스키마에 있어 읽을 수 없다.
@@ -38,6 +39,11 @@ public class DmMember {
 
     private boolean withdrawn;
 
+    /** 토큰의 값이 이보다 낮으면 거절한다. DB 기본값은 이 컬럼이 생기기 전의 행을 0으로 채우려는 것 */
+    @ColumnDefault("0")
+    @Column(nullable = false)
+    private long tokenVersion;
+
     public DmMember(MemberEvent event) {
         this.id = event.memberId();
         this.version = event.version();
@@ -45,6 +51,7 @@ public class DmMember {
         this.profileImageUrl = event.profileImageUrl();
         this.suspendedUntil = event.suspendedUntil();
         this.withdrawn = event.withdrawn();
+        this.tokenVersion = event.tokenVersion();
     }
 
     public boolean isSuspended() {

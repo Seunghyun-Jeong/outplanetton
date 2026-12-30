@@ -191,6 +191,6 @@ class ChatServiceTest {
     }
 
     private static DmMember member(Long id, String username, LocalDateTime suspendedUntil) {
-        return new DmMember(MemberEvent.of(id, 0, username, null, suspendedUntil));
+        return new DmMember(MemberEvent.of(id, 0, username, null, suspendedUntil, 0));
     }
 }

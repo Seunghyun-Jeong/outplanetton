@@ -7,6 +7,8 @@ import com.example.messages.lock.ShedLock;
 import com.example.messages.logging.RequestIdFilter;
 import com.example.messages.logging.RequestIdListener;
 import com.example.messages.notification.NotificationDeliveryMetrics;
+import com.example.messages.push.PushPublishMetrics;
+import com.example.messages.push.PushPublisher;
 import com.example.messages.web.PhotoUrls;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -18,7 +20,8 @@ import org.springframework.context.annotation.Import;
 @SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
 @EntityScan(basePackageClasses = {SnsApplication.class, ShedLock.class})
 @Import({EventJson.class, NotificationDeliveryMetrics.class, SchedulerLockConfig.class, PhotoUrls.class,
-		RequestIdFilter.class, RequestIdListener.class, ProducerFailureLogging.class})
+		RequestIdFilter.class, RequestIdListener.class, ProducerFailureLogging.class,
+		PushPublisher.class, PushPublishMetrics.class})
 public class SnsApplication {
 
 	public static void main(String[] args) {

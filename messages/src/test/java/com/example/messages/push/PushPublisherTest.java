@@ -108,6 +108,16 @@ class PushPublisherTest {
         assertThat(sent.content()).isEqualTo(objectMapper.readTree("{\"type\":\"chat-read\",\"roomId\":10}"));
     }
 
+    @Test
+    @DisplayName("소켓 닫기 신호에는 받는 사람만 싣는다")
+    void 소켓_닫기_신호의_내용() throws Exception {
+        publisher.closeSockets(7L);
+
+        PushMessage sent = published();
+        assertThat(sent.userId()).isEqualTo(7L);
+        assertThat(sent.kind()).isEqualTo(PushMessage.Kind.CLOSE_SOCKETS);
+    }
+
     private PushMessage published() throws Exception {
         ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
         verify(redis).convertAndSend(eq(PushMessage.CHANNEL), json.capture());

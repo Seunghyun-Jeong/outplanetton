@@ -37,7 +37,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 AuthCookies.read(request, AuthCookies.ACCESS));
 
         if (accessToken.isPresent()) {
-            authenticateById(accessToken.get().userId(), request);
+            authenticateByToken(accessToken.get(), request);
         } else {
             // 액세스 토큰이 없거나 만료됐다. 리프레시 토큰이 살아 있으면 조용히 다시 발급한다.
             // 여기서 처리하는 이유는 이 앱이 SSR이기 때문이다. 페이지를 여는 순간 이미 로그인
@@ -92,9 +92,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
      * 사용자를 지금 DB에서 읽는다. 정지가 바로 반영되게 하기 위해서다.
      * 닉네임이 아니라 회원 id로 찾는다. 닉네임은 바뀌거나 탈퇴 뒤 다른 사람이 쓸 수 있어, 남아 있는 토큰이 그 사람으로 인증된다.
      */
-    private void authenticateById(long userId, HttpServletRequest request) {
-        // 탈퇴한 회원의 토큰이면 인증 없이 통과시킨다
-        userRepository.findById(userId)
+    private void authenticateByToken(AccessToken token, HttpServletRequest request) {
+        // 탈퇴한 회원이나 비밀번호 변경 전의 토큰이면 인증 없이 통과시킨다
+        userRepository.findByAccessToken(token)
                 .ifPresent(user -> authenticate(new MyUserDetails(user), request));
     }
 

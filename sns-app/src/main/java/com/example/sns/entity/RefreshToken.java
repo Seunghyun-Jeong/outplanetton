@@ -13,6 +13,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * 로그인 한 번당 한 행. 액세스 토큰이 만료됐을 때 이 토큰으로 새 액세스 토큰을 발급한다.
@@ -47,6 +48,11 @@ public class RefreshToken {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(nullable = false)
     private User user;
+
+    /** 발급 때의 회원 토큰 버전. 회전하면 그대로 물려받는다 */
+    @ColumnDefault("0")
+    @Column(nullable = false)
+    private long tokenVersion;
 
     @Column(nullable = false)
     private LocalDateTime expiresAt;

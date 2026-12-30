@@ -6,7 +6,7 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * 푸시 발행 결과 메트릭. 발행은 알림 앱과 DM 앱이 하므로 여기 두고, 받은 결과와 지연, 세션 수는 소켓이 있는 본 앱의
+ * 푸시 발행 결과 메트릭. 발행은 세 앱이 하므로 여기 두고, 받은 결과와 지연, 세션 수는 소켓이 있는 본 앱의
  * PushMetrics가 센다. 이름은 notification.* 처럼 push.* 로 맞춘다.
  */
 public class PushPublishMetrics {

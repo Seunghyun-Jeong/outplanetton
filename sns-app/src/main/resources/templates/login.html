@@ -17,13 +17,13 @@
 
     <!-- 어느 입력란이 틀렸는지 알려 주는 것처럼 보이지 않게, 로그인 오류는 모두 여기에 보인다 -->
     <p class="form-error" aria-live="polite"></p>
-    <button type="submit" id="loginSubmit">로그인</button>
+    <button type="submit">로그인</button>
   </form>
 
   <p class="auth-switch">계정이 없나요? <a th:href="@{/signup}">회원가입</a></p>
 </main>
 
-<script src="/js/authForm.js?v=1"></script>
+<script src="/js/authForm.js?v=2"></script>
 <script>
   document.getElementById("loginForm").addEventListener("submit", function (e) {
     e.preventDefault();

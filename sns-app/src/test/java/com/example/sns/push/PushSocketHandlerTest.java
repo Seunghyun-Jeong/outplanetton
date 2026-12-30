@@ -6,9 +6,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.example.sns.support.FakeSocketSession;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -83,6 +90,34 @@ class PushSocketHandlerTest {
         handler.afterConnectionClosed(first, org.springframework.web.socket.CloseStatus.NORMAL);
 
         assertThat(handler.sessionCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("보내는 중에 멈춘 세션이 있어도 닫기는 기다리지 않는다")
+    void 보내는_중인_세션도_바로_닫는다() throws Exception {
+        FakeSocketSession fake = FakeSocketSession.connect(handler, 1L);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            // 죽은 연결에 send하다 멈춘 스레드처럼 세션 잠금을 잡고 있는다
+            executor.submit(() -> {
+                synchronized (fake.session()) {
+                    locked.countDown();
+                    release.await();
+                }
+                return null;
+            });
+            assertThat(locked.await(2, TimeUnit.SECONDS)).isTrue();
+
+            Future<Boolean> closing = executor.submit(() -> handler.closeLocal(1L));
+
+            assertThat(closing).succeedsWithin(Duration.ofSeconds(2)).isEqualTo(true);
+            assertThat(fake.closed()).isTrue();
+        } finally {
+            release.countDown();
+            executor.shutdown();
+        }
     }
 
     private WebSocketSession openSession() {

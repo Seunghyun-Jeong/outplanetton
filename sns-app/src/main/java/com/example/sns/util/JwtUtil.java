@@ -1,5 +1,6 @@
 package com.example.sns.util;
 
+import com.example.messages.auth.TokenVersion;
 import io.jsonwebtoken.Jwts;
 import java.security.interfaces.RSAPrivateCrtKey;
 import java.time.Duration;
@@ -22,7 +23,7 @@ public class JwtUtil {
         this.privateKey = privateKey;
     }
 
-    public String generateToken(Long userId, String username, String role) {
+    public String generateToken(Long userId, String username, String role, long tokenVersion) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + VALIDITY.toMillis());
 
@@ -31,6 +32,7 @@ public class JwtUtil {
                 .subject(username)
                 .claim("userId", userId)
                 .claim("role", role)
+                .claim(TokenVersion.CLAIM, tokenVersion)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 // 알고리즘을 생략하면 jjwt가 키 길이에 따라 RS384, RS512를 고른다

@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 public class PushMetrics {
 
     public enum ReceiveResult {
-        /** 이 서버에 받는 사람의 세션이 있어 소켓으로 보냈다 */
+        /** 이 서버에 받는 사람의 세션이 있어 소켓으로 보냈다(소켓 닫기 신호면 닫았다) */
         SENT,
         /** 같은 사람의 배지 신호가 이미 대기 중이라 합쳤다. 대기 중인 것을 셀 때 이 알림도 들어간다 */
         MERGED,

@@ -6,6 +6,7 @@ import com.example.messages.auth.AccessToken;
 import com.example.messages.auth.AccessTokenVerifier;
 import com.example.messages.auth.AuthCookies;
 import com.example.messages.auth.AuthFailureMessages;
+import com.example.messages.auth.TokenVersion;
 import com.example.messages.web.JsonErrorWriter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -19,7 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * DM API의 로그인 확인. 모든 API가 로그인 필수이고 권한 구분이 없어 필터 하나로 한다. 통과하면 회원 id를 요청에 담는다.
  *
- * 토큰만 보면 정지되거나 탈퇴한 사람이 만료될 때까지 DM을 보낼 수 있어 본인의 사본도 확인한다.
+ * 토큰만 보면 정지되거나 탈퇴한 사람, 비밀번호 변경 전의 토큰이 만료될 때까지 DM을 보낼 수 있어 본인의 사본도 확인한다.
  * 401을 받은 브라우저는 본 앱에서 토큰을 갱신하고 다시 보낸다(dmFetch.js).
  */
 @RequiredArgsConstructor
@@ -45,7 +46,8 @@ public class DmAuthFilter extends OncePerRequestFilter {
             JsonErrorWriter.write(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "잠시 후 다시 시도해 주세요.");
             return;
         }
-        if (member.get().isWithdrawn()) {
+        if (member.get().isWithdrawn()
+                || TokenVersion.isOutdated(token.get().tokenVersion(), member.get().getTokenVersion())) {
             JsonErrorWriter.write(response, HttpServletResponse.SC_UNAUTHORIZED, AuthFailureMessages.LOGIN_REQUIRED);
             return;
         }

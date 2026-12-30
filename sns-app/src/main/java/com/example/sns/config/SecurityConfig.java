@@ -63,6 +63,8 @@ public class SecurityConfig {
                         .requestMatchers("/ws").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/users/me").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/users/username").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/users/password").authenticated()
+                        .requestMatchers("/password").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/users/profile-image").authenticated()
                         // 그 외(피드/프로필/검색 등 읽기, SSR 페이지)는 공개 — 페이지 리다이렉트는 ViewController가 처리
                         .anyRequest().permitAll()

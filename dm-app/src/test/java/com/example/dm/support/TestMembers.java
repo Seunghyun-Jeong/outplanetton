@@ -5,7 +5,9 @@ import com.example.dm.repository.DmMemberRepository;
 import com.example.dm.service.DmMemberService;
 import com.example.messages.auth.AuthCookies;
 import com.example.messages.auth.RsaKeys;
+import com.example.messages.auth.TokenVersion;
 import com.example.messages.member.MemberEvent;
+import io.jsonwebtoken.JwtBuilder;
 import io.jsonwebtoken.Jwts;
 import jakarta.servlet.http.Cookie;
 import java.security.GeneralSecurityException;
@@ -37,7 +39,7 @@ public class TestMembers {
 
     public DmMember create(String username) {
         Long id = ids.incrementAndGet();
-        dmMemberService.apply(MemberEvent.of(id, 0, username, null, null));
+        dmMemberService.apply(MemberEvent.of(id, 0, username, null, null, 0));
         return dmMemberRepository.findById(id).orElseThrow();
     }
 
@@ -45,13 +47,24 @@ public class TestMembers {
         return cookie(member.getId(), member.getUsername(), Duration.ofMinutes(30));
     }
 
-    /** 유효 시간이 음수면 이미 만료된 토큰이다 */
-    public Cookie cookie(Long userId, String username, Duration validity) {
-        return new Cookie(AuthCookies.ACCESS, Jwts.builder()
-                .subject(username)
-                .claim("userId", userId)
-                .expiration(new Date(System.currentTimeMillis() + validity.toMillis()))
+    public Cookie cookie(DmMember member, long tokenVersion) {
+        return new Cookie(AuthCookies.ACCESS, token(member.getId(), member.getUsername(), Duration.ofMinutes(30))
+                .claim(TokenVersion.CLAIM, tokenVersion)
                 .signWith(privateKey, Jwts.SIG.RS256)
                 .compact());
+    }
+
+    /** 유효 시간이 음수면 이미 만료된 토큰이다 */
+    public Cookie cookie(Long userId, String username, Duration validity) {
+        return new Cookie(AuthCookies.ACCESS, token(userId, username, validity)
+                .signWith(privateKey, Jwts.SIG.RS256)
+                .compact());
+    }
+
+    private static JwtBuilder token(Long userId, String username, Duration validity) {
+        return Jwts.builder()
+                .subject(username)
+                .claim("userId", userId)
+                .expiration(new Date(System.currentTimeMillis() + validity.toMillis()));
     }
 }
