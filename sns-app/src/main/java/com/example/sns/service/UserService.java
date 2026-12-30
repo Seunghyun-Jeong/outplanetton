@@ -38,6 +38,7 @@ public class UserService {
     private final TransactionTemplate transactionTemplate;
     private final PhotoUrls photoUrls;
     private final PhotoDeletionService photoDeletionService;
+    private final UserBlockService userBlockService;
 
     public void signup(UserSignUpRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -71,6 +72,7 @@ public class UserService {
         postRepository.findImageUrlsByAuthorId(userId).forEach(photoDeletionService::schedule);
         photoDeletionService.schedule(user.getProfileImageUrl());
 
+        userBlockService.deleteAllOf(userId);
         userRepository.delete(user);
 
         eventPublisher.publishEvent(MemberEvent.withdrawn(userId, user.getVersion()));
@@ -116,7 +118,8 @@ public class UserService {
         return new UserProfileDto(
                 user.getUsername(),
                 photoUrls.of(user.getProfileImageUrl()),
-                user.isSuspended()
+                user.isSuspended(),
+                user.getRole() == User.Role.ADMIN
         );
     }
 

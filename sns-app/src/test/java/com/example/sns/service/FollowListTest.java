@@ -85,9 +85,9 @@ class FollowListTest {
         }
         flushAndClear();
 
-        FollowPageDto first = followService.getFollowers(target.getId(), null, null);
+        FollowPageDto first = followService.getFollowers(target.getId(), null, null, null);
         FollowUserDto last = first.getUsers().get(first.getUsers().size() - 1);
-        FollowPageDto second = followService.getFollowers(target.getId(), last.getFollowedAt(), last.getFollowId());
+        FollowPageDto second = followService.getFollowers(target.getId(), null, last.getFollowedAt(), last.getFollowId());
 
         assertThat(first.getUsers()).hasSize(20);
         assertThat(first.isHasNext()).isTrue();
@@ -110,7 +110,7 @@ class FollowListTest {
         follow(target, newer, base.plusSeconds(1));
         flushAndClear();
 
-        FollowPageDto page = followService.getFollowingList(target.getId(), null, null);
+        FollowPageDto page = followService.getFollowingList(target.getId(), null, null, null);
 
         assertThat(page.getUsers()).extracting(FollowUserDto::getUsername).containsExactly("newer", "older");
     }
@@ -125,7 +125,7 @@ class FollowListTest {
 
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
-        followService.getFollowers(user.getId(), null, null);
+        followService.getFollowers(user.getId(), null, null, null);
         return statistics.getPrepareStatementCount();
     }
 

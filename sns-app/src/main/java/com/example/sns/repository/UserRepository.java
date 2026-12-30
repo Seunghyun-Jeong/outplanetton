@@ -1,5 +1,6 @@
 package com.example.sns.repository;
 
+import com.example.messages.web.NotFoundException;
 import com.example.sns.entity.User;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
@@ -27,26 +28,52 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u WHERE u.username = :username")
     Optional<User> findByUsernameForUpdate(@Param("username") String username);
 
-    /** 팔로우와 취소의 회원 행 잠금(FOR UPDATE). 잠그는 순서와 이유는 FollowService.follow */
+    /** 팔로우, 차단의 회원 행 잠금(FOR UPDATE). 잠그는 순서와 이유는 lockActorAndTarget */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
 
-    /** 팔로우 상대의 회원 행 공유 잠금(FOR SHARE) */
+    /** 팔로우, 차단 상대의 회원 행 공유 잠금(FOR SHARE) */
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> findByIdForShare(@Param("id") Long id);
+
+    /**
+     * 팔로우와 차단처럼 두 회원이 걸린 요청의 잠금. 트랜잭션의 첫 쿼리여야 하고, 상대가 없으면 빈 값이다.
+     * id가 작은 쪽부터 잠근다. 내 행은 배타(같은 사람의 요청을 차례로 처리), 상대는 공유 잠금이다.
+     * 상대의 공유 잠금은 INSERT의 외래 키 확인이 어차피 잡는 것을 순서에 맞춰 미리 잡는 것이다. 내 행만 잠그면 서로 동시에
+     * 팔로우한 두 사람이 상대 행을 기다려 데드락이 난다. MySQL 8.4에서 SQL만으로 1회씩 잰 값은 서로 팔로우와 취소 3,000건에
+     * 데드락이 내 행만 749건, 이 방식 0건이고, 16명이 한 계정을 팔로우할 때 두 행 모두 배타 550건/s, 이 방식 1,883건/s였다.
+     * 감수하는 것: 유니크 인덱스에서 이웃한 회원들이 같은 계정을 취소한 직후 동시에 다시 팔로우하면 갭 잠금 때문에 드물게
+     * 데드락이 난다(6,400건 중 44건, 새 팔로우만 4,800건은 0건).
+     */
+    default Optional<User> lockActorAndTarget(Long actorId, Long targetId) {
+        if (actorId < targetId) {
+            lockActor(actorId);
+            return findByIdForShare(targetId);
+        }
+        Optional<User> target = findByIdForShare(targetId);
+        lockActor(actorId);
+        return target;
+    }
+
+    /** 내 회원 행만 배타 잠금. 상대 행을 바꾸지 않는 취소, 해제에서 같은 사람의 요청을 차례로 처리한다 */
+    default void lockActor(Long actorId) {
+        findByIdForUpdate(actorId).orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+    }
 
     /** 멘션된 아이디들을 한 번에 조회한다 (아이디마다 조회하면 쿼리가 그 수만큼 나간다) */
     List<User> findByUsernameIn(Collection<String> usernames);
     List<User> findBySuspendedUntilAfterOrderBySuspendedUntilAsc(LocalDateTime dateTime);
 
-    /** 아이디로 유저 검색 (정지된 유저는 제외) */
-    @Query("SELECT u FROM User u "
-            + "WHERE LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%')) "
-            + "AND (u.suspendedUntil IS NULL OR u.suspendedUntil <= :now) "
-            + "ORDER BY u.username ASC")
+    /** 아이디로 유저 검색 (정지된 유저와 보는 사람의 차단 관계는 제외). 별칭 a는 NOT_BLOCKED가 읽는다 */
+    @Query("SELECT a FROM User a "
+            + "WHERE LOWER(a.username) LIKE LOWER(CONCAT('%', :keyword, '%')) "
+            + "AND (a.suspendedUntil IS NULL OR a.suspendedUntil <= :now) "
+            + "AND " + PostRepository.NOT_BLOCKED
+            + "ORDER BY a.username ASC")
     List<User> searchByUsername(@Param("keyword") String keyword,
+                                @Param("viewerId") Long viewerId,
                                 @Param("now") LocalDateTime now,
                                 Pageable pageable);
 }

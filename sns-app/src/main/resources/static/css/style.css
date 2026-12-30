@@ -1132,6 +1132,12 @@ button:disabled {
     background: var(--surface-2);
 }
 
+.pd-menu-dropdown .btn:disabled {
+    color: var(--ink-subtle);
+    background: none;
+    cursor: default;
+}
+
 .pd-menu-dropdown .edit-post-btn {
     color: var(--link); /* 댓글 수정 버튼과 동일 색상 */
     font-weight: 600;
@@ -2193,6 +2199,13 @@ button:disabled {
     font-weight: 600;
     font-size: 14px;
     color: var(--ink);
+}
+
+/* 차단 목록의 해제 버튼. "해제"가 "해제됨"으로 바뀌어도 폭이 같게 최소 폭을 둔다 */
+.fl-row .follow-btn {
+    margin: 0 0 0 auto;
+    min-width: 84px;
+    padding: 6px 12px;
 }
 
 .fl-empty {

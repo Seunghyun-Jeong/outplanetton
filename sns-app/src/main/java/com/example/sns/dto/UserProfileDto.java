@@ -13,4 +13,5 @@ public class UserProfileDto {
     private String username;
     private String profileImageUrl;
     private boolean suspended;
+    private boolean admin;
 }

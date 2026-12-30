@@ -21,14 +21,15 @@ public class SearchService {
     /** 각 영역에서 보여줄 최대 개수 */
     private static final int LIMIT = 8;
 
-    public SearchResultDto search(String keyword) {
+    /** viewerId는 비로그인이면 null */
+    public SearchResultDto search(String keyword, Long viewerId) {
         String q = normalize(keyword);
         if (q.isBlank()) {
             return new SearchResultDto(List.of(), List.of());
         }
 
         List<SearchResultDto.UserResult> users =
-                userRepository.searchByUsername(q, LocalDateTime.now(), PageRequest.of(0, LIMIT)).stream()
+                userRepository.searchByUsername(q, viewerId, LocalDateTime.now(), PageRequest.of(0, LIMIT)).stream()
                         .map(u -> new SearchResultDto.UserResult(u.getId(), u.getUsername(),
                                 photoUrls.of(u.getProfileImageUrl())))
                         .collect(Collectors.toList());

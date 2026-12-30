@@ -17,11 +17,15 @@ public class CommentLikeService {
     private final CommentRepository commentRepository;
     private final UserRepository userRepository;
     private final CommentLikeRepository commentLikeRepository;
+    private final UserBlockService userBlockService;
 
     @Transactional
     public void like(Long commentId, String username) {
         User user = lockUser(username);
         Comment comment = findComment(commentId);
+        if (userBlockService.hidesComment(user.getId(), comment)) {
+            throw commentNotFound();
+        }
         commentLikeRepository.insertIgnore(user.getId(), comment.getId(), LocalDateTime.now());
     }
 
@@ -52,7 +56,10 @@ public class CommentLikeService {
     }
 
     private Comment findComment(Long commentId) {
-        return commentRepository.findById(commentId)
-                .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
+        return commentRepository.findById(commentId).orElseThrow(this::commentNotFound);
+    }
+
+    private NotFoundException commentNotFound() {
+        return new NotFoundException("댓글을 찾을 수 없습니다.");
     }
 }

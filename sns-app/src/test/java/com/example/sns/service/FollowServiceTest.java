@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -22,7 +23,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -39,7 +39,9 @@ class FollowServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
-    @InjectMocks
+    @Mock
+    private UserBlockService userBlockService;
+
     private FollowService followService;
 
     private User me;
@@ -47,6 +49,12 @@ class FollowServiceTest {
 
     @BeforeEach
     void setUp() {
+        followService = new FollowService(followRepository, userRepository, eventPublisher, null, userBlockService,
+                new FollowRemover(followRepository, eventPublisher));
+        // 잠그는 순서는 UserRepository의 default 메서드에 있어 mock이 실제 코드를 부르게 한다
+        lenient().when(userRepository.lockActorAndTarget(any(), any())).thenCallRealMethod();
+        lenient().doCallRealMethod().when(userRepository).lockActor(any());
+
         me = new User();
         me.setId(1L);
         me.setUsername("me");

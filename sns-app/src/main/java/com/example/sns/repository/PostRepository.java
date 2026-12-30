@@ -30,6 +30,15 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     /** 정지되지 않은 작성자의 글만 */
     String VISIBLE_AUTHOR = "(a.suspendedUntil IS NULL OR a.suspendedUntil <= :now) ";
 
+    /**
+     * 보는 사람(:viewerId)과 작성자(별칭 a)가 어느 방향이든 차단 관계가 아닌 것. 비로그인(null)은 아무것도 거르지 않는다.
+     * 게시글, 댓글, 회원 목록 쿼리가 같이 쓴다. 두 방향을 OR로 묶지 않는 것은 각각 유니크 인덱스를 타게 하려는 것이다.
+     */
+    String NOT_BLOCKED = "NOT EXISTS (SELECT byViewer.id FROM UserBlock byViewer "
+            + "WHERE byViewer.blocker.id = :viewerId AND byViewer.blocked.id = a.id) "
+            + "AND NOT EXISTS (SELECT ofViewer.id FROM UserBlock ofViewer "
+            + "WHERE ofViewer.blocker.id = a.id AND ofViewer.blocked.id = :viewerId) ";
+
     /** 이미 보여준 마지막 글보다 먼저 쓴 글 */
     String BEFORE_CURSOR = "AND (p.createdAt < :beforeAt OR (p.createdAt = :beforeAt AND p.id < :beforeId)) ";
 
@@ -50,19 +59,19 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     String TAGGED = "p.id IN (SELECT ph.post.id FROM PostHashtag ph WHERE ph.hashtag.name IN :tags) ";
 
     /**
-     * 추천할 수 있는 글. 내 글, 이미 좋아요한 글, 팔로우한 사람의 글, 정지된 작성자의 글은 뺀다.
+     * 추천할 수 있는 글. 내 글, 이미 좋아요한 글, 팔로우한 사람의 글, 정지된 작성자와 차단 관계인 사람의 글은 뺀다.
      * 상한으로 자른 뒤에 거르면 후보가 비어 버리므로(함께 좋아요는 이미 좋아요한 글이 위에 몰린다) 통로 쿼리 안에서 거른다.
      * 인기글과 최신 글은 id를 먼저 읽고 findRecommendableIds로 거른다.
      */
-    String RECOMMENDABLE = "a.id <> :userId AND " + VISIBLE_AUTHOR
-            + "AND a.id NOT IN (SELECT f.following.id FROM Follow f WHERE f.follower.id = :userId) "
-            + "AND NOT EXISTS (SELECT mine.id FROM PostLike mine WHERE mine.user.id = :userId AND mine.post = p) ";
+    String RECOMMENDABLE = "a.id <> :viewerId AND " + VISIBLE_AUTHOR + "AND " + NOT_BLOCKED
+            + "AND a.id NOT IN (SELECT f.following.id FROM Follow f WHERE f.follower.id = :viewerId) "
+            + "AND NOT EXISTS (SELECT mine.id FROM PostLike mine WHERE mine.user.id = :viewerId AND mine.post = p) ";
 
     /** 함께 좋아요 후보: 비슷한 사람들이 최근에 좋아요한 글, 좋아요한 사람이 많은 순 */
     @Query("SELECT p.id FROM PostLike pl JOIN pl.post p JOIN p.author a "
             + "WHERE pl.user.id IN :similarUserIds AND pl.likedAt >= :since AND " + RECOMMENDABLE
             + "GROUP BY p.id ORDER BY COUNT(pl.user.id) DESC, p.id DESC")
-    List<Long> findRecommendedByLikers(@Param("userId") Long userId,
+    List<Long> findRecommendedByLikers(@Param("viewerId") Long viewerId,
                                        @Param("similarUserIds") Collection<Long> similarUserIds,
                                        @Param("since") LocalDateTime since,
                                        @Param("now") LocalDateTime now,
@@ -72,7 +81,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @Query("SELECT p.id FROM PostHashtag ph JOIN ph.post p JOIN p.author a "
             + "WHERE ph.hashtag.id IN :tagIds AND p.createdAt >= :since AND " + RECOMMENDABLE
             + "GROUP BY p.id, p.createdAt ORDER BY COUNT(ph) DESC, p.createdAt DESC, p.id DESC")
-    List<Long> findRecommendedByTags(@Param("userId") Long userId,
+    List<Long> findRecommendedByTags(@Param("viewerId") Long viewerId,
                                      @Param("tagIds") Collection<Long> tagIds,
                                      @Param("since") LocalDateTime since,
                                      @Param("now") LocalDateTime now,
@@ -80,7 +89,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     /** 누구에게나 같은 후보(인기글, 최신 글)에서 이 사람에게 추천할 수 있는 것만 남긴다. 순서는 부르는 쪽이 지킨다 */
     @Query("SELECT p.id FROM Post p JOIN p.author a WHERE p.id IN :postIds AND " + RECOMMENDABLE)
-    List<Long> findRecommendableIds(@Param("userId") Long userId,
+    List<Long> findRecommendableIds(@Param("viewerId") Long viewerId,
                                     @Param("postIds") Collection<Long> postIds,
                                     @Param("now") LocalDateTime now);
 
@@ -108,16 +117,21 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     List<FeedCursor> findOwnPosts(@Param("userId") Long userId, Pageable pageable);
 
     /** 저장해 둔 글 id 목록의 한 페이지. 순서는 부르는 쪽이 목록대로 맞춘다 */
-    @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE p.id IN :postIds AND " + VISIBLE_AUTHOR)
-    List<Post> findVisibleByIds(@Param("postIds") Collection<Long> postIds, @Param("now") LocalDateTime now);
+    @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE p.id IN :postIds AND " + VISIBLE_AUTHOR
+            + "AND " + NOT_BLOCKED)
+    List<Post> findVisibleByIds(@Param("postIds") Collection<Long> postIds, @Param("viewerId") Long viewerId,
+                                @Param("now") LocalDateTime now);
 
     /** 전체 피드 첫 묶음 */
-    @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + VISIBLE_AUTHOR + NEWEST_FIRST)
-    Slice<Post> findFeed(@Param("now") LocalDateTime now, Pageable pageable);
+    @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + VISIBLE_AUTHOR + "AND " + NOT_BLOCKED + NEWEST_FIRST)
+    Slice<Post> findFeed(@Param("viewerId") Long viewerId,
+                         @Param("now") LocalDateTime now, Pageable pageable);
 
     /** 전체 피드 다음 묶음 */
-    @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + VISIBLE_AUTHOR + BEFORE_CURSOR + NEWEST_FIRST)
-    Slice<Post> findFeedBefore(@Param("now") LocalDateTime now,
+    @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + VISIBLE_AUTHOR
+            + "AND " + NOT_BLOCKED + BEFORE_CURSOR + NEWEST_FIRST)
+    Slice<Post> findFeedBefore(@Param("viewerId") Long viewerId,
+                               @Param("now") LocalDateTime now,
                                @Param("beforeAt") LocalDateTime beforeAt,
                                @Param("beforeId") Long beforeId,
                                Pageable pageable);
@@ -140,15 +154,18 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     /** 해시태그 피드와 검색 결과의 첫 묶음 */
     @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + TAGGED
-            + "AND " + VISIBLE_AUTHOR + NEWEST_FIRST)
+            + "AND " + VISIBLE_AUTHOR + "AND " + NOT_BLOCKED + NEWEST_FIRST)
     Slice<Post> findFeedByTags(@Param("tags") Collection<String> tags,
+                               @Param("viewerId") Long viewerId,
                                @Param("now") LocalDateTime now,
                                Pageable pageable);
 
     /** 해시태그 피드와 검색 결과의 다음 묶음 */
     @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + TAGGED
-            + "AND " + VISIBLE_AUTHOR + BEFORE_CURSOR + NEWEST_FIRST)
+            + "AND " + VISIBLE_AUTHOR
+            + "AND " + NOT_BLOCKED + BEFORE_CURSOR + NEWEST_FIRST)
     Slice<Post> findFeedByTagsBefore(@Param("tags") Collection<String> tags,
+                                     @Param("viewerId") Long viewerId,
                                      @Param("now") LocalDateTime now,
                                      @Param("beforeAt") LocalDateTime beforeAt,
                                      @Param("beforeId") Long beforeId,
@@ -156,15 +173,18 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     /** 프로필 첫 묶음 */
     @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + AUTHORED
-            + "AND " + VISIBLE_AUTHOR + NEWEST_FIRST)
+            + "AND " + VISIBLE_AUTHOR + "AND " + NOT_BLOCKED + NEWEST_FIRST)
     Slice<Post> findAuthorFeed(@Param("authorId") Long authorId,
+                               @Param("viewerId") Long viewerId,
                                @Param("now") LocalDateTime now,
                                Pageable pageable);
 
     /** 프로필 다음 묶음 */
     @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + AUTHORED
-            + "AND " + VISIBLE_AUTHOR + BEFORE_CURSOR + NEWEST_FIRST)
+            + "AND " + VISIBLE_AUTHOR
+            + "AND " + NOT_BLOCKED + BEFORE_CURSOR + NEWEST_FIRST)
     Slice<Post> findAuthorFeedBefore(@Param("authorId") Long authorId,
+                                     @Param("viewerId") Long viewerId,
                                      @Param("now") LocalDateTime now,
                                      @Param("beforeAt") LocalDateTime beforeAt,
                                      @Param("beforeId") Long beforeId,
@@ -189,8 +209,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     /** 해시태그 피드에 화면 맨 위 글보다 나중에 쓴 글이 있는지 */
     @Query("SELECT p.id FROM Post p JOIN p.author a WHERE " + TAGGED
-            + "AND " + VISIBLE_AUTHOR + AFTER_CURSOR)
+            + "AND " + VISIBLE_AUTHOR + "AND " + NOT_BLOCKED + AFTER_CURSOR)
     List<Long> findFeedByTagAfter(@Param("tags") Collection<String> tags,
+                                  @Param("viewerId") Long viewerId,
                                   @Param("now") LocalDateTime now,
                                   @Param("afterAt") LocalDateTime afterAt,
                                   @Param("afterId") Long afterId,

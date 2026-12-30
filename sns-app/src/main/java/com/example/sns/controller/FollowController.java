@@ -50,8 +50,9 @@ public class FollowController {
     public ResponseEntity<FollowPageDto> getFollowers(@PathVariable Long userId,
                                                       @RequestParam(required = false)
                                                       @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime beforeAt,
-                                                      @RequestParam(required = false) Long beforeId) {
-        return ResponseEntity.ok(followService.getFollowers(userId, beforeAt, beforeId));
+                                                      @RequestParam(required = false) Long beforeId,
+                                                      @AuthenticationPrincipal MyUserDetails user) {
+        return ResponseEntity.ok(followService.getFollowers(userId, viewerId(user), beforeAt, beforeId));
     }
 
     /** 내가 팔로우하는 사람 한 묶음 */
@@ -59,21 +60,26 @@ public class FollowController {
     public ResponseEntity<FollowPageDto> getFollowingList(@PathVariable Long userId,
                                                           @RequestParam(required = false)
                                                           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime beforeAt,
-                                                          @RequestParam(required = false) Long beforeId) {
-        return ResponseEntity.ok(followService.getFollowingList(userId, beforeAt, beforeId));
+                                                          @RequestParam(required = false) Long beforeId,
+                                                          @AuthenticationPrincipal MyUserDetails user) {
+        return ResponseEntity.ok(followService.getFollowingList(userId, viewerId(user), beforeAt, beforeId));
     }
 
     /** 팔로워 / 팔로잉 수 + 내가 팔로우 중인지 (비로그인도 조회 가능) */
     @GetMapping("/follow")
     public ResponseEntity<?> getFollowInfo(@PathVariable Long userId,
                                            @AuthenticationPrincipal MyUserDetails user) {
-        Long currentUserId = user != null ? user.getUserId() : null;
-        followService.requireUser(userId);
+        Long currentUserId = viewerId(user);
+        followService.requireUser(userId, currentUserId);
 
         return ResponseEntity.ok(Map.of(
                 "followerCount", followService.countFollowers(userId),
                 "followingCount", followService.countFollowing(userId),
                 "following", followService.isFollowing(currentUserId, userId)
         ));
+    }
+
+    private Long viewerId(MyUserDetails user) {
+        return user != null ? user.getUserId() : null;
     }
 }

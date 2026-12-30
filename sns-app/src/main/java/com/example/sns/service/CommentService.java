@@ -32,6 +32,7 @@ public class CommentService {
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final MentionService mentionService;
+    private final UserBlockService userBlockService;
 
     /**
      * 댓글을 저장하고 새 댓글의 id를 돌려준다. 화면은 이 id로 방금 쓴 댓글만 받아 목록에 붙인다.
@@ -39,12 +40,13 @@ public class CommentService {
      */
     @Transactional
     public Long addComment(Long postId, CommentDto dto, String username) {
-        Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new NotFoundException("게시글을 찾을 수 없습니다."));
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+        Post post = postRepository.findById(postId)
+                .filter(found -> !userBlockService.isBlockedBetween(user.getId(), found.getAuthor().getId()))
+                .orElseThrow(() -> new NotFoundException("게시글을 찾을 수 없습니다."));
 
-        Comment parent = resolveParent(dto.getParentId(), post);
+        Comment parent = resolveParent(dto.getParentId(), post, user.getId());
 
         Comment comment = new Comment();
         comment.setPost(post);
@@ -77,12 +79,14 @@ public class CommentService {
      * 본문의 멘션이 알려주기 때문에 깊이를 늘릴 이유가 없고, 늘리면 화면이 좁은 곳에서
      * 들여쓰기가 감당이 안 된다.
      */
-    private Comment resolveParent(Long parentId, Post post) {
+    private Comment resolveParent(Long parentId, Post post, Long writerId) {
         if (parentId == null) {
             return null;
         }
 
+        // 답글을 가리켜도 그 답글의 작성자와 원 댓글 작성자를 모두 본다
         Comment parent = commentRepository.findById(parentId)
+                .filter(found -> !userBlockService.hidesComment(writerId, found))
                 .orElseThrow(() -> new NotFoundException("답글을 달 댓글을 찾을 수 없습니다."));
 
         if (!parent.getPost().getId().equals(post.getId())) {
@@ -97,7 +101,7 @@ public class CommentService {
      *
      * 본문에 적힌 @아이디뿐 아니라 답글의 부모 작성자도 넣는다. 본문만 보고 판단하면,
      * 자동으로 채워진 멘션을 지우고 답글을 남겼을 때 정작 답을 받은 사람이 모르게 된다.
-     * 자기 자신과 정지된 계정은 제외한다.
+     * 자기 자신, 정지된 계정, 차단 관계인 사람은 제외한다.
      */
     private Set<User> collectMentionTargets(Comment comment, Comment parent, User author) {
         Set<User> targets = new LinkedHashSet<>();
@@ -108,6 +112,8 @@ public class CommentService {
         targets.addAll(mentionService.findMentionedUsers(comment.getContent()));
 
         targets.removeIf(target -> target.getId().equals(author.getId()) || target.isSuspended());
+        Set<Long> blocked = userBlockService.blockedAmong(author.getId(), targets.stream().map(User::getId).toList());
+        targets.removeIf(target -> blocked.contains(target.getId()));
         return targets;
     }
 

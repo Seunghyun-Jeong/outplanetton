@@ -1,5 +1,6 @@
 package com.example.sns.controller;
 
+import com.example.messages.web.NotFoundException;
 import com.example.sns.config.MyUserDetails;
 import com.example.sns.dto.CommentPageDto;
 import com.example.sns.dto.FeedPageDto;
@@ -12,7 +13,10 @@ import com.example.sns.service.CommentService;
 import com.example.sns.service.FollowService;
 import com.example.sns.service.PostService;
 import com.example.sns.service.ReportService;
+import com.example.sns.service.UserBlockService;
 import com.example.sns.service.UserService;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +25,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -39,6 +44,13 @@ public class ViewController {
     private final CommentService commentService;
     private final FollowService followService;
     private final ReportService reportService;
+    private final UserBlockService userBlockService;
+
+    /** 화면 컨트롤러는 REST 예외 처리를 거치지 않는다. 없는 대상과 차단당한 대상이 같은 404가 되게 한다 */
+    @ExceptionHandler(NotFoundException.class)
+    public void notFound(HttpServletResponse response) throws IOException {
+        response.sendError(HttpStatus.NOT_FOUND.value());
+    }
 
     @GetMapping("/signup")
     public String signupPage() {
@@ -185,17 +197,28 @@ public class ViewController {
         Long currentUserId = user != null ? user.getUserId() : null;
         String currentUserRole = user != null ? user.getRole() : "USER";
 
-        // 게시글은 첫 페이지만 그리고, 나머지는 끝에 닿으면 /feed?author= 로 이어 받는다
-        FeedPageDto posts = postService.getFeed(FeedQuery.of(null, null, null, userId, currentUserId), null, null);
+        // 서로 차단했으면 내가 한 차단이 우선이라 해제할 수 있는 화면을 보여 준다
+        boolean blockedByMe = userBlockService.isBlocking(currentUserId, userId);
+        if (!blockedByMe && userBlockService.isBlocking(userId, currentUserId)) {
+            throw new NotFoundException("유저를 찾을 수 없습니다.");
+        }
 
         model.addAttribute("profileUsername", profile.getUsername());
         model.addAttribute("profileImageUrl", profile.getProfileImageUrl());
+        model.addAttribute("profileSuspended", profile.isSuspended());
+        model.addAttribute("profileAdmin", profile.isAdmin());
+        model.addAttribute("blockedByMe", blockedByMe);
+        model.addAttribute("currentUserRole", currentUserRole);
+        model.addAttribute("profileUserId", userId);
+        if (blockedByMe) {
+            return "profile";
+        }
+
+        // 게시글은 첫 페이지만 그리고, 나머지는 끝에 닿으면 /feed?author= 로 이어 받는다
+        FeedPageDto posts = postService.getFeed(FeedQuery.of(null, null, null, userId, currentUserId), null, null);
         model.addAttribute("myPosts", posts.getPosts());
         model.addAttribute("next", posts.getNext());
         model.addAttribute("postCount", postService.countPosts(userId));
-        model.addAttribute("profileSuspended", profile.isSuspended());
-        model.addAttribute("currentUserRole", currentUserRole);
-        model.addAttribute("profileUserId", userId);
 
         // 팔로우 정보
         model.addAttribute("followerCount", followService.countFollowers(userId));

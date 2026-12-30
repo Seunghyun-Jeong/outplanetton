@@ -20,42 +20,54 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
      */
 
     /** 원 댓글 첫 묶음 (최신순) */
-    @Query("SELECT c FROM Comment c JOIN FETCH c.author "
+    @Query("SELECT c FROM Comment c JOIN FETCH c.author a "
             + "WHERE c.post.id = :postId AND c.parent IS NULL "
+            + "AND " + PostRepository.NOT_BLOCKED
             + "ORDER BY c.createdAt DESC, c.id DESC")
-    Slice<Comment> findRootComments(@Param("postId") Long postId, Pageable pageable);
+    Slice<Comment> findRootComments(@Param("postId") Long postId, @Param("viewerId") Long viewerId,
+                                    Pageable pageable);
 
     /** 원 댓글 다음 묶음: 이미 보여준 마지막 댓글보다 먼저 쓴 것 */
-    @Query("SELECT c FROM Comment c JOIN FETCH c.author "
+    @Query("SELECT c FROM Comment c JOIN FETCH c.author a "
             + "WHERE c.post.id = :postId AND c.parent IS NULL "
             + "AND (c.createdAt < :beforeAt OR (c.createdAt = :beforeAt AND c.id < :beforeId)) "
+            + "AND " + PostRepository.NOT_BLOCKED
             + "ORDER BY c.createdAt DESC, c.id DESC")
-    Slice<Comment> findRootCommentsBefore(@Param("postId") Long postId,
+    Slice<Comment> findRootCommentsBefore(@Param("postId") Long postId, @Param("viewerId") Long viewerId,
                                           @Param("beforeAt") LocalDateTime beforeAt,
                                           @Param("beforeId") Long beforeId,
                                           Pageable pageable);
 
     /** 답글 첫 묶음 (대화 순서대로 오래된 것부터) */
-    @Query("SELECT c FROM Comment c JOIN FETCH c.author "
+    @Query("SELECT c FROM Comment c JOIN FETCH c.author a "
             + "WHERE c.post.id = :postId AND c.parent.id = :parentId "
+            + "AND " + PostRepository.NOT_BLOCKED
             + "ORDER BY c.createdAt ASC, c.id ASC")
-    Slice<Comment> findReplies(@Param("postId") Long postId, @Param("parentId") Long parentId, Pageable pageable);
+    Slice<Comment> findReplies(@Param("postId") Long postId, @Param("parentId") Long parentId,
+                               @Param("viewerId") Long viewerId, Pageable pageable);
 
     /** 답글 다음 묶음: 이미 보여준 마지막 답글보다 나중에 쓴 것 */
-    @Query("SELECT c FROM Comment c JOIN FETCH c.author "
+    @Query("SELECT c FROM Comment c JOIN FETCH c.author a "
             + "WHERE c.post.id = :postId AND c.parent.id = :parentId "
             + "AND (c.createdAt > :afterAt OR (c.createdAt = :afterAt AND c.id > :afterId)) "
+            + "AND " + PostRepository.NOT_BLOCKED
             + "ORDER BY c.createdAt ASC, c.id ASC")
     Slice<Comment> findRepliesAfter(@Param("postId") Long postId,
                                     @Param("parentId") Long parentId,
+                                    @Param("viewerId") Long viewerId,
                                     @Param("afterAt") LocalDateTime afterAt,
                                     @Param("afterId") Long afterId,
                                     Pageable pageable);
 
-    /** 여러 원 댓글의 답글 수를 한 번에 조회 → [parentId, count] */
-    @Query("SELECT c.parent.id, COUNT(c) FROM Comment c "
-            + "WHERE c.parent.id IN :parentIds GROUP BY c.parent.id")
-    List<Object[]> countRepliesByParentIds(@Param("parentIds") Collection<Long> parentIds);
+    /**
+     * 여러 원 댓글의 답글 수를 한 번에 조회 → [parentId, count].
+     * 답글 목록과 같은 조건으로 센다. 전체를 세면 "답글 N개"를 눌렀는데 빈 목록이 나온다.
+     */
+    @Query("SELECT c.parent.id, COUNT(c) FROM Comment c JOIN c.author a "
+            + "WHERE c.parent.id IN :parentIds AND " + PostRepository.NOT_BLOCKED
+            + "GROUP BY c.parent.id")
+    List<Object[]> countRepliesByParentIds(@Param("parentIds") Collection<Long> parentIds,
+                                           @Param("viewerId") Long viewerId);
 
     /** 게시글의 댓글 수 (답글 포함) */
     long countByPostId(Long postId);

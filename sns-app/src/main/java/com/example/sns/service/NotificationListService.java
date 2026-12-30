@@ -14,8 +14,10 @@ import com.example.sns.repository.UserRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,7 @@ public class NotificationListService {
     private final PostRepository postRepository;
     private final CommentRepository commentRepository;
     private final PhotoUrls photoUrls;
+    private final UserBlockService userBlockService;
 
     public List<NotificationDto> getRecent(Long userId) {
         List<NotificationItem> notifications = notificationClient.recent(userId);
@@ -42,12 +45,20 @@ public class NotificationListService {
         Map<Long, Comment> comments =
                 findByIds(commentRepository, notifications, NotificationItem::commentId, Comment::getId);
 
+        Set<Long> blocked = userBlockService.blockedAmong(userId, Stream.concat(
+                        actors.keySet().stream(),
+                        posts.values().stream().map(post -> post.getAuthor().getId()))
+                .distinct().toList());
+
         return notifications.stream()
                 // 지워진 대상의 알림은 삭제 이벤트가 반영되기 전까지 남아 있을 수 있다
                 .filter(n -> actors.containsKey(n.actorId())
                         && (n.postId() == null || posts.containsKey(n.postId()))
                         && (n.commentId() == null || comments.containsKey(n.commentId())))
                 .filter(n -> !actors.get(n.actorId()).isSuspended())   // 정지된 유저의 알림은 가린다
+                // 차단 관계인 사람의 알림과, 다른 사람이 보냈어도 그 사람의 글을 가리키는 알림은 가린다
+                .filter(n -> !blocked.contains(n.actorId())
+                        && (n.postId() == null || !blocked.contains(posts.get(n.postId()).getAuthor().getId())))
                 .map(n -> toDto(n, actors.get(n.actorId()), posts.get(n.postId()), comments.get(n.commentId())))
                 .toList();
     }

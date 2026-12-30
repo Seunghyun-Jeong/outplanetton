@@ -21,6 +21,7 @@ public class PostLikeService {
     private final UserRepository userRepository;
     private final PostLikeRepository postLikeRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final UserBlockService userBlockService;
 
     /**
      * 트랜잭션으로 묶는 이유: 알림 이벤트는 같은 트랜잭션에서 Outbox에 적혀야 한다(OutboxEventListener).
@@ -30,6 +31,9 @@ public class PostLikeService {
     public void like(Long postId, String username) {
         User user = lockUser(username);
         Post post = findPost(postId);
+        if (userBlockService.isBlockedBetween(user.getId(), post.getAuthor().getId())) {
+            throw postNotFound();
+        }
 
         if (postLikeRepository.insertIgnore(user.getId(), post.getId(), LocalDateTime.now()) == 1) {
             // 게시글 작성자에게 알림
@@ -69,7 +73,10 @@ public class PostLikeService {
     }
 
     private Post findPost(Long postId) {
-        return postRepository.findById(postId)
-                .orElseThrow(() -> new NotFoundException("게시글을 찾을 수 없습니다."));
+        return postRepository.findById(postId).orElseThrow(this::postNotFound);
+    }
+
+    private NotFoundException postNotFound() {
+        return new NotFoundException("게시글을 찾을 수 없습니다.");
     }
 }

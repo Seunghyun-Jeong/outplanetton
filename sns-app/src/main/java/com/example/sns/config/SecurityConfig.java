@@ -55,6 +55,10 @@ public class SecurityConfig {
                         // 로그인 필요: 팔로우와 취소, 알림, 내 계정 관리
                         .requestMatchers(HttpMethod.PUT, "/api/users/*/follow").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/users/*/follow").authenticated()
+                        // 로그인 필요: 차단, 해제, 내 차단 목록
+                        .requestMatchers(HttpMethod.PUT, "/api/users/*/block").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/users/*/block").authenticated()
+                        .requestMatchers("/api/users/me/blocks").authenticated()
                         .requestMatchers("/api/notifications/**").authenticated()
                         .requestMatchers("/ws").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/users/me").authenticated()

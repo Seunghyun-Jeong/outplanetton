@@ -32,6 +32,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -74,8 +75,9 @@ public class PostService {
     private final RecommendationService recommendationService;
     private final SearchService searchService;
     private final PhotoDeletionService photoDeletionService;
+    private final UserBlockService userBlockService;
 
-    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService, PhotoDeletionService photoDeletionService) {
+    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService, PhotoDeletionService photoDeletionService, UserBlockService userBlockService) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.postLikeRepository = postLikeRepository;
@@ -91,6 +93,7 @@ public class PostService {
         this.recommendationService = recommendationService;
         this.searchService = searchService;
         this.photoDeletionService = photoDeletionService;
+        this.userBlockService = userBlockService;
     }
 
     /**
@@ -146,7 +149,7 @@ public class PostService {
                 RecommendationService.Page saved = home
                         ? recommendationService.homePage(query.userId(), listId, position, size)
                         : recommendationService.searchPage(query.userId(), listId, position, size);
-                return new FeedPageDto(toSummaryDtos(findVisibleInOrder(saved.postIds(), now), query.userId(), grid),
+                return new FeedPageDto(toSummaryDtos(findVisibleInOrder(saved.postIds(), query.userId(), now), query.userId(), grid),
                         saved.next());
             } catch (RecommendStoreUnavailableException e) {
                 log.warn("글 목록 Redis를 쓰지 못해 최신순 피드로 대신한다: {}", e.getCause().toString());
@@ -154,37 +157,40 @@ public class PostService {
         }
         PageRequest page = PageRequest.of(0, size);
         Slice<Post> slice = switch (query.kind()) {
-            case ALL -> findLatest(now, beforeAt, beforeId, page);
+            case ALL -> findLatest(query.userId(), now, beforeAt, beforeId, page);
             case SEARCH -> query.q() == null
-                    ? findLatest(now, beforeAt, beforeId, page)
+                    ? findLatest(query.userId(), now, beforeAt, beforeId, page)
                     : findTagged(searchService.searchHashtags(query.q()).stream()
-                            .map(SearchResultDto.HashtagResult::getName).toList(), now, beforeAt, beforeId, page);
+                            .map(SearchResultDto.HashtagResult::getName).toList(),
+                            query.userId(), now, beforeAt, beforeId, page);
             // 내가 팔로우한 사람들의 글과 내 글. 팔로우한 사람이 없으면 내 글만 나온다
             case FOLLOWING -> beforeAt == null
                     ? postRepository.findFollowingFeed(query.userId(), now, page)
                     : postRepository.findFollowingFeedBefore(query.userId(), now, beforeAt, beforeId, page);
-            case TAG -> findTagged(List.of(query.tag()), now, beforeAt, beforeId, page);
+            case TAG -> findTagged(List.of(query.tag()), query.userId(), now, beforeAt, beforeId, page);
             case AUTHOR -> beforeAt == null
-                    ? postRepository.findAuthorFeed(query.authorId(), now, page)
-                    : postRepository.findAuthorFeedBefore(query.authorId(), now, beforeAt, beforeId, page);
+                    ? postRepository.findAuthorFeed(query.authorId(), query.userId(), now, page)
+                    : postRepository.findAuthorFeedBefore(query.authorId(), query.userId(), now, beforeAt, beforeId,
+                            page);
         };
         return new FeedPageDto(toSummaryDtos(slice.getContent(), query.userId(), grid), nextCursor(slice));
     }
 
-    private Slice<Post> findLatest(LocalDateTime now, LocalDateTime beforeAt, Long beforeId, PageRequest page) {
+    private Slice<Post> findLatest(Long viewerId, LocalDateTime now, LocalDateTime beforeAt, Long beforeId,
+                                   PageRequest page) {
         return beforeAt == null
-                ? postRepository.findFeed(now, page)
-                : postRepository.findFeedBefore(now, beforeAt, beforeId, page);
+                ? postRepository.findFeed(viewerId, now, page)
+                : postRepository.findFeedBefore(viewerId, now, beforeAt, beforeId, page);
     }
 
-    private Slice<Post> findTagged(List<String> tags, LocalDateTime now, LocalDateTime beforeAt, Long beforeId,
-                                   PageRequest page) {
+    private Slice<Post> findTagged(List<String> tags, Long viewerId, LocalDateTime now, LocalDateTime beforeAt,
+                                   Long beforeId, PageRequest page) {
         if (tags.isEmpty()) {
             return new SliceImpl<>(List.of());
         }
         return beforeAt == null
-                ? postRepository.findFeedByTags(tags, now, page)
-                : postRepository.findFeedByTagsBefore(tags, now, beforeAt, beforeId, page);
+                ? postRepository.findFeedByTags(tags, viewerId, now, page)
+                : postRepository.findFeedByTagsBefore(tags, viewerId, now, beforeAt, beforeId, page);
     }
 
     private String nextCursor(Slice<Post> slice) {
@@ -195,12 +201,12 @@ public class PostService {
         return "beforeAt=" + last.getCreatedAt() + "&beforeId=" + last.getId();
     }
 
-    /** 저장해 둔 목록의 순서대로 읽는다. 목록을 만든 뒤 삭제됐거나 작성자가 정지된 글은 빠진다 */
-    private List<Post> findVisibleInOrder(List<Long> postIds, LocalDateTime now) {
+    /** 저장해 둔 목록의 순서대로 읽는다. 목록을 만든 뒤 삭제됐거나 작성자가 정지, 차단된 글은 빠진다 */
+    private List<Post> findVisibleInOrder(List<Long> postIds, Long viewerId, LocalDateTime now) {
         if (postIds.isEmpty()) {
             return List.of();
         }
-        Map<Long, Post> posts = postRepository.findVisibleByIds(postIds, now).stream()
+        Map<Long, Post> posts = postRepository.findVisibleByIds(postIds, viewerId, now).stream()
                 .collect(Collectors.toMap(Post::getId, Function.identity()));
         return postIds.stream().map(posts::get).filter(Objects::nonNull).toList();
     }
@@ -223,8 +229,9 @@ public class PostService {
             }
             case FOLLOWING -> hasNewFollowing(query.userId(), now, afterAt, afterId);
             case TAG -> afterAt == null
-                    ? postRepository.findFeedByTags(List.of(query.tag()), now, onePost()).hasContent()
-                    : !postRepository.findFeedByTagAfter(List.of(query.tag()), now, afterAt, afterId, onePost()).isEmpty();
+                    ? postRepository.findFeedByTags(List.of(query.tag()), query.userId(), now, onePost()).hasContent()
+                    : !postRepository.findFeedByTagAfter(List.of(query.tag()), query.userId(), now, afterAt, afterId,
+                            onePost()).isEmpty();
             // 검색 탭은 새 글 확인을 하지 않는다
             case SEARCH -> false;
             // 새 글 확인은 메인 피드에만 있다. 프로필 조건으로 묻는 경로는 없다
@@ -239,7 +246,8 @@ public class PostService {
     }
 
     private FeedCursor loadLatestFeedPost() {
-        return postRepository.findFeed(LocalDateTime.now(), onePost()).getContent().stream()
+        // 누구에게나 같은 값을 기억해 두므로 보는 사람 없이 읽는다
+        return postRepository.findFeed(null, LocalDateTime.now(), onePost()).getContent().stream()
                 .findFirst()
                 .map(post -> new FeedCursor(post.getCreatedAt(), post.getId()))
                 .orElse(null);
@@ -295,15 +303,14 @@ public class PostService {
     }
 
     public PostDetailDto getPostDetail(Long postId, Long currentUserId) {
-        Post post = postRepository.findByIdWithAuthor(postId)
-                .orElseThrow(() -> new NotFoundException("게시글을 찾을 수 없습니다."));
+        Post post = visible(postRepository.findByIdWithAuthor(postId), currentUserId);
 
         long likeCount = postLikeRepository.countByPost(post);
 
         final User currentUser = currentUserId != null ? userRepository.findById(currentUserId).orElse(null) : null;
 
         // 댓글은 전부 읽지 않고 원 댓글 첫 묶음만 담는다. 나머지는 스크롤하면서 getRootComments로 이어 받는다
-        CommentPageDto firstComments = getRootComments(postId, currentUserId, null, null);
+        CommentPageDto firstComments = rootComments(postId, currentUserId, null, null);
 
         boolean postLikedByCurrentUser = false;
         if (currentUser != null) {
@@ -336,9 +343,14 @@ public class PostService {
      * 있으면 그 댓글보다 먼저 쓴 것부터 이어서 준다.
      */
     public CommentPageDto getRootComments(Long postId, Long currentUserId, LocalDateTime beforeAt, Long beforeId) {
+        requireVisiblePost(postId, currentUserId);
+        return rootComments(postId, currentUserId, beforeAt, beforeId);
+    }
+
+    private CommentPageDto rootComments(Long postId, Long currentUserId, LocalDateTime beforeAt, Long beforeId) {
         Slice<Comment> slice = beforeAt == null
-                ? commentRepository.findRootComments(postId, commentPage())
-                : commentRepository.findRootCommentsBefore(postId, beforeAt, beforeId, commentPage());
+                ? commentRepository.findRootComments(postId, currentUserId, commentPage())
+                : commentRepository.findRootCommentsBefore(postId, currentUserId, beforeAt, beforeId, commentPage());
         return new CommentPageDto(toCommentDtos(slice.getContent(), currentUserId), slice.hasNext());
     }
 
@@ -348,18 +360,37 @@ public class PostService {
      */
     public CommentPageDto getReplies(Long postId, Long parentId, Long currentUserId,
                                      LocalDateTime afterAt, Long afterId) {
+        requireVisiblePost(postId, currentUserId);
+        // 원 댓글이 안 보이면 그 답글도 안 보인다. 없는 원 댓글처럼 빈 목록을 준다
+        if (currentUserId != null && commentRepository.findById(parentId)
+                .filter(parent -> userBlockService.hidesComment(currentUserId, parent))
+                .isPresent()) {
+            return new CommentPageDto(List.of(), false);
+        }
         Slice<Comment> slice = afterAt == null
-                ? commentRepository.findReplies(postId, parentId, commentPage())
-                : commentRepository.findRepliesAfter(postId, parentId, afterAt, afterId, commentPage());
+                ? commentRepository.findReplies(postId, parentId, currentUserId, commentPage())
+                : commentRepository.findRepliesAfter(postId, parentId, currentUserId, afterAt, afterId,
+                        commentPage());
         return new CommentPageDto(toCommentDtos(slice.getContent(), currentUserId), slice.hasNext());
     }
 
     /** 댓글 하나. 방금 쓴 댓글을 모달을 다시 열지 않고 목록에 붙일 때 쓴다 */
     public CommentDto getComment(Long postId, Long commentId, Long currentUserId) {
         Comment comment = commentRepository.findById(commentId)
-                .filter(c -> c.getPost().getId().equals(postId))
+                .filter(c -> c.getPost().getId().equals(postId)
+                        && !userBlockService.hidesComment(currentUserId, c))
                 .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
         return toCommentDtos(List.of(comment), currentUserId).get(0);
+    }
+
+    private void requireVisiblePost(Long postId, Long viewerId) {
+        visible(postRepository.findById(postId), viewerId);
+    }
+
+    /** 차단 관계인 사람의 글은 없는 글과 같이 답한다 */
+    private Post visible(Optional<Post> found, Long viewerId) {
+        return found.filter(post -> !userBlockService.isBlockedBetween(viewerId, post.getAuthor().getId()))
+                .orElseThrow(() -> new NotFoundException("게시글을 찾을 수 없습니다."));
     }
 
     private PageRequest commentPage() {
@@ -387,18 +418,21 @@ public class PostService {
         List<Long> rootIds = comments.stream().filter(c -> !c.isReply()).map(Comment::getId).toList();
         Map<Long, Long> replyCounts = rootIds.isEmpty()
                 ? Map.of()
-                : toCountMap(commentRepository.countRepliesByParentIds(rootIds));
+                : toCountMap(commentRepository.countRepliesByParentIds(rootIds, currentUserId));
 
         // 멘션도 댓글마다 조회하면 같은 문제가 반복되므로, 모든 댓글의 @아이디를 모아 한 번에 찾는다
-        Map<String, MentionDto> mentionsByName = resolveMentions(comments);
+        Map<String, MentionDto> mentionsByName = resolveMentions(comments, currentUserId);
 
         return comments.stream()
                 .map(comment -> toCommentDto(comment, likeCounts, likedByMe, replyCounts, mentionsByName))
                 .toList();
     }
 
-    /** 댓글 전체에 적힌 @아이디를 한 번에 조회해 아이디로 찾을 수 있게 만든다 */
-    private Map<String, MentionDto> resolveMentions(List<Comment> comments) {
+    /**
+     * 댓글 전체에 적힌 @아이디를 한 번에 조회해 아이디로 찾을 수 있게 만든다.
+     * 보는 사람과 차단 관계인 사람은 빼서 링크 없이 글자로 남긴다.
+     */
+    private Map<String, MentionDto> resolveMentions(List<Comment> comments, Long viewerId) {
         Set<String> names = new HashSet<>();
         for (Comment comment : comments) {
             if (!comment.getAuthor().isSuspended()) {
@@ -409,7 +443,10 @@ public class PostService {
             return Map.of();
         }
 
-        return mentionService.findByUsernames(names).stream()
+        List<User> users = mentionService.findByUsernames(names);
+        Set<Long> blocked = userBlockService.blockedAmong(viewerId, users.stream().map(User::getId).toList());
+        return users.stream()
+                .filter(user -> !blocked.contains(user.getId()))
                 .collect(Collectors.toMap(
                         User::getUsername,
                         user -> new MentionDto(user.getUsername(), user.getId())));
