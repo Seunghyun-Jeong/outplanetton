@@ -8,7 +8,10 @@ import com.example.dm.repository.ChatMessageRepository;
 import com.example.dm.repository.ChatRoomRepository;
 import com.example.dm.repository.DmMemberRepository;
 import com.example.dm.service.ChatService;
+import com.example.dm.service.DmBlockService;
 import com.example.dm.support.TestMembers;
+import com.example.messages.block.BlockEvent;
+import com.example.messages.block.BlockTopic;
 import com.example.messages.json.EventJson;
 import com.example.messages.logging.LogCapture;
 import com.example.messages.member.MemberEvent;
@@ -32,7 +35,7 @@ import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.annotation.DirtiesContext;
 
 /**
- * Kafka → 소비자 → DM 회원 사본까지의 경로. 본 앱의 Outbox부터 이어지는 경로는 sns-app의 DmSplitTest가 확인한다.
+ * Kafka → 소비자 → DM 회원 사본과 차단 사본까지의 경로. 본 앱의 Outbox부터 이어지는 경로는 sns-app의 DmSplitTest가 확인한다.
  * 소비자를 켠 컨텍스트라 DB를 따로 쓰고 끝나면 버린다.
  */
 @SpringBootTest(properties = {
@@ -40,7 +43,7 @@ import org.springframework.test.annotation.DirtiesContext;
         "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
         "spring.kafka.listener.auto-startup=true"
 })
-@EmbeddedKafka(topics = {MemberTopic.NAME, MemberTopic.DLT}, partitions = 3,
+@EmbeddedKafka(topics = {MemberTopic.NAME, MemberTopic.DLT, BlockTopic.NAME, BlockTopic.DLT}, partitions = 3,
         brokerProperties = "auto.create.topics.enable=false")
 @DirtiesContext
 class MemberEventFlowTest {
@@ -55,6 +58,7 @@ class MemberEventFlowTest {
     @Autowired private EmbeddedKafkaBroker embeddedKafka;
     @Autowired private EventJson eventJson;
     @Autowired private TestMembers testMembers;
+    @Autowired private DmBlockService dmBlockService;
 
     @Test
     @DisplayName("가입과 이름 변경이 사본에 반영되고, 탈퇴하면 사본이 비고 방과 메시지가 지워진다")
@@ -118,6 +122,39 @@ class MemberEventFlowTest {
                 assertThat(LogCapture.requestId(event)).isNull();
                 assertThat(event.getFormattedMessage()).contains("결과=넘김");
             });
+        }
+    }
+
+    @Test
+    @DisplayName("차단 이벤트를 받아 차단 사본에 반영하고, 결과 로그에 요청 ID가 붙는다")
+    void 차단_이벤트() {
+        BlockEvent event = BlockEvent.block(6000L, 6001L, 1);
+        ProducerRecord<String, String> record = new ProducerRecord<>(BlockTopic.NAME, "6000", eventJson.write(event));
+        record.headers().add("X-Request-Id", "b".repeat(32).getBytes(StandardCharsets.UTF_8));
+
+        try (LogCapture logs = LogCapture.capture()) {
+            kafkaTemplate.send(record);
+
+            await().atMost(WAIT).untilAsserted(() -> {
+                assertThat(dmBlockService.isBlocking(6000L, 6001L)).isTrue();
+                assertThat(logs.containing(event.eventId())).singleElement()
+                        .satisfies(log -> assertThat(LogCapture.requestId(log)).isEqualTo("b".repeat(32)));
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("읽을 수 없는 차단 이벤트는 차단 이벤트의 DLT로 간다")
+    void 읽을_수_없는_차단_이벤트() {
+        kafkaTemplate.send(BlockTopic.NAME, 1, "7", "not json");
+
+        var factory = new DefaultKafkaConsumerFactory<>(
+                KafkaTestUtils.consumerProps("block-dlt-check", "false", embeddedKafka),
+                new StringDeserializer(), new StringDeserializer());
+        try (Consumer<String, String> consumer = factory.createConsumer()) {
+            embeddedKafka.consumeFromAnEmbeddedTopic(consumer, BlockTopic.DLT);
+            ConsumerRecord<String, String> dead = KafkaTestUtils.getSingleRecord(consumer, BlockTopic.DLT, WAIT);
+            assertThat(Map.entry(dead.partition(), dead.value())).isEqualTo(Map.entry(1, "not json"));
         }
     }
 

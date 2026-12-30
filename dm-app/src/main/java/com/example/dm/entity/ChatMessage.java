@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * 채팅 메시지.
@@ -57,5 +58,23 @@ public class ChatMessage {
      */
     private boolean isDeleted = false;
 
+    /**
+     * 상대가 보낸 사람을 차단한 동안 보내 상대에게는 보이지 않는 메시지. 해제해도 전달하지 않는다.
+     * 이런 메시지는 isRead와 readHidden을 함께 true로 저장한다. 안 읽은 수 쿼리와 읽음 처리가 따로 거르지 않아도 되고,
+     * 안 읽은 수를 idx_chat_message_room_read만으로 세는 것도 그대로다.
+     */
+    // DB 기본값은 롤링 배포나 롤백 중에 옛 dm-app이 두 컬럼 없이 INSERT해도 저장되게 하려는 것이다
+    @ColumnDefault("false")
+    private boolean undelivered = false;
+
+    /** 읽음 처리했지만 보낸 사람에게는 읽음을 알리지 않는 메시지 */
+    @ColumnDefault("false")
+    private boolean readHidden = false;
+
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    /** 쿼리에서 거를 때는 ChatMessageRepository.VISIBLE_TO_ME */
+    public boolean isVisibleTo(Long userId) {
+        return !undelivered || senderId.equals(userId);
+    }
 }

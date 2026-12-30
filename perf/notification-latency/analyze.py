@@ -8,7 +8,8 @@
   평소    워밍업 끝 ~ 몰림 시작 전
   몰림    spike_start ~ spike_start + spike_seconds
   몰림 뒤 몰림이 끝난 뒤. 밀린 알림이 여기 들어가므로 평소와 따로 본다
-DB 표는 알림마다 notification.createdAt - outbox.createdAt(ms) 원자료로 계산해 정확하다.
+DB 표는 알림마다 저장 시각 - outbox.createdAt(ms) 원자료로 계산해 정확하다.
+latency.csv의 notification_created_at은 알림이 저장된 시각이다(어느 컬럼에서 읽는지는 run.sh).
 단계 표는 Prometheus histogram 버킷의 증가분으로 계산한 값이라 버킷 경계 사이를 직선으로 이어 추정한다.
 그 구간의 시각은 알림이 아니라 기록된 시각(스크레이프 5초 간격)이다. 최대는 DB 표에 있다.
 """
@@ -217,7 +218,7 @@ def main():
 
     print(f"밀린 알림 = 저장 지연이 {BACKLOG_MS}ms를 넘는 알림(평소 최대가 1.3초 안쪽이라 그 위는 몰림의 영향으로 본다).")
     print("정의: 구간은 첫 좋아요를 0초로 한 이벤트 발생 시각 기준(평소/몰림/몰림 뒤). 밀린 알림이 다 빠진 시각 = 밀린 알림 중 마지막")
-    print("      notification.createdAt - (첫 좋아요 + 몰림 끝), 저장 속도 = 몰림 시작부터 그 시각까지 저장된 알림 수 / 걸린 초.")
+    print("      알림 저장 시각 - (첫 좋아요 + 몰림 끝), 저장 속도 = 몰림 시작부터 그 시각까지 저장된 알림 수 / 걸린 초.")
     print("      Prometheus 표는 스크레이프 5초 간격 근사다. 분위수가 가장 큰 버킷(30초)을 넘으면 '30초 초과'로 적는다.")
     print("\n실행 목록")
     for version, items in by_version.items():
@@ -244,7 +245,7 @@ def main():
             rows.append([version, "전체", seg, len(values),
                          fmt_ms(percentile(values, 50)), fmt_ms(percentile(values, 95)),
                          fmt_ms(percentile(values, 99)), fmt_ms(values[-1] if values else None)])
-    print_table("알림 저장까지 지연, DB 원자료 (notification.createdAt - outbox.createdAt, ms, 워밍업 제외)",
+    print_table("알림 저장까지 지연, DB 원자료 (알림 저장 시각 - outbox.createdAt, ms, 워밍업 제외)",
                 ["판", "회차", "구간", "건수", "p50", "p95", "p99", "최대"], rows)
 
     # 단계별(Prometheus). 판별 합산은 버킷 증가분을 더한다

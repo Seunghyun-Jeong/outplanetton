@@ -93,9 +93,11 @@ public class NotificationEventConsumer {
     }
 
     private static void logResult(NotificationEvent event, Optional<ConsumeResult> skipped) {
-        String kind = event.action() == NotificationEvent.Action.TARGET_DELETED
-                ? event.action() + " " + event.deletedTarget().kind()
-                : event.action() + " " + event.type();
+        String kind = switch (event.action()) {
+            case CREATE, CANCEL -> event.action() + " " + event.type();
+            case TARGET_DELETED -> event.action() + " " + event.deletedTarget().kind();
+            case ACTOR_BLOCKED -> event.action().name();
+        };
         String result = skipped.map(reason -> "넘김(" + switch (reason) {
             case DUPLICATE -> "이미 처리한 이벤트";
             case STALE -> "더 최근 행동이 이미 반영됨";

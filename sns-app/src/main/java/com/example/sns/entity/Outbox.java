@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 
 /**
- * 아직 Kafka로 보내지 않은 이벤트(알림, 회원)를 적어 두는 테이블(Outbox).
+ * 아직 Kafka로 보내지 않은 이벤트(알림, 회원, 차단)를 적어 두는 테이블(Outbox).
  * 테이블 이름 notification_outbox와 컬럼 이름 recipient_id는 알림 전용이던 때의 것을 그대로 둔다. 이미 쌓인 행과
  * 측정 스크립트(perf/)가 쓴다.
  *
@@ -56,7 +56,7 @@ public class Outbox {
     @ColumnDefault("'" + NotificationTopic.NAME + "'")
     private String topic;
 
-    /** Kafka 메시지 키(알림은 받는 사람 id, 회원 이벤트는 회원 id). 실패한 키의 뒤 행만 미루려고 본문과 따로 둔다 */
+    /** Kafka 메시지 키(알림은 받는 사람 id, 회원 이벤트는 회원 id, 차단 이벤트는 차단한 회원 id). 실패한 키의 뒤 행만 미루려고 본문과 따로 둔다 */
     @Column(name = "recipient_id")
     private Long messageKey;
 

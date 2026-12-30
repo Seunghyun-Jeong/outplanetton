@@ -10,6 +10,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -61,6 +62,18 @@ public interface UserRepository extends JpaRepository<User, Long> {
     default void lockActor(Long actorId) {
         findByIdForUpdate(actorId).orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
     }
+
+    /**
+     * 차단 이벤트에 담을 버전. 내 행을 배타 잠금한 뒤에 부른다.
+     * 엔티티의 강제 버전 증가(FORCE_INCREMENT)가 아니라 UPDATE한 뒤 DB 값을 읽는다. 영속성 컨텍스트에 이미 올라와 있는
+     * User의 버전이 무엇이든 DB에 있는 값이 나온다.
+     */
+    @Modifying
+    @Query("UPDATE User u SET u.version = u.version + 1 WHERE u.id = :id")
+    void increaseVersion(@Param("id") Long id);
+
+    @Query("SELECT u.version FROM User u WHERE u.id = :id")
+    long findVersionById(@Param("id") Long id);
 
     /** 멘션된 아이디들을 한 번에 조회한다 (아이디마다 조회하면 쿼리가 그 수만큼 나간다) */
     List<User> findByUsernameIn(Collection<String> usernames);

@@ -2,6 +2,7 @@ package com.example.notification.repository;
 
 import com.example.messages.notification.NotificationType;
 import com.example.notification.entity.Notification;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
@@ -51,6 +52,16 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     @Query("SELECT DISTINCT n.recipientId FROM Notification n WHERE n.commentId = :commentId AND n.isRead = false")
     List<Long> findUnreadRecipientIdsByCommentId(@Param("commentId") Long commentId);
+
+    boolean existsByRecipientIdAndActorIdAndCreatedAtLessThanEqualAndIsReadFalse(Long recipientId, Long actorId,
+                                                                                LocalDateTime until);
+
+    /** 차단 때 받는 사람이 그 사람에게서 until까지 받은 알림을 지운다 */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM Notification n WHERE n.recipientId = :recipientId AND n.actorId = :actorId "
+            + "AND n.createdAt <= :until")
+    void deleteByActorUntil(@Param("recipientId") Long recipientId, @Param("actorId") Long actorId,
+                            @Param("until") LocalDateTime until);
 
     /** 회원이 받은 알림과 보낸 알림 */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

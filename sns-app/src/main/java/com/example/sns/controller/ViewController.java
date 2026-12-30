@@ -199,18 +199,29 @@ public class ViewController {
 
         // 서로 차단했으면 내가 한 차단이 우선이라 해제할 수 있는 화면을 보여 준다
         boolean blockedByMe = userBlockService.isBlocking(currentUserId, userId);
-        if (!blockedByMe && userBlockService.isBlocking(userId, currentUserId)) {
-            throw new NotFoundException("유저를 찾을 수 없습니다.");
-        }
+        boolean blocksMe = userBlockService.isBlocking(userId, currentUserId);
 
         model.addAttribute("profileUsername", profile.getUsername());
-        model.addAttribute("profileImageUrl", profile.getProfileImageUrl());
+        // 나를 차단한 사람은 사진, 글, 수가 없는 프로필로 보여 차단이 드러나지 않게 한다
+        model.addAttribute("profileImageUrl", blocksMe ? null : profile.getProfileImageUrl());
         model.addAttribute("profileSuspended", profile.isSuspended());
         model.addAttribute("profileAdmin", profile.isAdmin());
         model.addAttribute("blockedByMe", blockedByMe);
         model.addAttribute("currentUserRole", currentUserRole);
         model.addAttribute("profileUserId", userId);
         if (blockedByMe) {
+            return "profile";
+        }
+
+        // 신고 모달의 사유 드롭다운
+        model.addAttribute("reportReasons", Report.Reason.values());
+
+        if (blocksMe) {
+            model.addAttribute("myPosts", List.of());
+            model.addAttribute("postCount", 0);
+            model.addAttribute("followerCount", 0);
+            model.addAttribute("followingCount", 0);
+            model.addAttribute("isFollowing", false);
             return "profile";
         }
 
@@ -224,9 +235,6 @@ public class ViewController {
         model.addAttribute("followerCount", followService.countFollowers(userId));
         model.addAttribute("followingCount", followService.countFollowing(userId));
         model.addAttribute("isFollowing", followService.isFollowing(currentUserId, userId));
-
-        // 신고 모달의 사유 드롭다운
-        model.addAttribute("reportReasons", Report.Reason.values());
 
         return "profile";
     }

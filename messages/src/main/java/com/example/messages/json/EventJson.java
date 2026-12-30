@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Kafka로 주고받는 이벤트(NotificationEvent, MemberEvent)를 JSON으로 직렬화하고 역직렬화하는 곳. 쓰는 쪽(Outbox 저장)과
+ * Kafka로 주고받는 이벤트(NotificationEvent, MemberEvent, BlockEvent)를 JSON으로 직렬화하고 역직렬화하는 곳. 쓰는 쪽(Outbox 저장)과
  * 읽는 쪽(Kafka 소비자)이 같은 모양을 써야 하므로 한 곳에 둔다. 릴레이는 Outbox의 JSON을 그대로 Kafka 메시지 값으로 보낸다.
  *
  * 두 앱이 @Import로 등록한다. Spring Boot가 만든 ObjectMapper를 쓴다. LocalDateTime을 ISO 문자열로 적는 설정이 이미 들어 있다.

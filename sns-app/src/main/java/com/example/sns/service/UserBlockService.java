@@ -1,5 +1,7 @@
 package com.example.sns.service;
 
+import com.example.messages.block.BlockEvent;
+import com.example.messages.notification.NotificationEvent;
 import com.example.messages.web.NotFoundException;
 import com.example.messages.web.PhotoUrls;
 import com.example.sns.dto.FollowPageDto;
@@ -14,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +32,7 @@ public class UserBlockService {
     private final UserRepository userRepository;
     private final FollowRemover followRemover;
     private final PhotoUrls photoUrls;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 팔로우와 같은 순서로 두 회원 행을 잠가, 동시에 온 팔로우와 차례로 처리되게 한다.
@@ -44,9 +48,15 @@ public class UserBlockService {
             throw new IllegalArgumentException("관리자는 차단할 수 없습니다.");
         }
 
-        userBlockRepository.insertIgnore(blockerId, targetId, LocalDateTime.now());
+        boolean added = userBlockRepository.insertIgnore(blockerId, targetId, LocalDateTime.now()) == 1;
         followRemover.remove(blockerId, targetId);
         followRemover.remove(targetId, blockerId);
+        if (added) {
+            eventPublisher.publishEvent(BlockEvent.block(blockerId, targetId, nextVersion(blockerId)));
+            // 둘 사이의 지난 알림은 알림 앱이 지운다
+            eventPublisher.publishEvent(NotificationEvent.actorBlocked(blockerId, targetId));
+            eventPublisher.publishEvent(NotificationEvent.actorBlocked(targetId, blockerId));
+        }
     }
 
     @Transactional
@@ -56,7 +66,9 @@ public class UserBlockService {
         if (!userRepository.existsById(targetId)) {
             throw userNotFound();
         }
-        userBlockRepository.deleteByBlockerIdAndBlockedId(blockerId, targetId);
+        if (userBlockRepository.deleteByBlockerIdAndBlockedId(blockerId, targetId) == 1) {
+            eventPublisher.publishEvent(BlockEvent.unblock(blockerId, targetId, nextVersion(blockerId)));
+        }
     }
 
     /** blockerId가 blockedId를 차단했는지 (한 방향). 둘 중 하나가 null(비로그인)이면 false */
@@ -106,6 +118,12 @@ public class UserBlockService {
     public void deleteAllOf(Long userId) {
         userBlockRepository.deleteByBlockerId(userId);
         userBlockRepository.deleteByBlockedId(userId);
+    }
+
+    /** 받는 쪽이 순서를 가리는 버전. 차단한 회원의 행을 배타 잠금한 채 올려 같은 사람의 차단과 해제는 커밋 순서대로 커진다 */
+    private long nextVersion(Long blockerId) {
+        userRepository.increaseVersion(blockerId);
+        return userRepository.findVersionById(blockerId);
     }
 
     private void requireOther(Long blockerId, Long targetId) {

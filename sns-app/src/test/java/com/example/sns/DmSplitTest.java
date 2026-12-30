@@ -7,12 +7,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.messages.auth.AuthCookies;
+import com.example.messages.block.BlockTopic;
 import com.example.messages.member.MemberTopic;
 import com.example.messages.notification.NotificationTopic;
 import com.example.sns.dto.UserSignUpRequest;
 import com.example.sns.entity.User;
 import com.example.sns.push.PushSocketHandler;
 import com.example.sns.repository.UserRepository;
+import com.example.sns.service.UserBlockService;
 import com.example.sns.service.UserService;
 import com.example.sns.support.AppProcess;
 import com.example.sns.support.FakeSocketSession;
@@ -61,7 +63,8 @@ import org.testcontainers.containers.GenericContainer;
         "notification.outbox.relay.enabled=true"
 })
 @AutoConfigureMockMvc
-@EmbeddedKafka(topics = {MemberTopic.NAME, MemberTopic.DLT, NotificationTopic.NAME}, partitions = 3,
+@EmbeddedKafka(topics = {MemberTopic.NAME, MemberTopic.DLT, BlockTopic.NAME, BlockTopic.DLT, NotificationTopic.NAME},
+        partitions = 3,
         brokerProperties = "auto.create.topics.enable=false")
 @DirtiesContext
 class DmSplitTest {
@@ -102,6 +105,9 @@ class DmSplitTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private UserBlockService userBlockService;
 
     @Autowired
     private TestUsers testUsers;
@@ -148,6 +154,32 @@ class DmSplitTest {
         userService.suspendUser(sender.getId(), "1d");
         await().atMost(WAIT).untilAsserted(() ->
                 assertThat(dm("GET", "/api/chats", senderCookie, null).statusCode()).isEqualTo(403));
+    }
+
+    @Test
+    @DisplayName("차단하면 DM 앱에서 차단한 쪽 전송은 403, 당한 쪽 전송은 전달되지 않고, 해제하면 다시 간다")
+    void 차단과_해제가_DM_앱에_닿는다() throws Exception {
+        User blocker = signUp("kblocker");
+        User blocked = signUp("kblocked");
+        Cookie blockerCookie = testUsers.cookie(blocker);
+        Cookie blockedCookie = testUsers.cookie(blocked);
+        long roomId = openRoom(blockerCookie, blocked);
+        awaitMember(blockedCookie);
+        String path = "/api/chats/" + roomId + "/messages";
+
+        userBlockService.block(blocker.getId(), blocked.getId());
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(dm("POST", path, blockerCookie, "{\"content\":\"차단한 쪽\"}").statusCode())
+                        .isEqualTo(403));
+        assertThat(dm("POST", path, blockedCookie, "{\"content\":\"차단 중\"}").statusCode()).isEqualTo(200);
+        assertThat(dm("GET", path, blockerCookie, null).body()).doesNotContain("차단 중");
+
+        userBlockService.unblock(blocker.getId(), blocked.getId());
+        await().atMost(WAIT).untilAsserted(() ->
+                assertThat(dm("POST", path, blockerCookie, "{\"content\":\"해제 뒤\"}").statusCode())
+                        .isEqualTo(200));
+        assertThat(dm("POST", path, blockedCookie, "{\"content\":\"답장\"}").statusCode()).isEqualTo(200);
+        assertThat(dm("GET", path, blockerCookie, null).body()).contains("답장").doesNotContain("차단 중");
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.example.dm.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.messages.block.BlockEvent;
 import com.example.messages.member.MemberEvent;
 import com.example.dm.dto.ChatRoomDto;
 import com.example.dm.entity.ChatRoom;
@@ -39,6 +40,9 @@ class ChatQueryCountTest {
     private DmMemberService dmMemberService;
 
     @Autowired
+    private DmBlockService dmBlockService;
+
+    @Autowired
     private ChatRoomRepository chatRoomRepository;
 
     @Autowired
@@ -58,6 +62,17 @@ class ChatQueryCountTest {
     void 방이_늘어도_쿼리_수가_같다() {
         long few = countRoomListQueries("a", 2);
         long many = countRoomListQueries("b", 15);
+
+        assertThat(many)
+                .as("방 2개일 때 %d회, 15개일 때 %d회", few, many)
+                .isEqualTo(few);
+    }
+
+    @Test
+    @DisplayName("전달되지 않은 메시지가 있는 방이 늘어도 목록 쿼리 수가 같다")
+    void 막힌_메시지가_있는_방이_늘어도_쿼리_수가_같다() {
+        long few = countBlockedRoomListQueries("e", 2);
+        long many = countBlockedRoomListQueries("f", 15);
 
         assertThat(many)
                 .as("방 2개일 때 %d회, 15개일 때 %d회", few, many)
@@ -129,6 +144,22 @@ class ChatQueryCountTest {
 
         Statistics statistics = statistics();
         assertThat(chatService.getRooms(me.getId())).hasSize(roomCount);
+        return statistics.getPrepareStatementCount();
+    }
+
+    private long countBlockedRoomListQueries(String prefix, int roomCount) {
+        DmMember me = testMembers.create(prefix + "me");
+        for (int i = 0; i < roomCount; i++) {
+            DmMember partner = testMembers.create(prefix + i);
+            Long roomId = talk(partner, me, 1);
+            dmBlockService.apply(BlockEvent.block(me.getId(), partner.getId(), i + 1));
+            chatService.sendMessage(partner.getId(), roomId, "막힌 메시지");
+        }
+        flushAndClear();
+
+        Statistics statistics = statistics();
+        assertThat(chatService.getRooms(me.getId())).hasSize(roomCount)
+                .allMatch(room -> room.getLastMessage().equals("m0"));
         return statistics.getPrepareStatementCount();
     }
 

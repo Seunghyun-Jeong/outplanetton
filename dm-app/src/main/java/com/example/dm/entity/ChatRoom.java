@@ -47,7 +47,7 @@ public class ChatRoom {
 
     private LocalDateTime createdAt = LocalDateTime.now();
 
-    /** 방 목록을 최근 대화 순으로 정렬하기 위한 값 */
+    /** 전달된 마지막 메시지의 시각. 방 목록의 시각과 정렬은 보이는 메시지가 없을 때만 이 값을 쓴다 */
     private LocalDateTime lastMessageAt = LocalDateTime.now();
 
     /** 이 방에 참여 중인 사람인지 */

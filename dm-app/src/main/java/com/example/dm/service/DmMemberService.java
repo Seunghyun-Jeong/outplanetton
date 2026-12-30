@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DmMemberService {
     private final DmMemberRepository dmMemberRepository;
     private final ChatService chatService;
+    private final DmBlockService dmBlockService;
     private final EntityManager entityManager;
 
     /** 사본이 바뀌었으면 true. 중복이거나 더 오래된 이벤트면 false */
@@ -34,6 +35,7 @@ public class DmMemberService {
         }
         if (event.withdrawn()) {
             chatService.deleteAllOf(event.memberId());
+            dmBlockService.deleteAllOf(event.memberId());
         }
         return changed;
     }

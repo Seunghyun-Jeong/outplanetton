@@ -18,6 +18,9 @@ import java.util.UUID;
  * 어느 파티션으로 가든 된다. 그래서 알림 생성과의 순서는 파티션이 아니라 지워진 대상 기록
  * (알림 앱의 DeletedNotificationTarget)이 맡는다. 삭제보다 늦게 온 생성 이벤트는 그 기록을 보고 건너뛴다.
  * 다른 종류의 이벤트는 deletedTarget이 null이다. 이 필드가 생기기 전에 Outbox와 Kafka에 들어간 JSON에도 없다.
+ *
+ * ACTOR_BLOCKED는 "recipientId가 actorId에게서 받은 지난 알림을 지워 달라"는 뜻이라 두 id만 담는다(type은 null).
+ * 받는 사람 id가 Kafka 키라, 앞서 밀려 있는 그 사람의 좋아요 뒤에 처리된다.
  */
 public record NotificationEvent(
         String eventId,
@@ -30,7 +33,7 @@ public record NotificationEvent(
         LocalDateTime occurredAt,
         DeletedTarget deletedTarget
 ) {
-    public enum Action { CREATE, CANCEL, TARGET_DELETED }
+    public enum Action { CREATE, CANCEL, TARGET_DELETED, ACTOR_BLOCKED }
 
     public record DeletedTarget(Kind kind, Long id) {
         public enum Kind { USER, POST, COMMENT }
@@ -39,6 +42,10 @@ public record NotificationEvent(
     public static NotificationEvent targetDeleted(DeletedTarget.Kind kind, Long id) {
         return new NotificationEvent(UUID.randomUUID().toString(), Action.TARGET_DELETED,
                 null, null, null, null, null, LocalDateTime.now(), new DeletedTarget(kind, id));
+    }
+
+    public static NotificationEvent actorBlocked(Long recipientId, Long actorId) {
+        return of(Action.ACTOR_BLOCKED, recipientId, actorId, null, null, null);
     }
 
     public static NotificationEvent created(Long recipientId, Long actorId, NotificationType type, Long postId) {

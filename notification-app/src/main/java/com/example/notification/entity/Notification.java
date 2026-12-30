@@ -73,5 +73,9 @@ public class Notification {
 
     private boolean isRead = false;
 
-    private LocalDateTime createdAt = LocalDateTime.now();
+    /**
+     * 저장 시각이 아니라 이벤트가 생긴 시각(occurredAt). 차단 때 그 전에 생긴 알림만 지운다. 저장 시각이면 밀려서 늦게
+     * 저장된 차단 전 알림이 남고, DLT에 있던 옛 차단 이벤트를 다시 넣을 때 해제 뒤에 생긴 새 알림까지 지워진다.
+     */
+    private LocalDateTime createdAt;
 }

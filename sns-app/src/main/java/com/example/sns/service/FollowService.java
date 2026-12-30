@@ -10,6 +10,7 @@ import com.example.messages.web.PhotoUrls;
 import com.example.sns.repository.FollowRepository;
 import com.example.sns.repository.UserRepository;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -71,7 +72,7 @@ public class FollowService {
     /*
      * 수와 팔로우 여부는 사람을 엔티티로 읽지 않고 id로 바로 센다.
      * 사람이 있는지는 부르는 쪽이 이미 확인했다(프로필은 프로필 조회, 팔로우와 취소는 그 처리 안에서).
-     * 따로 물어보는 API는 requireUser로 먼저 확인한다.
+     * 따로 물어보는 API는 hidesFollows로 먼저 확인한다.
      */
 
     /** 나를 팔로우하는 사람 수 */
@@ -89,7 +90,9 @@ public class FollowService {
      * beforeAt, beforeId가 없으면 첫 묶음이고, 있으면 그 사람보다 먼저 팔로우한 사람부터 이어서 준다.
      */
     public FollowPageDto getFollowers(Long userId, Long viewerId, LocalDateTime beforeAt, Long beforeId) {
-        requireUser(userId, viewerId);
+        if (hidesFollows(userId, viewerId)) {
+            return emptyPage();
+        }
         LocalDateTime now = LocalDateTime.now();
         Slice<FollowUserDto> slice = beforeAt == null
                 ? followRepository.findFollowers(userId, viewerId, now, followPage())
@@ -99,7 +102,9 @@ public class FollowService {
 
     /** 내가 팔로우하는 사람 한 묶음 (최근에 팔로우한 순, 정지 유저와 보는 사람의 차단 관계 제외) */
     public FollowPageDto getFollowingList(Long userId, Long viewerId, LocalDateTime beforeAt, Long beforeId) {
-        requireUser(userId, viewerId);
+        if (hidesFollows(userId, viewerId)) {
+            return emptyPage();
+        }
         LocalDateTime now = LocalDateTime.now();
         Slice<FollowUserDto> slice = beforeAt == null
                 ? followRepository.findFollowing(userId, viewerId, now, followPage())
@@ -108,13 +113,18 @@ public class FollowService {
     }
 
     /**
-     * 없는 사람의 목록이나 수는 빈 값이 아니라 404로 알린다. 엔티티는 필요 없으므로 있는지만 본다.
-     * 보는 사람을 차단한 사람도 없는 사람과 같이 답한다.
+     * 보는 사람을 차단한 사람의 수와 목록은 차단이 드러나지 않게 0과 빈 목록으로 준다.
+     * 없는 사람은 빈 값이 아니라 404로 알린다. 엔티티는 필요 없으므로 있는지만 본다.
      */
-    public void requireUser(Long userId, Long viewerId) {
-        if (!userRepository.existsById(userId) || userBlockService.isBlocking(userId, viewerId)) {
+    public boolean hidesFollows(Long userId, Long viewerId) {
+        if (!userRepository.existsById(userId)) {
             throw new NotFoundException("유저를 찾을 수 없습니다.");
         }
+        return userBlockService.isBlocking(userId, viewerId);
+    }
+
+    private FollowPageDto emptyPage() {
+        return new FollowPageDto(List.of(), false);
     }
 
     private PageRequest followPage() {

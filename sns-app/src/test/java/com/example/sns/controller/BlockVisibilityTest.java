@@ -253,16 +253,25 @@ class BlockVisibilityTest {
     }
 
     @Test
-    @DisplayName("나를 차단한 사람의 팔로우 정보와 목록은 없는 회원처럼 404이다")
+    @DisplayName("나를 차단한 사람의 팔로우 정보와 목록은 0과 빈 목록이다")
     void 차단한_사람의_팔로우_정보() throws Exception {
+        follow(third, blocker);
+        follow(blocker, third);
         block(blocker, blocked);
+        String base = "/api/users/" + blocker.getId();
 
-        for (String path : List.of("/follow", "/followers", "/following")) {
-            String url = "/api/users/" + blocker.getId() + path;
-            mockMvc.perform(get(url).cookie(testUsers.cookie(blocked))).andExpect(status().isNotFound());
-            mockMvc.perform(get(url).cookie(testUsers.cookie(third))).andExpect(status().isOk());
-            mockMvc.perform(get(url)).andExpect(status().isOk());
+        String info = page(base + "/follow", blocked);
+        assertThat(JsonPath.<Integer>read(info, "$.followerCount")).isZero();
+        assertThat(JsonPath.<Integer>read(info, "$.followingCount")).isZero();
+        assertThat(JsonPath.<Boolean>read(info, "$.following")).isFalse();
+        for (String path : List.of("/followers", "/following")) {
+            assertThat(usernames(base + path, blocked)).isEmpty();
+            assertThat(JsonPath.<Boolean>read(page(base + path, blocked), "$.hasNext")).isFalse();
+            assertThat(usernames(base + path, third)).containsExactly("vthird");
         }
+        assertThat(JsonPath.<Integer>read(page(base + "/follow", third), "$.followerCount")).isEqualTo(1);
+        mockMvc.perform(get("/api/users/{id}/followers", 999999L).cookie(testUsers.cookie(blocked)))
+                .andExpect(status().isNotFound());
     }
 
     @Test

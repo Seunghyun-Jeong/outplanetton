@@ -64,7 +64,7 @@ public class NotificationService {
      *
      * 취소는 대상을 확인하지 않는다. 지울 알림이 없으면 원래 아무것도 하지 않는다.
      *
-     * 삭제 이벤트에서 배치를 나눈다. 벌크 DELETE가 영속성 컨텍스트를 비워서, 미리 조회한 엔티티가 detach되고
+     * 삭제와 차단 이벤트에서 배치를 나눈다. 벌크 DELETE가 영속성 컨텍스트를 비워서, 미리 조회한 엔티티가 detach되고
      * 그 뒤의 변경은 저장되지 않기 때문이다. 그래서 삭제 뒤의 이벤트는 다시 조회해서 반영한다.
      *
      * 이벤트 순서대로 결과를 돌려준다. 비어 있으면 반영한 것이고, 값이 있으면 넘긴 이유다. 롤백될 수 있어 여기서
@@ -75,9 +75,9 @@ public class NotificationService {
         List<Optional<ConsumeResult>> results = new ArrayList<>(events.size());
         int from = 0;
         for (int i = 0; i < events.size(); i++) {
-            if (events.get(i).action() == NotificationEvent.Action.TARGET_DELETED) {
+            if (deletesInBulk(events.get(i))) {
                 applyUntilDeletion(events.subList(from, i), results);
-                results.add(applyTargetDeleted(events.get(i)));
+                results.add(applyBulkDeletion(events.get(i)));
                 from = i + 1;
             }
         }
@@ -85,8 +85,13 @@ public class NotificationService {
         return results;
     }
 
+    private static boolean deletesInBulk(NotificationEvent event) {
+        return event.action() == NotificationEvent.Action.TARGET_DELETED
+                || event.action() == NotificationEvent.Action.ACTOR_BLOCKED;
+    }
+
     /**
-     * 삭제 이벤트가 없는 구간을 반영한다. 필요한 것을 한 번씩만 조회해 두고, 앞 이벤트가 바꾼 것을 뒤 이벤트가 보도록
+     * 삭제와 차단 이벤트가 없는 구간을 반영한다. 필요한 것을 한 번씩만 조회해 두고, 앞 이벤트가 바꾼 것을 뒤 이벤트가 보도록
      * 메모리에서 이어서 판단한다. 쓰기는 판단이 끝난 뒤에 모아서 한다.
      */
     private void applyUntilDeletion(List<NotificationEvent> events, List<Optional<ConsumeResult>> results) {
@@ -179,12 +184,16 @@ public class NotificationService {
         return new Loaded(processedIds, deletedKeys, latestActions, notifications);
     }
 
-    private Optional<ConsumeResult> applyTargetDeleted(NotificationEvent event) {
+    private Optional<ConsumeResult> applyBulkDeletion(NotificationEvent event) {
         if (processedEventRepository.existsById(event.eventId())) {
             return skip(ConsumeResult.DUPLICATE);
         }
         processedEventRepository.save(new ProcessedNotificationEvent(event.eventId()));
-        removeTargetNotifications(event.deletedTarget());
+        if (event.action() == NotificationEvent.Action.ACTOR_BLOCKED) {
+            removeActorNotifications(event);
+        } else {
+            removeTargetNotifications(event.deletedTarget());
+        }
         return Optional.empty();
     }
 
@@ -209,6 +218,18 @@ public class NotificationService {
             case COMMENT -> notificationRepository.deleteByComment(id);
         }
         unreadRecipients.forEach(recipientId -> pushPublisher.notificationBadge(recipientId, null));
+    }
+
+    /**
+     * 차단한 사이의 지난 알림을 지운다. 이벤트보다 뒤에 생긴 알림은 해제 뒤의 것이라 남긴다(Notification.createdAt).
+     */
+    private void removeActorNotifications(NotificationEvent event) {
+        boolean unread = notificationRepository.existsByRecipientIdAndActorIdAndCreatedAtLessThanEqualAndIsReadFalse(
+                event.recipientId(), event.actorId(), event.occurredAt());
+        notificationRepository.deleteByActorUntil(event.recipientId(), event.actorId(), event.occurredAt());
+        if (unread) {
+            pushPublisher.notificationBadge(event.recipientId(), null);
+        }
     }
 
     private Optional<ConsumeResult> skip(ConsumeResult result) {
@@ -272,6 +293,7 @@ public class NotificationService {
         notification.setType(event.type());
         notification.setPostId(event.postId());
         notification.setCommentId(event.commentId());
+        notification.setCreatedAt(event.occurredAt());
 
         if (event.type().isCancellable()) {
             List<Notification> same = existing.computeIfAbsent(keyOf(notification), key -> new ArrayList<>());

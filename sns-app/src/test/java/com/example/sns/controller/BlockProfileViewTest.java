@@ -72,24 +72,40 @@ class BlockProfileViewTest {
     }
 
     @Test
-    @DisplayName("나를 차단한 사람의 프로필은 없는 회원과 같은 404이다")
+    @DisplayName("나를 차단한 사람의 프로필은 닉네임만 있고 기본 사진, 0, 빈 목록이며 버튼은 보통 프로필과 같다")
     void 상대가_차단() throws Exception {
+        target.setProfileImageUrl("/uploads/secret.jpg");
+        testPosts.create(target, "target-글2");
+        User fan = testUsers.create("pfan");
+        follow(fan, target);
+        follow(target, fan);
         block(target, me);
 
-        mockMvc.perform(get("/profile/{id}", target.getId()).cookie(testUsers.cookie(me)))
-                .andExpect(status().isNotFound());
+        String html = profile(target, me);
+
+        assertThat(html)
+                .contains("ptarget", "src=\"/images/default-profile.svg\"",
+                        "id=\"followBtn\"", "id=\"messageBtn\"", "id=\"blockBtn\"",
+                        "class=\"btn report-user-btn\"", "id=\"reportModal\"")
+                .contains("<b>0</b> 게시물", "<b id=\"followerCount\">0</b>", "<b id=\"followingCount\">0</b>")
+                .doesNotContain("secret.jpg", "target-글", "class=\"post-summary\"", "data-next=");
         mockMvc.perform(get("/profile/{id}", 999999L).cookie(testUsers.cookie(me)))
                 .andExpect(status().isNotFound());
-        assertThat(profile(target, null)).contains("target-글");
+        assertThat(profile(target, null)).contains("target-글", "secret.jpg");
     }
 
     @Test
-    @DisplayName("서로 차단했으면 내가 차단한 화면을 보여 준다")
+    @DisplayName("서로 차단했으면 내가 차단한 화면을 기본 사진으로 보여 준다")
     void 서로_차단() throws Exception {
+        target.setProfileImageUrl("/uploads/secret.jpg");
         block(me, target);
+        assertThat(profile(target, me)).contains("secret.jpg");
         block(target, me);
 
-        assertBlockedByMe(profile(target, me));
+        String html = profile(target, me);
+
+        assertBlockedByMe(html);
+        assertThat(html).contains("src=\"/images/default-profile.svg\"").doesNotContain("secret.jpg");
     }
 
     private void assertBlockedByMe(String html) {
@@ -97,6 +113,11 @@ class BlockProfileViewTest {
                 .contains("ptarget", "class=\"profile-img\"", "id=\"unblockBtn\"")
                 .doesNotContain("target-글", "class=\"profile-stats\"", "id=\"followBtn\"", "id=\"messageBtn\"",
                         "id=\"blockBtn\"", "id=\"profilePosts\"", "id=\"reportModal\"");
+    }
+
+    private void follow(User follower, User following) throws Exception {
+        mockMvc.perform(put("/api/users/{id}/follow", following.getId()).cookie(testUsers.cookie(follower)))
+                .andExpect(status().isOk());
     }
 
     private void block(User from, User to) throws Exception {

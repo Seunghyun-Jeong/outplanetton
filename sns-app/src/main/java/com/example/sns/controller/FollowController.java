@@ -70,7 +70,9 @@ public class FollowController {
     public ResponseEntity<?> getFollowInfo(@PathVariable Long userId,
                                            @AuthenticationPrincipal MyUserDetails user) {
         Long currentUserId = viewerId(user);
-        followService.requireUser(userId, currentUserId);
+        if (followService.hidesFollows(userId, currentUserId)) {
+            return ResponseEntity.ok(Map.of("followerCount", 0, "followingCount", 0, "following", false));
+        }
 
         return ResponseEntity.ok(Map.of(
                 "followerCount", followService.countFollowers(userId),

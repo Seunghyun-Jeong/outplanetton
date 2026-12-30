@@ -17,6 +17,7 @@ import com.example.dm.repository.ChatMessageRepository;
 import com.example.dm.repository.ChatRoomRepository;
 import com.example.dm.repository.DmMemberRepository;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +38,9 @@ class ChatServiceTest {
 
     @Mock
     private DmMemberRepository dmMemberRepository;
+
+    @Mock
+    private DmBlockService dmBlockService;
 
     @Mock
     private PushPublisher pushPublisher;
@@ -141,7 +145,8 @@ class ChatServiceTest {
         room.setUser1Id(me.getId());
         room.setUser2Id(other.getId());
         when(chatRoomRepository.findById(10L)).thenReturn(Optional.of(room));
-        when(chatMessageRepository.markAllAsRead(room, 2L)).thenReturn(2);
+        when(chatMessageRepository.findUnreadIds(room, 2L)).thenReturn(List.of(5L, 6L));
+        when(chatMessageRepository.markAsRead(List.of(5L, 6L), false)).thenReturn(2);
 
         chatService.markAsRead(2L, 10L);   // other(2L)가 읽는다
 
@@ -157,7 +162,8 @@ class ChatServiceTest {
         room.setUser1Id(me.getId());
         room.setUser2Id(other.getId());
         when(chatRoomRepository.findById(10L)).thenReturn(Optional.of(room));
-        when(chatMessageRepository.markAllAsRead(room, 2L)).thenReturn(0);
+        when(chatMessageRepository.findUnreadIds(room, 2L)).thenReturn(List.of(5L, 6L));
+        when(chatMessageRepository.markAsRead(List.of(5L, 6L), false)).thenReturn(0);
 
         chatService.markAsRead(2L, 10L);
 

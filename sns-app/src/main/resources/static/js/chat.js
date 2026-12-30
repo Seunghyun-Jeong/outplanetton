@@ -102,7 +102,7 @@
       } else if (data.type === 'chat-message' && handleChatMessage) {
         handleChatMessage(data.message);
       } else if (data.type === 'chat-read' && handleChatRead) {
-        handleChatRead(data.roomId);
+        handleChatRead(data.roomId, data.messageIds);
       } else if (data.type === 'chat-message-updated' && handleChatMessageUpdated) {
         handleChatMessageUpdated(data.message);
       } else if (data.type === 'noti-badge') {
@@ -302,17 +302,20 @@
     } catch (e) { /* 상대 정보가 없어도 대화는 할 수 있다 */ }
   }
 
-  // 상대가 읽으면 내 메시지의 읽음 체크를 켠다
-  handleChatRead = (rid) => {
+  // 상대가 읽으면 내 메시지의 읽음 체크를 켠다. 내 메시지가 전부 읽힌 것은 아닐 수 있어 받은 id만 켠다
+  handleChatRead = (rid, messageIds) => {
     if (String(rid) !== String(roomId)) return;
-    messagesEl.querySelectorAll('.chat-msg.mine .chat-read-check:not(.on)').forEach(el => {
-      const msg = el.parentElement;
-      el.outerHTML = readCheckHtml(true);
+    messageIds.forEach(id => {
+      const msg = messagesEl.querySelector(`.chat-msg.mine[data-id="${id}"]`);
+      if (!msg) return;
+      // 읽힌 뒤에는 수정·삭제가 불가능하므로 메뉴 판단용 상태도 같이 갱신한다
+      msg.dataset.read = 'true';
+      const check = msg.querySelector('.chat-read-check:not(.on)');
+      if (!check) return;
+      check.outerHTML = readCheckHtml(true);
       // 지금 읽힌 것에만 빛이 퍼진다. 방을 열 때 이미 읽힌 것에는 붙이지 않는다
       msg.querySelector('.chat-read-check').classList.add('lit');
     });
-    // 읽힌 뒤에는 수정·삭제가 불가능하므로 메뉴 판단용 상태도 같이 갱신한다
-    messagesEl.querySelectorAll('.chat-msg.mine').forEach(el => el.dataset.read = 'true');
     closeMenu();
   };
 

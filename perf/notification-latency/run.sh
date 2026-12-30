@@ -226,10 +226,19 @@ prom query_range --data-urlencode 'query={__name__=~"process_cpu_usage|system_cp
   done
 } > "$RESULTS/prom-quantiles.jsonl"
 
-# 알림마다 "이벤트가 생긴 시각(Outbox)"과 "알림이 저장된 시각"의 차이. 두 컬럼 모두 datetime(6)이라 마이크로초까지 나온다
+# 알림마다 "이벤트가 생긴 시각(Outbox)"과 "알림이 저장된 시각"의 차이. 두 컬럼 모두 datetime(6)이라 마이크로초까지 나온다.
+# 지금 코드의 notification.created_at은 이벤트가 생긴 시각이라, 저장 시각은 같은 트랜잭션에서 넣는 처리 기록에서 읽는다.
+# 옛 커밋의 created_at은 저장 시각이다. CSV의 notification_created_at은 어느 쪽이든 "알림이 저장된 시각"이다(옛 결과와 같은 이름)
+if [ -z "$OLD_COMMIT" ]; then
+  SAVED_AT=p.processed_at
+  SAVED_JOIN="JOIN $NOTI_SCHEMA.processed_notification_event p ON p.event_id = o.event_id"
+else
+  SAVED_AT=n.created_at
+  SAVED_JOIN=
+fi
 mysql_perf -B -e "
 CREATE TEMPORARY TABLE ox AS
-  SELECT id, recipient_id, created_at, processed_at,
+  SELECT id, event_id, recipient_id, created_at, processed_at,
          CAST(JSON_UNQUOTE(JSON_EXTRACT(payload, '\$.actorId')) AS UNSIGNED) AS actor_id,
          CAST(JSON_UNQUOTE(JSON_EXTRACT(payload, '\$.postId')) AS UNSIGNED) AS post_id
   FROM notification_outbox;
@@ -237,10 +246,11 @@ ALTER TABLE ox ADD INDEX (recipient_id, actor_id, post_id);
 SELECT n.id AS notification_id, o.id AS outbox_id,
        DATE_FORMAT(o.created_at, '%Y-%m-%d %H:%i:%s.%f') AS outbox_created_at,
        DATE_FORMAT(o.processed_at, '%Y-%m-%d %H:%i:%s.%f') AS outbox_processed_at,
-       DATE_FORMAT(n.created_at, '%Y-%m-%d %H:%i:%s.%f') AS notification_created_at,
-       TIMESTAMPDIFF(MICROSECOND, o.created_at, n.created_at) / 1000 AS delay_ms
+       DATE_FORMAT($SAVED_AT, '%Y-%m-%d %H:%i:%s.%f') AS notification_created_at,
+       TIMESTAMPDIFF(MICROSECOND, o.created_at, $SAVED_AT) / 1000 AS delay_ms
 FROM ox o JOIN $NOTI_SCHEMA.notification n
   ON n.recipient_id = o.recipient_id AND n.actor_id = o.actor_id AND n.post_id = o.post_id
+$SAVED_JOIN
 ORDER BY o.id" 2>/dev/null | tr '\t' ',' > "$RESULTS/latency.csv"
 
 python3 - "$RESULTS/meta.json" <<PY

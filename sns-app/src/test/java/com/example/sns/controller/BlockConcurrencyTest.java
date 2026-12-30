@@ -65,8 +65,9 @@ class BlockConcurrencyTest {
     @AfterEach
     void tearDown() {
         clear();
-        userRepository.delete(me);
-        userRepository.delete(other);
+        // 차단이 회원 버전을 올려, 만들 때의 엔티티로 지우면 낙관적 락에 걸린다
+        userRepository.deleteById(me.getId());
+        userRepository.deleteById(other.getId());
     }
 
     @Test

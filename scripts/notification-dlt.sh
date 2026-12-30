@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 알림 DLT(notification-events.DLT)와 회원 이벤트 DLT(member-events.DLT) 보기와 다시 보내기.
+# 알림(notification-events.DLT), 회원(member-events.DLT), 차단 이벤트(block-events.DLT)의 DLT 보기와 다시 보내기.
 # docker compose의 kafka 컨테이너 안 Kafka 도구를 쓴다. 토픽을 적지 않으면 notification-events다.
 #
 #   scripts/notification-dlt.sh show [토픽]     DLT를 처음부터 읽어 파티션, 키, 헤더(예외 메시지 포함), 값을 출력한다
@@ -14,6 +14,7 @@
 #    (notification_latest_action).
 #  두 기록은 DLT 보관 기간(14일) 동안 남아 있다. 그보다 오래된 DLT 메시지는 어차피 브로커가 지운다.
 #  - 회원 이벤트는 DM 회원 사본보다 버전이 큰 것만 반영하고 탈퇴한 사본은 바꾸지 않는다.
+#  - 차단 이벤트도 DM 차단 사본보다 버전이 큰 것만 반영한다. 차단 때의 알림 삭제는 이벤트보다 먼저 생긴 알림만 지운다.
 #
 # 읽을 수 없는 JSON처럼 다시 넣어도 반영되지 않는 메시지는 걸러 내지 않는다. 다시 넣으면 소비자가 바로 DLT로 돌려보낸다.
 # 그런 메시지는 다시 넣을 대상이 아니라 코드를 고칠 대상이다. 그래서 replay는 시작할 때 DLT에 남아 있던 개수(N)만큼만 읽어
@@ -27,8 +28,8 @@ cd "$(dirname "$0")/.."
 BOOTSTRAP="localhost:9092"
 TOPIC="${2:-notification-events}"
 case "$TOPIC" in
-  notification-events|member-events) ;;
-  *) echo "토픽은 notification-events 또는 member-events: $TOPIC" >&2; exit 1 ;;
+  notification-events|member-events|block-events) ;;
+  *) echo "토픽은 notification-events, member-events, block-events 중 하나: $TOPIC" >&2; exit 1 ;;
 esac
 DLT="$TOPIC.DLT"
 REPLAY_GROUP="notification-dlt-replay"
@@ -71,7 +72,7 @@ COUNT
     echo "$PENDING 건을 $TOPIC 으로 다시 넣었다"
     ;;
   *)
-    echo "사용법: $0 show|replay [notification-events|member-events]" >&2
+    echo "사용법: $0 show|replay [notification-events|member-events|block-events]" >&2
     exit 1
     ;;
 esac
