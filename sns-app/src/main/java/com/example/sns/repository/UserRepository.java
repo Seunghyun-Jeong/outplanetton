@@ -27,7 +27,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     }
 
     /**
-     * 좋아요와 취소는 회원 행부터 잠가(FOR UPDATE) 같은 사람의 요청을 차례로 처리한다. 트랜잭션의 첫 쿼리여야 한다.
+     * 좋아요, 저장과 그 취소는 회원 행부터 잠가(FOR UPDATE) 같은 사람의 요청을 차례로 처리한다. 트랜잭션의 첫 쿼리여야 한다.
      * 잠그지 않으면 취소된 행이 유니크 인덱스에 잠깐 남아 있는 동안 INSERT 둘이 공유 잠금(S)을 같이 잡고 서로를 기다려
      * 데드락이 난다. MySQL 8.4에서 SQL만으로 잰 값(좋아요 2세션 + 취소 1세션, 9,000건)은 데드락이 INSERT IGNORE만 206건,
      * ON DUPLICATE KEY UPDATE 49건, 회원 행 잠금 0건이었다.
@@ -36,6 +36,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.username = :username")
     Optional<User> findByUsernameForUpdate(@Param("username") String username);
+
+    /** 좋아요, 저장과 그 취소의 회원 행 잠금. 트랜잭션의 첫 쿼리여야 한다 */
+    default User lockByUsername(String username) {
+        return findByUsernameForUpdate(username)
+                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+    }
 
     /** 팔로우, 차단의 회원 행 잠금(FOR UPDATE). 잠그는 순서와 이유는 lockActorAndTarget */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

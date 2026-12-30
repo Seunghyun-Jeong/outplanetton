@@ -1,5 +1,5 @@
 (function () {
-  // 피드와 프로필의 게시글 카드에 상대 시간, 좋아요, 닉네임 클릭을 연결한다.
+  // 피드와 프로필의 게시글 카드에 상대 시간, 좋아요, 저장, 닉네임 클릭을 연결한다.
   // 무한 스크롤로 새로 불러온 카드에도 그대로 다시 적용할 수 있게 범위를 받는다.
 
   // 좋아요 수가 이 값 이상이면 별 밝기가 한 단계씩 오른다: 0개 / 1~4 / 5~19 / 20~99 / 100 이상 → 0~4단계.
@@ -31,10 +31,40 @@
     document.querySelectorAll(`.post-summary[data-post-id="${postId}"]`).forEach(card => setCardLiked(card, liked));
   }
 
-  // 누른 상태의 반대를 요청한다. 토글이 아니라 좋아요(PUT)와 취소(DELETE)를 나눠, 같은 요청이 여러 번 가도 결과가 같다.
+  // 누른 상태의 반대를 요청한다. 토글이 아니라 켜기(PUT)와 취소(DELETE)를 나눠, 같은 요청이 여러 번 가도 결과가 같다
+  function requestToggle(url, on) {
+    return fetch(url, { method: on ? 'DELETE' : 'PUT', credentials: 'include' });
+  }
+
   // 피드의 별, 상세 모달의 별, 댓글의 별이 같이 쓴다
   function requestLike(url, btn) {
-    return fetch(url, { method: btn.classList.contains('liked') ? 'DELETE' : 'PUT', credentials: 'include' });
+    return requestToggle(url, btn.classList.contains('liked'));
+  }
+
+  function showToggleFailure(response, fallback) {
+    showToast(response.status === 401 || response.status === 403 ? '로그인이 필요합니다.' : fallback, 'error');
+  }
+
+  // 저장 버튼도 같은 글의 카드와 상세 모달에 함께 있을 수 있어 모두 바꾼다
+  function setPostBookmarked(postId, bookmarked) {
+    document.querySelectorAll(`.bookmark-btn[data-post-id="${postId}"]`).forEach(btn => {
+      btn.setAttribute('aria-pressed', bookmarked);
+      btn.setAttribute('aria-label', bookmarked ? '저장 취소' : '저장');
+    });
+  }
+
+  // 피드 카드와 상세 모달의 저장 버튼이 같이 쓴다
+  async function toggleBookmark(btn) {
+    const postId = btn.getAttribute('data-post-id');
+    try {
+      const response = await requestToggle('/api/posts/' + postId + '/bookmark', btn.getAttribute('aria-pressed') === 'true');
+      if (!response.ok) {
+        showToggleFailure(response, '저장 처리에 실패했습니다.');
+        return;
+      }
+      const data = await response.json();
+      setPostBookmarked(postId, data.bookmarked);
+    } catch (err) { console.error(err); showToast('저장 처리 중 오류가 발생했습니다.', 'error'); }
   }
 
   const FLASH_MS = 700;
@@ -85,7 +115,7 @@
         try {
           const response = await requestLike('/api/posts/' + postId + '/like', btn);
           if (!response.ok) {
-            showToast(response.status === 401 || response.status === 403 ? '로그인이 필요합니다.' : '좋아요 처리에 실패했습니다.', 'error');
+            showToggleFailure(response, '좋아요 처리에 실패했습니다.');
             return;
           }
           const data = await response.json();
@@ -96,6 +126,14 @@
           // 단계를 먼저 갱신한 뒤라 돌아오는 밝기가 새 단계의 빛이다. 휴대폰 폭에는 효과가 없다
           if (changed && data.liked && window.innerWidth > window.PHONE_MAX) flashLike(btn, card.querySelector(':scope > .post-card'));
         } catch (err) { console.error(err); showToast('좋아요 처리 중 오류가 발생했습니다.', 'error'); }
+      });
+    });
+
+    // 저장 버튼 (모달 안 열림)
+    root.querySelectorAll('.bookmark-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleBookmark(btn);
       });
     });
 
@@ -118,4 +156,5 @@
   window.setPostLiked = setPostLiked;
   window.flashLike = flashLike;
   window.requestLike = requestLike;
+  window.toggleBookmark = toggleBookmark;
 })();

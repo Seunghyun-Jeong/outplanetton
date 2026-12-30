@@ -13,6 +13,7 @@ import com.example.sns.dto.PostUpdateRequest;
 import com.example.sns.dto.SearchResultDto;
 import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
+import com.example.sns.entity.PostBookmark;
 import com.example.sns.entity.User;
 import com.example.sns.exception.RecommendStoreUnavailableException;
 import com.example.messages.notification.NotificationEvent;
@@ -22,6 +23,7 @@ import com.example.messages.web.NotFoundException;
 import com.example.messages.web.PhotoUrls;
 import com.example.sns.repository.CommentLikeRepository;
 import com.example.sns.repository.CommentRepository;
+import com.example.sns.repository.PostBookmarkRepository;
 import com.example.sns.repository.PostLikeRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
@@ -76,8 +78,9 @@ public class PostService {
     private final SearchService searchService;
     private final PhotoDeletionService photoDeletionService;
     private final UserBlockService userBlockService;
+    private final PostBookmarkRepository postBookmarkRepository;
 
-    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService, PhotoDeletionService photoDeletionService, UserBlockService userBlockService) {
+    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService, PhotoDeletionService photoDeletionService, UserBlockService userBlockService, PostBookmarkRepository postBookmarkRepository) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.postLikeRepository = postLikeRepository;
@@ -94,6 +97,7 @@ public class PostService {
         this.searchService = searchService;
         this.photoDeletionService = photoDeletionService;
         this.userBlockService = userBlockService;
+        this.postBookmarkRepository = postBookmarkRepository;
     }
 
     /**
@@ -174,6 +178,22 @@ public class PostService {
                             page);
         };
         return new FeedPageDto(toSummaryDtos(slice.getContent(), query.userId(), grid), nextCursor(slice));
+    }
+
+    /** 내가 저장한 글 한 페이지. 커서는 글이 아니라 저장 기록의 (저장한 시각, id)다 */
+    public FeedPageDto getBookmarks(Long userId, LocalDateTime beforeSavedAt, Long beforeBookmarkId) {
+        LocalDateTime now = LocalDateTime.now();
+        PageRequest page = PageRequest.of(0, PROFILE_PAGE_SIZE);
+        Slice<PostBookmark> slice = beforeSavedAt == null
+                ? postBookmarkRepository.findSaved(userId, now, page)
+                : postBookmarkRepository.findSavedBefore(userId, now, beforeSavedAt, beforeBookmarkId, page);
+        List<Post> posts = slice.getContent().stream().map(PostBookmark::getPost).toList();
+        String next = null;
+        if (slice.hasNext()) {
+            PostBookmark last = slice.getContent().get(slice.getNumberOfElements() - 1);
+            next = "beforeSavedAt=" + last.getSavedAt() + "&beforeBookmarkId=" + last.getId();
+        }
+        return new FeedPageDto(toSummaryDtos(posts, userId, true), next);
     }
 
     private Slice<Post> findLatest(Long viewerId, LocalDateTime now, LocalDateTime beforeAt, Long beforeId,
@@ -259,8 +279,8 @@ public class PostService {
 
     /**
      * 게시글 목록을 DTO로 변환한다.
-     * 게시글마다 좋아요 수·댓글 수·좋아요 여부를 따로 조회하면 N+1이 되므로,
-     * 세 가지를 각각 한 번의 쿼리로 모아서 가져온 뒤 메모리에서 붙인다.
+     * 게시글마다 좋아요 수, 댓글 수, 좋아요 여부, 저장 여부를 따로 조회하면 N+1이 되므로,
+     * 네 가지를 각각 한 번의 쿼리로 모아서 가져온 뒤 메모리에서 붙인다.
      */
     private List<PostSummaryDto> toSummaryDtos(List<Post> posts, Long currentUserId, boolean thumbnail) {
         if (posts.isEmpty()) {
@@ -274,6 +294,9 @@ public class PostService {
         Set<Long> likedPostIds = currentUserId == null
                 ? Set.of()
                 : new HashSet<>(postLikeRepository.findLikedPostIds(currentUserId, postIds));
+        Set<Long> bookmarkedPostIds = currentUserId == null
+                ? Set.of()
+                : new HashSet<>(postBookmarkRepository.findBookmarkedPostIds(currentUserId, postIds));
 
         return posts.stream()
                 .map(post -> new PostSummaryDto(
@@ -288,6 +311,7 @@ public class PostService {
                         likeCounts.getOrDefault(post.getId(), 0L),
                         commentCounts.getOrDefault(post.getId(), 0L).intValue(),
                         likedPostIds.contains(post.getId()),
+                        bookmarkedPostIds.contains(post.getId()),
                         post.getAuthor().isSuspended()
                 ))
                 .collect(Collectors.toList());
@@ -334,6 +358,7 @@ public class PostService {
                 firstComments.getComments(),
                 firstComments.isHasNext(),
                 postLikedByCurrentUser,
+                currentUserId != null && postBookmarkRepository.existsByUser_IdAndPost_Id(currentUserId, postId),
                 postAuthorSuspended
         );
     }
@@ -387,10 +412,10 @@ public class PostService {
         visible(postRepository.findById(postId), viewerId);
     }
 
-    /** 차단 관계인 사람의 글은 없는 글과 같이 답한다 */
     private Post visible(Optional<Post> found, Long viewerId) {
-        return found.filter(post -> !userBlockService.isBlockedBetween(viewerId, post.getAuthor().getId()))
-                .orElseThrow(() -> new NotFoundException("게시글을 찾을 수 없습니다."));
+        Post post = found.orElseThrow(PostRepository::notFound);
+        userBlockService.requireVisible(viewerId, post);
+        return post;
     }
 
     private PageRequest commentPage() {

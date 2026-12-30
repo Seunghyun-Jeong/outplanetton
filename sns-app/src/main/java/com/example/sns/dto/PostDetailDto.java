@@ -23,5 +23,6 @@ public class PostDetailDto {
     private List<CommentDto> comments;
     private boolean hasMoreComments;
     private boolean likedByCurrentUser;
+    private boolean bookmarkedByCurrentUser;
     private boolean suspended;
 }

@@ -90,13 +90,30 @@
     </div>
 
     <!-- 첫 페이지만 그리고, 아래 빈 칸(sentinel)이 보이면 다음 페이지를 이어 받는다 -->
-    <div th:unless="${profileSuspended or blockedByMe}" class="profile-posts" id="profilePosts"
-         th:attr="data-next=${next}, data-author=${profileUserId}">
-        <th:block th:each="post : ${myPosts}">
-            <div th:replace="~{fragments/postCards :: card(${post})}"></div>
-        </th:block>
-    </div>
-    <div id="profilePostsSentinel"></div>
+    <th:block th:unless="${profileSuspended or blockedByMe}">
+        <!-- 저장한 글은 본인만 보므로 탭은 본인 프로필에만 있다 -->
+        <div class="profile-tabs" th:if="${username != null and profileUsername == currentUsername}">
+            <button type="button" class="profile-tab" data-tab="posts" aria-pressed="true">게시물</button>
+            <button type="button" class="profile-tab" data-tab="saved" aria-pressed="false">저장됨</button>
+        </div>
+
+        <!-- 탭마다 자기 상자를 두고 숨긴다. 저장됨은 처음 열 때 받는다 -->
+        <div class="profile-pages" th:classappend="${username != null and profileUsername == currentUsername} ? 'tabbed'">
+            <div class="profile-page" data-page="posts">
+                <div class="profile-posts" id="profilePosts" th:attr="data-next=${next}, data-author=${profileUserId}">
+                    <th:block th:each="post : ${myPosts}">
+                        <div th:replace="~{fragments/postCards :: card(${post})}"></div>
+                    </th:block>
+                </div>
+                <div class="feed-sentinel"></div>
+            </div>
+            <div class="profile-page" data-page="saved" th:if="${username != null and profileUsername == currentUsername}" hidden>
+                <div class="profile-posts"></div>
+                <div class="feed-sentinel"></div>
+                <div class="feed-loading" style="display:none;">불러오는 중…</div>
+            </div>
+        </div>
+    </th:block>
 </div>
 
 <nav th:replace="~{fragments/bottomTabs :: bottomTabs('')}"></nav>
@@ -181,20 +198,59 @@
 
 </body>
 
-<script src="/js/postCards.js?v=5"></script>
-<script src="/js/feedList.js?v=2"></script>
-<script src="/js/postModal.js?v=10"></script>
+<script src="/js/postCards.js?v=6"></script>
+<script src="/js/feedList.js?v=3"></script>
+<script src="/js/postModal.js?v=11"></script>
 <script>
     initPostCards(document);
 
-    // 게시글은 피드와 같은 방식으로 끝에 닿으면 이어 받는다. 정지되었거나 차단한 사람의 프로필에는 목록이 없다
+    // 게시글은 피드와 같은 방식으로 끝에 닿으면 이어 받는다. 정지되었거나 차단한 사람의 프로필에는 목록이 없다.
+    // 본인 프로필의 저장됨 탭도 같은 목록을 쓰고 받는 주소만 다르다
     (function () {
-        const container = document.getElementById('profilePosts');
-        if (!container) return;
-        createFeedList({
-            container,
-            sentinel: document.getElementById('profilePostsSentinel'),
-            params: () => `author=${container.dataset.author}`
+        const posts = document.getElementById('profilePosts');
+        if (!posts) return;
+
+        function createList(page, options) {
+            return createFeedList({
+                container: page.querySelector('.profile-posts'),
+                sentinel: page.querySelector('.feed-sentinel'),
+                loading: page.querySelector('.feed-loading'),
+                ...options
+            });
+        }
+
+        const pages = {};
+        document.querySelectorAll('.profile-page').forEach(el => { pages[el.dataset.page] = el; });
+        const lists = { posts: createList(pages.posts, { params: () => `author=${posts.dataset.author}` }) };
+        const tabs = [...document.querySelectorAll('.profile-tab')];
+        let current = 'posts';
+        let savedLoaded = false;
+
+        async function reloadSaved() {
+            savedLoaded = true;
+            if (await lists.saved.reload() === false) savedLoaded = false;
+        }
+
+        tabs.forEach(tab => {
+            tab.addEventListener('click', () => {
+                const name = tab.dataset.tab;
+                if (name === current) {
+                    // 메인 탭처럼 같은 탭을 다시 누르면 새로 받는다
+                    if (name === 'saved') reloadSaved();
+                    else lists.posts.reload();
+                    return;
+                }
+                if (name === 'saved') {
+                    lists.saved ??= createList(pages.saved,
+                            { url: '/api/posts/bookmarks', params: () => '' });
+                    // 숨어 있을 때 받기 시작해야 스크롤이 맨 위로 옮겨지지 않는다(feedList.reload)
+                    if (!savedLoaded) reloadSaved();
+                }
+                pages[current].hidden = true;
+                current = name;
+                pages[current].hidden = false;
+                tabs.forEach(el => el.setAttribute('aria-pressed', el === tab));
+            });
         });
     })();
 

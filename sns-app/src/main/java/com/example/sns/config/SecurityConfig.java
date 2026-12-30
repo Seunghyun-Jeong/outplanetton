@@ -50,6 +50,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/posts/**").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/posts/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/posts/*/like/me", "/api/posts/*/comments/*/like/me").authenticated()
+                        // 내 저장 목록. /feed가 아니라 /api/ 아래에 둬야 비로그인이 홈으로 리다이렉트되지 않고 401을 받는다
+                        .requestMatchers(HttpMethod.GET, "/api/posts/bookmarks").authenticated()
                         // 인증이 필요해야 JwtAuthFilter의 갱신 결과가 204와 401로 드러난다(AuthController)
                         .requestMatchers("/api/auth/refresh").authenticated()
                         // 로그인 필요: 팔로우와 취소, 알림, 내 계정 관리

@@ -1,4 +1,4 @@
-// 게시글 카드 목록을 /feed 조각으로 채운다.
+// 게시글 카드 목록을 서버가 그린 카드 조각(/feed, 저장 목록)으로 채운다.
 //
 // 메인 피드와 프로필의 게시글이 같이 쓴다. 다음 페이지 받기, 첫 페이지로 갈아 끼우기,
 // 늦게 온 응답 버리기를 화면마다 따로 두면 한쪽만 고쳐지므로 여기 한 곳에만 둔다.
@@ -11,8 +11,9 @@
    * sentinel:  목록 바로 아래 빈 칸. 보이면 다음 페이지를 받는다
    * loading:   불러오는 동안 보여줄 요소 (없어도 된다)
    * params:    지금 보는 피드의 조건을 쿼리 문자열로 돌려주는 함수 (tab, tag, 사용자 등)
+   * url:       카드 조각을 주는 주소. 프로필의 저장됨 탭만 다르다
    */
-  window.createFeedList = function ({ container, sentinel, loading, params }) {
+  window.createFeedList = function ({ container, sentinel, loading, params, url = '/feed' }) {
     // 커서의 모양은 피드마다 달라 서버가 정한다. 받은 값을 그대로 붙여 요청하고, null이면 끝이다
     let next = container.getAttribute('data-next');
     let isLoading = false;
@@ -39,7 +40,7 @@
 
     // cursor가 없으면 첫 페이지
     async function fetchCards(cursor) {
-      const response = await fetch(`/feed?${params()}${cursor ? '&' + cursor : ''}`, { credentials: 'include' });
+      const response = await fetch(`${url}?${params()}${cursor ? '&' + cursor : ''}`, { credentials: 'include' });
       if (!response.ok) throw new Error('failed to load feed');
       const temp = document.createElement('div');
       temp.innerHTML = await response.text();

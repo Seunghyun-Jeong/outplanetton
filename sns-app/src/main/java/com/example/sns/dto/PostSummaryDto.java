@@ -18,5 +18,6 @@ public class PostSummaryDto {
     private long likeCount;
     private int commentCount;
     private boolean likedByCurrentUser;
+    private boolean bookmarkedByCurrentUser;
     private boolean suspended;
 }

@@ -573,6 +573,33 @@ button:disabled {
     stroke: var(--starlight);
 }
 
+/* 글 저장 버튼. 액션 줄 오른쪽 끝. 누르는 영역은 padding으로 넓히고 같은 크기의 음수 margin으로 줄 높이와 자리를 그대로 둔다.
+   전역 button의 바탕색(:hover 포함)을 지운다 */
+.bookmark-btn,
+.bookmark-btn:hover {
+    background: none;
+}
+
+.bookmark-btn {
+    position: relative;
+    flex: none;
+    padding: 10px;
+    margin: -10px -10px -10px auto;
+    color: var(--hairline-strong);
+}
+
+.bookmark-btn[aria-pressed="true"] {
+    color: var(--starlight);
+}
+
+.ic-bookmark {
+    display: block;
+}
+
+.bookmark-btn[aria-pressed="true"] .ic-bookmark {
+    fill: currentColor;
+}
+
 .ic-comment {
     display: block;
 }
@@ -1654,6 +1681,41 @@ button:disabled {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 15px;
+}
+
+/* 본인 프로필의 게시물, 저장됨 탭. 눌린 탭은 색과 밑줄만 바뀌어 크기와 자리가 그대로다 */
+.profile-tabs {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--hairline);
+}
+
+.profile-tab,
+.profile-tab:hover {
+    background: none;
+}
+
+.profile-tab {
+    min-width: 96px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    color: var(--ink-subtle);
+}
+
+.profile-tab[aria-pressed="true"] {
+    color: var(--ink);
+    border-bottom-color: var(--ink);
+}
+
+/* 글이 적은 탭으로 바꿔도 문서가 짧아지지 않아, 스크롤이 당겨지며 탭 줄과 헤더가 움직이는 일이 없다 */
+.profile-pages.tabbed {
+    min-height: 100vh;
+}
+
+.profile-posts > .feed-empty {
+    grid-column: 1 / -1;
 }
 
 /* 좁은 화면 프로필.

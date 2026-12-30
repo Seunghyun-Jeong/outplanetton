@@ -21,7 +21,7 @@ public class CommentLikeService {
 
     @Transactional
     public void like(Long commentId, String username) {
-        User user = lockUser(username);
+        User user = userRepository.lockByUsername(username);
         Comment comment = findComment(commentId);
         if (userBlockService.hidesComment(user.getId(), comment)) {
             throw commentNotFound();
@@ -31,7 +31,7 @@ public class CommentLikeService {
 
     @Transactional
     public void unlike(Long commentId, String username) {
-        User user = lockUser(username);
+        User user = userRepository.lockByUsername(username);
         Comment comment = findComment(commentId);
         commentLikeRepository.deleteByUserIdAndCommentId(user.getId(), comment.getId());
     }
@@ -43,11 +43,6 @@ public class CommentLikeService {
     public boolean hasUserLikedComment(Long commentId, String username) {
         User user = findUser(username);
         return commentLikeRepository.existsByCommentAndUser(findComment(commentId), user);
-    }
-
-    private User lockUser(String username) {
-        return userRepository.findByUsernameForUpdate(username)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
     }
 
     private User findUser(String username) {

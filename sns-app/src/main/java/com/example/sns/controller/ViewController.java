@@ -130,6 +130,21 @@ public class ViewController {
         model.addAttribute("firstPage", beforeAt == null && list == null);
     }
 
+    /** 내 저장 목록의 카드 조각. 회원 id를 받지 않고 로그인한 사람 것만 읽는다. 로그인 확인은 SecurityConfig */
+    @GetMapping("/api/posts/bookmarks")
+    public String bookmarkList(Model model,
+                               @RequestParam(required = false)
+                               @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime beforeSavedAt,
+                               @RequestParam(required = false) Long beforeBookmarkId,
+                               @AuthenticationPrincipal MyUserDetails user) {
+        FeedPageDto saved = postService.getBookmarks(user.getUserId(), beforeSavedAt, beforeBookmarkId);
+        model.addAttribute("posts", saved.getPosts());
+        model.addAttribute("next", saved.getNext());
+        model.addAttribute("tab", "saved");
+        model.addAttribute("firstPage", beforeSavedAt == null);
+        return "fragments/postCards :: cards";
+    }
+
     @GetMapping("/posts/{id}/modal")
     public String postDetailModal(@PathVariable Long id, Model model,
                                   @AuthenticationPrincipal MyUserDetails user) {

@@ -1,5 +1,6 @@
 package com.example.sns.repository;
 
+import com.example.messages.web.NotFoundException;
 import com.example.sns.dto.FeedCursor;
 import com.example.sns.entity.Post;
 import java.time.LocalDateTime;
@@ -13,6 +14,15 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PostRepository extends JpaRepository<Post, Long> {
+    /** 없는 글의 404. 차단 관계인 사람의 글도 같은 응답이어야 해서 한 곳에 둔다 */
+    static NotFoundException notFound() {
+        return new NotFoundException("게시글을 찾을 수 없습니다.");
+    }
+
+    default Post require(Long postId) {
+        return findById(postId).orElseThrow(PostRepository::notFound);
+    }
+
     @Query("SELECT p.id FROM Post p WHERE p.author.id = :authorId")
     List<Long> findIdsByAuthorId(@Param("authorId") Long authorId);
 

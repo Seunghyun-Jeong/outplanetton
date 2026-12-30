@@ -204,6 +204,7 @@
       initDeleteButton();
       initEditButton();
       initLikeButtons();
+      initBookmarkButton();
       initAuthorProfileLink();
       initPostMenu();
       watchCommentEnd();
@@ -533,6 +534,11 @@
         }
       };
     });
+  }
+
+  function initBookmarkButton() {
+    const btn = document.querySelector('#modalContent .bookmark-btn');
+    if (btn) btn.onclick = () => window.toggleBookmark(btn);   // 정지된 글에는 버튼이 없다
   }
 
   // 댓글은 원 댓글 20개씩 끊어 받고, 답글은 원 댓글마다 접어 두었다가 펼칠 때 받는다.

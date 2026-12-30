@@ -29,11 +29,9 @@ public class PostLikeService {
      */
     @Transactional
     public void like(Long postId, String username) {
-        User user = lockUser(username);
-        Post post = findPost(postId);
-        if (userBlockService.isBlockedBetween(user.getId(), post.getAuthor().getId())) {
-            throw postNotFound();
-        }
+        User user = userRepository.lockByUsername(username);
+        Post post = postRepository.require(postId);
+        userBlockService.requireVisible(user.getId(), post);
 
         if (postLikeRepository.insertIgnore(user.getId(), post.getId(), LocalDateTime.now()) == 1) {
             // 게시글 작성자에게 알림
@@ -44,8 +42,8 @@ public class PostLikeService {
 
     @Transactional
     public void unlike(Long postId, String username) {
-        User user = lockUser(username);
-        Post post = findPost(postId);
+        User user = userRepository.lockByUsername(username);
+        Post post = postRepository.require(postId);
 
         if (postLikeRepository.deleteByUserIdAndPostId(user.getId(), post.getId()) == 1) {
             eventPublisher.publishEvent(NotificationEvent.cancelled(
@@ -54,29 +52,16 @@ public class PostLikeService {
     }
 
     public long countLikes(Long postId) {
-        return postLikeRepository.countByPost(findPost(postId));
+        return postLikeRepository.countByPost(postRepository.require(postId));
     }
 
     public boolean hasUserLikedPost(Long postId, String username) {
         User user = findUser(username);
-        return postLikeRepository.existsByPostAndUser(findPost(postId), user);
-    }
-
-    private User lockUser(String username) {
-        return userRepository.findByUsernameForUpdate(username)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+        return postLikeRepository.existsByPostAndUser(postRepository.require(postId), user);
     }
 
     private User findUser(String username) {
         return userRepository.findByUsername(username)
                 .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
-    }
-
-    private Post findPost(Long postId) {
-        return postRepository.findById(postId).orElseThrow(this::postNotFound);
-    }
-
-    private NotFoundException postNotFound() {
-        return new NotFoundException("게시글을 찾을 수 없습니다.");
     }
 }

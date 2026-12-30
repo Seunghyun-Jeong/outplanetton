@@ -6,7 +6,9 @@ import com.example.messages.web.NotFoundException;
 import com.example.messages.web.PhotoUrls;
 import com.example.sns.dto.FollowPageDto;
 import com.example.sns.entity.Comment;
+import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
+import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserBlockRepository;
 import com.example.sns.repository.UserRepository;
 import java.time.LocalDateTime;
@@ -89,6 +91,13 @@ public class UserBlockService {
 
     public boolean isBlockedBetween(Long userId, Long otherId) {
         return !blockedAmong(userId, List.of(otherId)).isEmpty();
+    }
+
+    /** 차단 관계인 사람의 글은 없는 글과 같이 답한다 */
+    public void requireVisible(Long viewerId, Post post) {
+        if (isBlockedBetween(viewerId, post.getAuthor().getId())) {
+            throw PostRepository.notFound();
+        }
     }
 
     /** 댓글이 안 보이는지. 글 작성자, 댓글 작성자, 답글이면 원 댓글 작성자 중 하나라도 차단 관계면 안 보인다 */
