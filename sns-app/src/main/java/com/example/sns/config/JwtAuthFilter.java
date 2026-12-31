@@ -64,11 +64,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     private void refreshAccessToken(HttpServletRequest request, HttpServletResponse response) {
-        String refreshToken = AuthCookies.read(request, AuthTokenIssuer.REFRESH_COOKIE);
-
         // 토큰과 주인을 한 번에 읽고, 그 토큰을 그대로 회전에 넘긴다.
         // 주인을 아이디로 다시 찾거나 회전할 때 토큰을 다시 읽으면 이미 읽은 행을 또 읽는 것이다.
-        Optional<RefreshToken> token = refreshTokenService.findUsable(refreshToken);
+        Optional<RefreshToken> token = AuthTokenIssuer.readRefreshToken(request)
+                .flatMap(refreshTokenService::findUsable);
         if (token.isEmpty()) {
             return;
         }

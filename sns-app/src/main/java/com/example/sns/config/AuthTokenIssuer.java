@@ -4,8 +4,10 @@ import com.example.messages.auth.AuthCookies;
 import com.example.sns.entity.User;
 import com.example.sns.service.RefreshTokenService;
 import com.example.sns.util.JwtUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
@@ -25,6 +27,16 @@ public class AuthTokenIssuer {
     private final JwtUtil jwtUtil;
     private final RefreshTokenService refreshTokenService;
     private final ServiceUrl serviceUrl;
+
+    /**
+     * 요청의 리프레시 토큰. 쿠키가 없거나 값이 비어 있으면 빈 Optional이다.
+     * 서비스 메서드는 {@code @Transactional}이라 본문이 실행되기 전에 DB 커넥션을 얻는다.
+     * 그 안에서 빈 값을 거르면 늦으므로 부르기 전에 여기서 거른다.
+     */
+    public static Optional<String> readRefreshToken(HttpServletRequest request) {
+        return Optional.ofNullable(AuthCookies.read(request, REFRESH_COOKIE))
+                .filter(token -> !token.isBlank());
+    }
 
     /** 로그인 성공. 액세스와 리프레시를 함께 발급한다 */
     public void issueLogin(User user, HttpServletResponse response) {

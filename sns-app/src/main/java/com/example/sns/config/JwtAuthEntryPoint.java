@@ -64,6 +64,6 @@ public class JwtAuthEntryPoint implements AuthenticationEntryPoint {
         }
 
         // 여기서는 회전시키지 않는 조회만 쓴다. 에러 응답을 만들면서 토큰을 바꿔서는 안 된다.
-        return refreshTokenService.findOwner(AuthCookies.read(request, AuthTokenIssuer.REFRESH_COOKIE));
+        return AuthTokenIssuer.readRefreshToken(request).flatMap(refreshTokenService::findOwner);
     }
 }

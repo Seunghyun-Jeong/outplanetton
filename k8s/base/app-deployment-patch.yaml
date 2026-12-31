@@ -26,6 +26,12 @@ spec:
               port: management
             periodSeconds: 2
             failureThreshold: 90
+          # 이 경로는 DB를 보지 않아야 한다. DB가 멈춘 것은 재시작해도 낫지 않고, 파드가 모두 함께 재시작된다
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness

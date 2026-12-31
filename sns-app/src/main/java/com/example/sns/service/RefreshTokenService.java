@@ -122,10 +122,6 @@ public class RefreshTokenService {
      */
     @Transactional(readOnly = true)
     public Optional<RefreshToken> findUsable(String rawToken) {
-        if (rawToken == null || rawToken.isBlank()) {
-            return Optional.empty();
-        }
-
         Optional<RefreshToken> found = refreshTokenRepository.findByTokenHash(Sha256.hex(rawToken));
         if (found.isEmpty()) {
             return Optional.empty();
@@ -161,9 +157,6 @@ public class RefreshTokenService {
      */
     @Transactional
     public void revoke(String rawToken) {
-        if (rawToken == null || rawToken.isBlank()) {
-            return;
-        }
         refreshTokenRepository.findByTokenHash(Sha256.hex(rawToken))
                 .ifPresent(token -> refreshTokenRepository.deleteByFamilyId(token.getFamilyId()));
     }
