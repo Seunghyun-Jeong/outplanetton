@@ -19,7 +19,10 @@ final class AuthFailureResponder {
     }
 
     static boolean isApiRequest(HttpServletRequest request) {
-        String uri = request.getRequestURI();
+        return isApiPath(request.getRequestURI());
+    }
+
+    static boolean isApiPath(String uri) {
         return uri.startsWith("/api/") || uri.startsWith("/ws");
     }
 

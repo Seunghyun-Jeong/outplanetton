@@ -109,17 +109,33 @@
     } catch (e) {}
   };
 
+  // 이 스크립트는 헤더에 있어 body보다 먼저 실행될 수 있다
+  function showToastWhenReady(message, type) {
+    var run = function () { window.showToast(message, type); };
+    if (document.body) run();
+    else document.addEventListener('DOMContentLoaded', run);
+  }
+
   // 페이지 로드 시 대기 중인 토스트가 있으면 표시
   try {
     var pending = sessionStorage.getItem('pendingToast');
     if (pending) {
       sessionStorage.removeItem('pendingToast');
       var pd = JSON.parse(pending);
-      var run = function () { window.showToast(pd.m, pd.t); };
-      if (document.body) run();
-      else document.addEventListener('DOMContentLoaded', run);
+      showToastWhenReady(pd.m, pd.t);
     }
   } catch (e) {}
+
+  // 서버가 홈으로 돌려보내며 주소에 남긴 안내. 주소로는 아무 글이나 넣을 수 있어 문구는 여기 있는 것만 띄운다
+  var notices = { 'not-found': '페이지를 찾을 수 없습니다.' };
+  var url = new URL(location.href);
+  var notice = url.searchParams.get('notice');
+  if (notice !== null) {
+    // 새로고침이나 뒤로 가기에 다시 뜨지 않게 지운다
+    url.searchParams.delete('notice');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    if (Object.prototype.hasOwnProperty.call(notices, notice)) showToastWhenReady(notices[notice], 'error');
+  }
 
   // 상대 시간 표시 (몇 분 전 / 몇 시간 전 ...)
   window.timeAgo = function (iso) {
