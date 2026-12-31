@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -52,6 +51,7 @@ public class RecommendationService {
     private final PostLikeRepository postLikeRepository;
     private final PostHashtagRepository postHashtagRepository;
     private final RecommendedFeedStore store;
+    private final FollowingPosts followingPosts;
 
     /** next는 다음 페이지 요청에 붙일 쿼리 문자열이고, 없으면 null */
     public record Page(List<Long> postIds, String next) {}
@@ -60,7 +60,10 @@ public class RecommendationService {
     public Page homePage(Long userId, String listId, int position, int size) {
         return page(userId, listId, position, size, () -> {
             List<Long> recommended = recommend(userId);
-            return mix(following(userId), recommended, LIST_SIZE);
+            List<Long> following = followingPosts.latest(userId, LocalDateTime.now(), LIST_SIZE).stream()
+                    .map(FeedCursor::id)
+                    .toList();
+            return mix(following, recommended, LIST_SIZE);
         });
     }
 
@@ -106,18 +109,6 @@ public class RecommendationService {
         List<Long> latest = postRepository.findLatestIds(PageRequest.of(0, LIST_SIZE));
         filled.addAll(recommendable(userId, latest, now));
         return filled.stream().limit(LIST_SIZE).toList();
-    }
-
-    /** 내 글과 팔로우한 사람의 글, 최신순 */
-    private List<Long> following(Long userId) {
-        PageRequest page = PageRequest.of(0, LIST_SIZE);
-        return Stream.concat(
-                        postRepository.findFollowedPosts(userId, page).stream(),
-                        postRepository.findOwnPosts(userId, page).stream())
-                .sorted(Comparator.comparing(FeedCursor::createdAt).thenComparing(FeedCursor::id).reversed())
-                .limit(LIST_SIZE)
-                .map(FeedCursor::id)
-                .toList();
     }
 
     /** 비로그인은 사람마다 뺄 글이 없어 제외 조건 없이 그대로 쓴다 */

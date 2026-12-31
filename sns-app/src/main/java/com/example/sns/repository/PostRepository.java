@@ -58,11 +58,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     /** 최신순. 작성 시각이 같으면 id로 순서를 하나로 정한다 */
     String NEWEST_FIRST = "ORDER BY p.createdAt DESC, p.id DESC";
 
-    /** 내 글과 내가 팔로우한 사람의 글. 팔로우 목록을 자바로 가져와 IN에 넣지 않고 서브쿼리로 DB에 맡긴다 */
-    String FOLLOWING_AUTHORS = "(a.id = :userId OR a.id IN "
-            + "(SELECT f.following.id FROM Follow f WHERE f.follower.id = :userId)) ";
-
-    /** 한 사람이 쓴 글 (프로필) */
+    /** 한 사람이 쓴 글 (프로필, 팔로잉의 내 글) */
     String AUTHORED = "a.id = :authorId ";
 
     /** 해시태그 중 하나라도 달린 글. 여럿 달려 있어도 한 번만 나온다 */
@@ -76,6 +72,15 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     String RECOMMENDABLE = "a.id <> :viewerId AND " + VISIBLE_AUTHOR + "AND " + NOT_BLOCKED
             + "AND a.id NOT IN (SELECT f.following.id FROM Follow f WHERE f.follower.id = :viewerId) "
             + "AND NOT EXISTS (SELECT mine.id FROM PostLike mine WHERE mine.user.id = :viewerId AND mine.post = p) ";
+
+    /** 팔로우한 사람의 글. 팔로우에서 시작해야 MySQL이 팔로우, 회원, 그 사람의 글 순서로 읽는다 */
+    String FOLLOWED_POSTS = "FROM Follow f JOIN f.following a JOIN Post p ON p.author = a "
+            + "WHERE f.follower.id = :userId AND " + VISIBLE_AUTHOR;
+
+    /** 내 글 (:authorId가 나) */
+    String OWN_POSTS = "FROM Post p JOIN p.author a WHERE " + AUTHORED + "AND " + VISIBLE_AUTHOR;
+
+    String SELECT_CURSOR = "SELECT new com.example.sns.dto.FeedCursor(p.createdAt, p.id) ";
 
     /** 함께 좋아요 후보: 비슷한 사람들이 최근에 좋아요한 글, 좋아요한 사람이 많은 순 */
     @Query("SELECT p.id FROM PostLike pl JOIN pl.post p JOIN p.author a "
@@ -112,21 +117,51 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     List<Long> findLatestIds(Pageable pageable);
 
     /*
-     * 홈에 섞을 팔로잉 글. FOLLOWING_AUTHORS(내 글 OR 팔로우) 한 번으로 읽으면 팔로잉 글이 적은 사람은 글 인덱스를
-     * 끝까지 훑어서(글 20만 건에서 최대 약 220ms) 팔로우한 사람의 글과 내 글을 나눠 읽는다.
-     * 정지된 작성자는 findVisibleByIds가 거른다. 회원과 조인하면 MySQL이 회원부터 읽을 수 있다(findLatestIds와 같은 이유).
+     * 팔로잉 피드와 홈에 섞을 팔로잉 글. 팔로우한 사람의 글과 내 글을 나눠 읽고 FollowingPosts가 합친다.
+     * 내 글 OR 팔로우 한 쿼리로 읽으면 글이 적은 사람은 글 인덱스를 끝까지 훑는다
+     * (MySQL 8.4, 글 20만 건에서 첫 페이지가 최대 327ms, 나눠 읽으면 0.1ms 미만).
+     * 대신 5,000명을 팔로우한 사람은 약 1ms에서 약 19ms가 된다.
      */
 
-    @Query("SELECT new com.example.sns.dto.FeedCursor(p.createdAt, p.id) "
-            + "FROM Follow f JOIN Post p ON p.author.id = f.following.id "
-            + "WHERE f.follower.id = :userId " + NEWEST_FIRST)
-    List<FeedCursor> findFollowedPosts(@Param("userId") Long userId, Pageable pageable);
+    @Query(SELECT_CURSOR + FOLLOWED_POSTS + NEWEST_FIRST)
+    List<FeedCursor> findFollowedPosts(@Param("userId") Long userId,
+                                       @Param("now") LocalDateTime now,
+                                       Pageable pageable);
 
-    @Query("SELECT new com.example.sns.dto.FeedCursor(p.createdAt, p.id) FROM Post p "
-            + "WHERE p.author.id = :userId " + NEWEST_FIRST)
-    List<FeedCursor> findOwnPosts(@Param("userId") Long userId, Pageable pageable);
+    @Query(SELECT_CURSOR + FOLLOWED_POSTS + BEFORE_CURSOR + NEWEST_FIRST)
+    List<FeedCursor> findFollowedPostsBefore(@Param("userId") Long userId,
+                                             @Param("now") LocalDateTime now,
+                                             @Param("beforeAt") LocalDateTime beforeAt,
+                                             @Param("beforeId") Long beforeId,
+                                             Pageable pageable);
 
-    /** 저장해 둔 글 id 목록의 한 페이지. 순서는 부르는 쪽이 목록대로 맞춘다 */
+    @Query("SELECT p.id " + FOLLOWED_POSTS + AFTER_CURSOR)
+    List<Long> findFollowedPostsAfter(@Param("userId") Long userId,
+                                      @Param("now") LocalDateTime now,
+                                      @Param("afterAt") LocalDateTime afterAt,
+                                      @Param("afterId") Long afterId,
+                                      Pageable pageable);
+
+    @Query(SELECT_CURSOR + OWN_POSTS + NEWEST_FIRST)
+    List<FeedCursor> findOwnPosts(@Param("authorId") Long authorId,
+                                  @Param("now") LocalDateTime now,
+                                  Pageable pageable);
+
+    @Query(SELECT_CURSOR + OWN_POSTS + BEFORE_CURSOR + NEWEST_FIRST)
+    List<FeedCursor> findOwnPostsBefore(@Param("authorId") Long authorId,
+                                        @Param("now") LocalDateTime now,
+                                        @Param("beforeAt") LocalDateTime beforeAt,
+                                        @Param("beforeId") Long beforeId,
+                                        Pageable pageable);
+
+    @Query("SELECT p.id " + OWN_POSTS + AFTER_CURSOR)
+    List<Long> findOwnPostsAfter(@Param("authorId") Long authorId,
+                                 @Param("now") LocalDateTime now,
+                                 @Param("afterAt") LocalDateTime afterAt,
+                                 @Param("afterId") Long afterId,
+                                 Pageable pageable);
+
+    /** 글 id 목록(저장해 둔 홈과 검색 목록, 팔로잉 피드)의 한 페이지. 순서는 부르는 쪽이 목록대로 맞춘다 */
     @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE p.id IN :postIds AND " + VISIBLE_AUTHOR
             + "AND " + NOT_BLOCKED)
     List<Post> findVisibleByIds(@Param("postIds") Collection<Long> postIds, @Param("viewerId") Long viewerId,
@@ -145,22 +180,6 @@ public interface PostRepository extends JpaRepository<Post, Long> {
                                @Param("beforeAt") LocalDateTime beforeAt,
                                @Param("beforeId") Long beforeId,
                                Pageable pageable);
-
-    /** 팔로잉 피드 첫 묶음 (내 글 포함) */
-    @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + FOLLOWING_AUTHORS
-            + "AND " + VISIBLE_AUTHOR + NEWEST_FIRST)
-    Slice<Post> findFollowingFeed(@Param("userId") Long userId,
-                                  @Param("now") LocalDateTime now,
-                                  Pageable pageable);
-
-    /** 팔로잉 피드 다음 묶음 */
-    @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + FOLLOWING_AUTHORS
-            + "AND " + VISIBLE_AUTHOR + BEFORE_CURSOR + NEWEST_FIRST)
-    Slice<Post> findFollowingFeedBefore(@Param("userId") Long userId,
-                                        @Param("now") LocalDateTime now,
-                                        @Param("beforeAt") LocalDateTime beforeAt,
-                                        @Param("beforeId") Long beforeId,
-                                        Pageable pageable);
 
     /** 해시태그 피드와 검색 결과의 첫 묶음 */
     @Query("SELECT p FROM Post p JOIN FETCH p.author a WHERE " + TAGGED
@@ -207,15 +226,6 @@ public interface PostRepository extends JpaRepository<Post, Long> {
      * 새 글 확인. 있는지만 알면 되므로 개수를 세지 않고 한 행(Pageable 1개)만 찾으면 멈춘다.
      * 전체 피드는 가장 최근 글을 기억해 두고 비교하므로 여기 없다(LatestFeedPost).
      */
-
-    /** 팔로잉 피드에 화면 맨 위 글보다 나중에 쓴 글이 있는지 */
-    @Query("SELECT p.id FROM Post p JOIN p.author a WHERE " + FOLLOWING_AUTHORS
-            + "AND " + VISIBLE_AUTHOR + AFTER_CURSOR)
-    List<Long> findFollowingFeedAfter(@Param("userId") Long userId,
-                                      @Param("now") LocalDateTime now,
-                                      @Param("afterAt") LocalDateTime afterAt,
-                                      @Param("afterId") Long afterId,
-                                      Pageable pageable);
 
     /** 해시태그 피드에 화면 맨 위 글보다 나중에 쓴 글이 있는지 */
     @Query("SELECT p.id FROM Post p JOIN p.author a WHERE " + TAGGED

@@ -79,8 +79,9 @@ public class PostService {
     private final PhotoDeletionService photoDeletionService;
     private final UserBlockService userBlockService;
     private final PostBookmarkRepository postBookmarkRepository;
+    private final FollowingPosts followingPosts;
 
-    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService, PhotoDeletionService photoDeletionService, UserBlockService userBlockService, PostBookmarkRepository postBookmarkRepository) {
+    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService, PhotoDeletionService photoDeletionService, UserBlockService userBlockService, PostBookmarkRepository postBookmarkRepository, FollowingPosts followingPosts) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.postLikeRepository = postLikeRepository;
@@ -98,6 +99,7 @@ public class PostService {
         this.photoDeletionService = photoDeletionService;
         this.userBlockService = userBlockService;
         this.postBookmarkRepository = postBookmarkRepository;
+        this.followingPosts = followingPosts;
     }
 
     /**
@@ -159,6 +161,10 @@ public class PostService {
                 log.warn("글 목록 Redis를 쓰지 못해 최신순 피드로 대신한다: {}", e.getCause().toString());
             }
         }
+        // 팔로잉 피드는 두 쿼리를 합친 목록이라 Slice가 아니다
+        if (query.kind() == FeedQuery.Kind.FOLLOWING) {
+            return followingFeed(query.userId(), now, beforeAt, beforeId, size);
+        }
         PageRequest page = PageRequest.of(0, size);
         Slice<Post> slice = switch (query.kind()) {
             case ALL -> findLatest(query.userId(), now, beforeAt, beforeId, page);
@@ -167,10 +173,7 @@ public class PostService {
                     : findTagged(searchService.searchHashtags(query.q()).stream()
                             .map(SearchResultDto.HashtagResult::getName).toList(),
                             query.userId(), now, beforeAt, beforeId, page);
-            // 내가 팔로우한 사람들의 글과 내 글. 팔로우한 사람이 없으면 내 글만 나온다
-            case FOLLOWING -> beforeAt == null
-                    ? postRepository.findFollowingFeed(query.userId(), now, page)
-                    : postRepository.findFollowingFeedBefore(query.userId(), now, beforeAt, beforeId, page);
+            case FOLLOWING -> throw new IllegalStateException("팔로잉 피드는 위에서 처리한다");
             case TAG -> findTagged(List.of(query.tag()), query.userId(), now, beforeAt, beforeId, page);
             case AUTHOR -> beforeAt == null
                     ? postRepository.findAuthorFeed(query.authorId(), query.userId(), now, page)
@@ -213,15 +216,34 @@ public class PostService {
                 : postRepository.findFeedByTagsBefore(tags, viewerId, now, beforeAt, beforeId, page);
     }
 
+    /** 내가 팔로우한 사람들의 글과 내 글. 팔로우한 사람이 없으면 내 글만 나온다 */
+    private FeedPageDto followingFeed(Long userId, LocalDateTime now, LocalDateTime beforeAt, Long beforeId,
+                                      int size) {
+        // 다음 페이지가 있는지 알기 위해 하나 더 읽는다
+        List<FeedCursor> found = beforeAt == null
+                ? followingPosts.latest(userId, now, size + 1)
+                : followingPosts.before(userId, now, beforeAt, beforeId, size + 1);
+        List<FeedCursor> current = found.subList(0, Math.min(size, found.size()));
+        // 커서는 글을 다시 읽기 전 목록에서 만든다. 그 사이 글이 삭제돼도 다음 페이지 판단이 틀리지 않는다
+        String next = found.size() > size ? beforeCursor(current.get(size - 1).createdAt(), current.get(size - 1).id())
+                : null;
+        List<Post> posts = findVisibleInOrder(current.stream().map(FeedCursor::id).toList(), userId, now);
+        return new FeedPageDto(toSummaryDtos(posts, userId, false), next);
+    }
+
     private String nextCursor(Slice<Post> slice) {
         if (!slice.hasNext()) {
             return null;
         }
         Post last = slice.getContent().get(slice.getNumberOfElements() - 1);
-        return "beforeAt=" + last.getCreatedAt() + "&beforeId=" + last.getId();
+        return beforeCursor(last.getCreatedAt(), last.getId());
     }
 
-    /** 저장해 둔 목록의 순서대로 읽는다. 목록을 만든 뒤 삭제됐거나 작성자가 정지, 차단된 글은 빠진다 */
+    private String beforeCursor(LocalDateTime createdAt, Long id) {
+        return "beforeAt=" + createdAt + "&beforeId=" + id;
+    }
+
+    /** id 목록의 순서대로 읽는다. 목록을 만든 뒤 삭제됐거나 작성자가 정지, 차단된 글은 빠진다 */
     private List<Post> findVisibleInOrder(List<Long> postIds, Long viewerId, LocalDateTime now) {
         if (postIds.isEmpty()) {
             return List.of();
@@ -242,12 +264,12 @@ public class PostService {
         return switch (query.kind()) {
             case ALL -> {
                 if (query.userId() != null) {
-                    yield hasNewFollowing(query.userId(), now, afterAt, afterId);
+                    yield followingPosts.hasNewer(query.userId(), now, afterAt, afterId);
                 }
                 FeedCursor latest = latestFeedPost.get(this::loadLatestFeedPost);
                 yield latest != null && latest.isAfter(afterAt, afterId);
             }
-            case FOLLOWING -> hasNewFollowing(query.userId(), now, afterAt, afterId);
+            case FOLLOWING -> followingPosts.hasNewer(query.userId(), now, afterAt, afterId);
             case TAG -> afterAt == null
                     ? postRepository.findFeedByTags(List.of(query.tag()), query.userId(), now, onePost()).hasContent()
                     : !postRepository.findFeedByTagAfter(List.of(query.tag()), query.userId(), now, afterAt, afterId,
@@ -257,12 +279,6 @@ public class PostService {
             // 새 글 확인은 메인 피드에만 있다. 프로필 조건으로 묻는 경로는 없다
             case AUTHOR -> throw new IllegalArgumentException("프로필은 새 글 확인을 하지 않습니다.");
         };
-    }
-
-    private boolean hasNewFollowing(Long userId, LocalDateTime now, LocalDateTime afterAt, Long afterId) {
-        return afterAt == null
-                ? postRepository.findFollowingFeed(userId, now, onePost()).hasContent()
-                : !postRepository.findFollowingFeedAfter(userId, now, afterAt, afterId, onePost()).isEmpty();
     }
 
     private FeedCursor loadLatestFeedPost() {
