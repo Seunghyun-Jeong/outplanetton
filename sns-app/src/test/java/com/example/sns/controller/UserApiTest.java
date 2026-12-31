@@ -1,6 +1,7 @@
 package com.example.sns.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.oneOf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,6 +81,36 @@ class UserApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.field").value("password"))
                 .andExpect(jsonPath("$.message").value("비밀번호는 영문 대문자, 소문자, 숫자, 특수문자를 모두 포함해야 합니다."));
+    }
+
+    @Test
+    @DisplayName("username 없이 가입하면 400과 아이디 입력란의 안내 문구를 준다")
+    void 아이디가_없으면_400() throws Exception {
+        mockMvc.perform(post("/api/users/signup")
+                        .param("password", "Test1234!"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.field").value("username"))
+                .andExpect(jsonPath("$.message").value("아이디를 입력해주세요."));
+    }
+
+    @Test
+    @DisplayName("password 없이 가입하면 400과 비밀번호 입력란의 안내 문구를 준다")
+    void 비밀번호가_없으면_400() throws Exception {
+        mockMvc.perform(post("/api/users/signup")
+                        .param("username", "okuser"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.field").value("password"))
+                .andExpect(jsonPath("$.message").value("비밀번호를 입력해주세요."));
+    }
+
+    @Test
+    @DisplayName("username과 password가 모두 없으면 400과 둘 중 한 입력란의 안내 문구를 준다")
+    void 아이디와_비밀번호가_없으면_400() throws Exception {
+        mockMvc.perform(post("/api/users/signup"))
+                .andExpect(status().isBadRequest())
+                // 검증 오류의 순서는 보장되지 않는다
+                .andExpect(jsonPath("$.field").value(oneOf("username", "password")))
+                .andExpect(jsonPath("$.message").value(oneOf("아이디를 입력해주세요.", "비밀번호를 입력해주세요.")));
     }
 
     @Test

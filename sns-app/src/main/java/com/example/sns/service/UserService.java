@@ -18,9 +18,11 @@ import com.example.sns.repository.UserRepository;
 import com.example.sns.util.DateTimeDisplay;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -55,10 +57,25 @@ public class UserService {
                 .build();
 
         // 해시는 느려서 트랜잭션 밖에서 만든다. 안에서 만들면 그동안 DB 커넥션을 점유한다
-        transactionTemplate.executeWithoutResult(status -> {
+        saveUsername(request.getUsername(), DuplicateUsernameException::new, () -> {
             userRepository.save(user);
             publishState(user);
         });
+    }
+
+    /**
+     * 중복 확인 뒤 저장하기 전에 다른 요청이 같은 이름을 먼저 저장하면 유니크 제약에 걸린다. 그때도 중복 오류로 답한다.
+     * 제약 이름은 Hibernate가 만든 값이고 H2와 MySQL의 표기가 달라, 롤백한 뒤 이름이 있는지 다시 조회해 구분한다
+     */
+    private void saveUsername(String username, Supplier<IllegalArgumentException> duplicate, Runnable change) {
+        try {
+            transactionTemplate.executeWithoutResult(status -> change.run());
+        } catch (DataIntegrityViolationException e) {
+            if (userRepository.existsByUsername(username)) {
+                throw duplicate.get();
+            }
+            throw e;
+        }
     }
 
     /**
@@ -185,17 +202,20 @@ public class UserService {
         return photoUrls.of(url);
     }
 
-    @Transactional
     public void updateUsername(Long userId, String newUsername) {
-        if (userRepository.existsByUsername(newUsername)) {
-            throw new IllegalArgumentException("이미 사용 중인 닉네임입니다.");
-        }
+        Supplier<IllegalArgumentException> duplicate =
+                () -> new IllegalArgumentException("이미 사용 중인 닉네임입니다.");
+        saveUsername(newUsername, duplicate, () -> {
+            if (userRepository.existsByUsername(newUsername)) {
+                throw duplicate.get();
+            }
 
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
 
-        user.updateUsername(newUsername);
-        publishState(user);
+            user.updateUsername(newUsername);
+            publishState(user);
+        });
     }
 
     /** DM 회원 사본이 따라오도록 지금 상태 전체를 알린다. 회원을 바꾸는 곳은 모두 이것을 부른다 */

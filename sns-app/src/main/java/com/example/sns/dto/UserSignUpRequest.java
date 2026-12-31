@@ -1,5 +1,6 @@
 package com.example.sns.dto;
 
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -52,10 +53,16 @@ public class UserSignUpRequest {
             "비밀번호는 " + PASSWORD_MIN_LENGTH + "자 이상 " + PASSWORD_MAX_LENGTH + "자 이하여야 합니다.";
     public static final String PASSWORD_CHARACTER_MESSAGE = "비밀번호는 영문 대문자, 소문자, 숫자, 특수문자를 모두 포함해야 합니다.";
 
+    public static final String USERNAME_REQUIRED_MESSAGE = "아이디를 입력해주세요.";
+    public static final String PASSWORD_REQUIRED_MESSAGE = "비밀번호를 입력해주세요.";
+
+    // @NotBlank면 빈 문자열이 @Size, @Pattern에도 함께 걸려 어느 문구가 나갈지 일정하지 않다
+    @NotNull(message = USERNAME_REQUIRED_MESSAGE)
     @Size(min = USERNAME_MIN_LENGTH, max = USERNAME_MAX_LENGTH, message = USERNAME_LENGTH_MESSAGE)
     @Pattern(regexp = USERNAME_REGEX, message = USERNAME_CHARACTER_MESSAGE)
     private String username;
 
+    @NotNull(message = PASSWORD_REQUIRED_MESSAGE)
     @Size(min = PASSWORD_MIN_LENGTH, max = PASSWORD_MAX_LENGTH, message = PASSWORD_LENGTH_MESSAGE)
     @Pattern(regexp = PASSWORD_REGEX, message = PASSWORD_CHARACTER_MESSAGE)
     private String password;
