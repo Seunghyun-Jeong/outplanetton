@@ -2,50 +2,27 @@ package com.example.sns.storage;
 
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 
-import com.example.sns.entity.User;
 import com.example.sns.repository.PostRepository;
-import com.example.sns.support.S3TestContainer;
 import com.example.sns.support.TestImages;
-import com.example.sns.support.TestUsers;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
 import java.util.zip.CRC32;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 /** 업로드한 사진을 다시 인코딩해 저장하는지, 저장된 사진을 받아 디코딩해서 본다 */
-@SpringBootTest
-@AutoConfigureMockMvc
-@ContextConfiguration(initializers = S3TestContainer.class)
-@Transactional
-class ImageReencodeTest {
+class ImageReencodeTest extends ImageStorageTestSupport {
 
-    @Autowired MockMvc mockMvc;
-    @Autowired TestUsers testUsers;
     @Autowired PostRepository postRepository;
-
-    private User user;
-
-    @BeforeEach
-    void setUp() {
-        user = testUsers.create("reencode");
-    }
 
     @Test
     @DisplayName("GPS가 든 JPEG를 올리면 저장된 사진에 EXIF가 없다")
@@ -180,38 +157,8 @@ class ImageReencodeTest {
         return image;
     }
 
-    private static void assertSize(BufferedImage image, int width, int height) {
-        assertThat(image.getWidth()).isEqualTo(width);
-        assertThat(image.getHeight()).isEqualTo(height);
-    }
-
     private static String thumbnail(String url) {
         assertThat(url).endsWith("_1600");
         return url.substring(0, url.length() - "_1600".length()) + "_640";
-    }
-
-    private MockHttpServletResponse upload(byte[] bytes) throws Exception {
-        return mockMvc.perform(multipart("/api/posts")
-                        .file(new MockMultipartFile("image", "a", "image/png", bytes))
-                        .param("content", "사진 글")
-                        .cookie(testUsers.cookie(user)))
-                .andReturn().getResponse();
-    }
-
-    private String uploadPost(byte[] bytes) throws Exception {
-        MockHttpServletResponse response = upload(bytes);
-        assertThat(response.getStatus()).isEqualTo(200);
-        return new ObjectMapper().readTree(response.getContentAsString()).get("imageUrl").asText();
-    }
-
-    private BufferedImage image(String url) throws Exception {
-        return TestImages.decode(download(url).getContentAsByteArray());
-    }
-
-    private MockHttpServletResponse download(String url) throws Exception {
-        MockHttpServletResponse response = mockMvc.perform(get(url.substring("http://img.test".length())))
-                .andReturn().getResponse();
-        assertThat(response.getStatus()).isEqualTo(200);
-        return response;
     }
 }

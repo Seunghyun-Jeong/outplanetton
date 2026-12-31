@@ -62,7 +62,7 @@ public class ReportService {
         }
 
         User reporter = userRepository.findById(reporterId)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+                .orElseThrow(UserRepository::notFound);
         Report report = new Report();
         report.setReporter(reporter);
         report.setTargetUser(target);

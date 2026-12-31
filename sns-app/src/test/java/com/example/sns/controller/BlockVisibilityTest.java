@@ -10,11 +10,9 @@ import com.example.messages.notification.NotificationItem;
 import com.example.messages.notification.NotificationType;
 import com.example.sns.client.NotificationClient;
 import com.example.sns.entity.Comment;
-import com.example.sns.entity.Follow;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.CommentRepository;
-import com.example.sns.repository.FollowRepository;
 import com.example.sns.service.HashtagService;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
@@ -65,9 +63,6 @@ class BlockVisibilityTest {
 
     @Autowired
     private CommentRepository commentRepository;
-
-    @Autowired
-    private FollowRepository followRepository;
 
     @Autowired
     private HashtagService hashtagService;
@@ -233,10 +228,10 @@ class BlockVisibilityTest {
     @Test
     @DisplayName("아이디 검색, 팔로워와 팔로잉 목록에서 서로를 뺀다")
     void 검색과_팔로우_목록() throws Exception {
-        follow(blocker, third);
-        follow(blocked, third);
-        follow(third, blocker);
-        follow(third, blocked);
+        testUsers.follow(blocker, third);
+        testUsers.follow(blocked, third);
+        testUsers.follow(third, blocker);
+        testUsers.follow(third, blocked);
         block(blocker, blocked);
 
         assertThat(usernames("/api/search?q=vblock", blocker)).containsExactly("vblocker");
@@ -255,8 +250,8 @@ class BlockVisibilityTest {
     @Test
     @DisplayName("나를 차단한 사람의 팔로우 정보와 목록은 0과 빈 목록이다")
     void 차단한_사람의_팔로우_정보() throws Exception {
-        follow(third, blocker);
-        follow(blocker, third);
+        testUsers.follow(third, blocker);
+        testUsers.follow(blocker, third);
         block(blocker, blocked);
         String base = "/api/users/" + blocker.getId();
 
@@ -353,13 +348,6 @@ class BlockVisibilityTest {
         c.setParent(parent);
         c.setCreatedAt(LocalDateTime.now());
         return commentRepository.save(c);
-    }
-
-    private void follow(User follower, User following) {
-        Follow follow = new Follow();
-        follow.setFollower(follower);
-        follow.setFollowing(following);
-        followRepository.save(follow);
     }
 
     private void block(User from, User to) throws Exception {

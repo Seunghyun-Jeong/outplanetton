@@ -244,8 +244,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @Query("SELECT p FROM Post p JOIN FETCH p.author WHERE p.id = :postId")
     Optional<Post> findByIdWithAuthor(@Param("postId") Long postId);
 
-    /** 프로필 피드 (작성자 fetch join) */
+    /** 관리자가 보는 "그 회원이 쓴 글" 화면 (작성자 fetch join) */
     @Query("SELECT p FROM Post p JOIN FETCH p.author a "
-            + "WHERE a.id = :userId ORDER BY p.createdAt DESC")
+            + "WHERE a.id = :userId " + NEWEST_FIRST)
     List<Post> findByAuthorIdWithAuthor(@Param("userId") Long userId);
 }

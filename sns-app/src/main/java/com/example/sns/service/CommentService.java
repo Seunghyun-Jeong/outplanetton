@@ -42,9 +42,8 @@ public class CommentService {
     @Transactional
     public Long addComment(Long postId, CommentDto dto, String username) {
         User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
-        Post post = postRepository.findById(postId)
-                .orElseThrow(PostRepository::notFound);
+                .orElseThrow(UserRepository::notFound);
+        Post post = postRepository.require(postId);
         userBlockService.requireVisible(user.getId(), post);
 
         Comment parent = resolveParent(dto.getParentId(), post, user.getId());
@@ -123,7 +122,7 @@ public class CommentService {
 
     public void updateComment(Long commentId, CommentUpdateRequest request, String username) {
         Comment comment = commentRepository.findById(commentId)
-                .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
+                .orElseThrow(CommentRepository::notFound);
 
         if (!comment.getAuthor().getUsername().equals(username)) {
             throw new ForbiddenException("본인이 작성한 댓글만 수정할 수 있습니다.");
@@ -141,7 +140,7 @@ public class CommentService {
     @Transactional
     public void deleteComment(Long commentId, String username, String role) {
         Comment comment = commentRepository.findById(commentId)
-                .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
+                .orElseThrow(CommentRepository::notFound);
 
         if (!comment.getAuthor().getUsername().equals(username) && !"ADMIN".equals(role)) {
             throw new ForbiddenException("댓글 삭제 권한이 없습니다.");

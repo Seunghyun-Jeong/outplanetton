@@ -5,10 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.example.sns.dto.FeedPageDto;
 import com.example.sns.dto.FeedQuery;
 import com.example.sns.dto.PostSummaryDto;
-import com.example.sns.entity.Follow;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
-import com.example.sns.repository.FollowRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
@@ -51,9 +49,6 @@ class RecommendedFeedTest {
 
     @Autowired
     private HashtagService hashtagService;
-
-    @Autowired
-    private FollowRepository followRepository;
 
     @Autowired
     private PostRepository postRepository;
@@ -134,7 +129,7 @@ class RecommendedFeedTest {
         User followed = testUsers.create("followed");
         User suspended = testUsers.create("suspended");
         suspended.setSuspendedUntil(now.plusDays(1));
-        follow(me, followed);
+        testUsers.follow(me, followed);
         Post liked = tagged(writer, "#cat liked");
         Post mine = tagged(me, "#cat mine");
         Post byFollowed = tagged(followed, "#cat followed");
@@ -325,13 +320,6 @@ class RecommendedFeedTest {
 
     private List<Long> ids(FeedPageDto page) {
         return page.getPosts().stream().map(PostSummaryDto::getId).toList();
-    }
-
-    private void follow(User follower, User following) {
-        Follow follow = new Follow();
-        follow.setFollower(follower);
-        follow.setFollowing(following);
-        followRepository.save(follow);
     }
 
     private void flushAndClear() {

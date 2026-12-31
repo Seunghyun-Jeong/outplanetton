@@ -28,7 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Outbox에 쌓인 이벤트를 id 순으로 꺼내 행에 적힌 토픽으로 Kafka에 보낸다. 반영은 알림 앱의 NotificationEventConsumer와
- * DM의 DmMemberEventConsumer가 한다.
+ * DM의 DmMemberEventConsumer, DmBlockEventConsumer가 한다.
  * "처리됨"은 Kafka가 받았다고 답했다는 뜻이다(acks=all이라 복제본까지 적힌 뒤).
  *
  * 한 배치를 먼저 모두 보내 놓고 응답을 한꺼번에 기다린다. 행마다 응답을 기다리면 배치 하나에

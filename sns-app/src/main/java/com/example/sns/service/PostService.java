@@ -19,7 +19,6 @@ import com.example.sns.exception.RecommendStoreUnavailableException;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationEvent.DeletedTarget;
 import com.example.messages.web.ForbiddenException;
-import com.example.messages.web.NotFoundException;
 import com.example.messages.web.PhotoUrls;
 import com.example.sns.repository.CommentLikeRepository;
 import com.example.sns.repository.CommentRepository;
@@ -118,7 +117,7 @@ public class PostService {
 
         return transactionTemplate.execute(status -> {
             User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+                    .orElseThrow(UserRepository::notFound);
 
             Post post = new Post();
             post.setContent(text);
@@ -420,7 +419,7 @@ public class PostService {
         Comment comment = commentRepository.findById(commentId)
                 .filter(c -> c.getPost().getId().equals(postId)
                         && !userBlockService.hidesComment(currentUserId, c))
-                .orElseThrow(() -> new NotFoundException("댓글을 찾을 수 없습니다."));
+                .orElseThrow(CommentRepository::notFound);
         return toCommentDtos(List.of(comment), currentUserId).get(0);
     }
 
@@ -524,8 +523,7 @@ public class PostService {
 
     @Transactional
     public void deletePost(Long postId, String username, String role) {
-        Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new NotFoundException("게시글을 찾을 수 없습니다."));
+        Post post = postRepository.require(postId);
 
         if (!post.getAuthor().getUsername().equals(username) && !"ADMIN".equals(role)) {
             throw new ForbiddenException("게시글 삭제 권한이 없습니다.");
@@ -539,8 +537,7 @@ public class PostService {
 
     @Transactional
     public void updatePost(Long postId, PostUpdateRequest request, String username) {
-        Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new NotFoundException("게시글을 찾을 수 없습니다."));
+        Post post = postRepository.require(postId);
 
         if (!post.getAuthor().getUsername().equals(username)) {
             throw new ForbiddenException("게시글 수정 권한이 없습니다.");

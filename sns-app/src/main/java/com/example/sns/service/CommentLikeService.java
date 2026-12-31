@@ -2,7 +2,6 @@ package com.example.sns.service;
 
 import com.example.sns.entity.Comment;
 import com.example.sns.entity.User;
-import com.example.messages.web.NotFoundException;
 import com.example.sns.repository.CommentLikeRepository;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.repository.UserRepository;
@@ -24,7 +23,7 @@ public class CommentLikeService {
         User user = userRepository.lockByUsername(username);
         Comment comment = findComment(commentId);
         if (userBlockService.hidesComment(user.getId(), comment)) {
-            throw commentNotFound();
+            throw CommentRepository.notFound();
         }
         commentLikeRepository.insertIgnore(user.getId(), comment.getId(), LocalDateTime.now());
     }
@@ -49,21 +48,17 @@ public class CommentLikeService {
     private Comment findActiveComment(Long commentId) {
         Comment comment = findComment(commentId);
         if (userBlockService.hidesComment(null, comment)) {
-            throw commentNotFound();
+            throw CommentRepository.notFound();
         }
         return comment;
     }
 
     private User findUser(String username) {
         return userRepository.findByUsername(username)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+                .orElseThrow(UserRepository::notFound);
     }
 
     private Comment findComment(Long commentId) {
-        return commentRepository.findById(commentId).orElseThrow(this::commentNotFound);
-    }
-
-    private NotFoundException commentNotFound() {
-        return new NotFoundException("댓글을 찾을 수 없습니다.");
+        return commentRepository.findById(commentId).orElseThrow(CommentRepository::notFound);
     }
 }

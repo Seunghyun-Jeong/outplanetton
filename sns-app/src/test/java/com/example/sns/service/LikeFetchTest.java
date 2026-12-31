@@ -9,7 +9,6 @@ import com.example.sns.entity.PostLike;
 import com.example.sns.entity.User;
 import com.example.sns.repository.CommentLikeRepository;
 import com.example.sns.repository.CommentRepository;
-import com.example.sns.repository.PostLikeRepository;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -42,9 +41,6 @@ class LikeFetchTest {
     private CommentRepository commentRepository;
 
     @Autowired
-    private PostLikeRepository postLikeRepository;
-
-    @Autowired
     private CommentLikeRepository commentLikeRepository;
 
     @Autowired
@@ -73,10 +69,7 @@ class LikeFetchTest {
 
         for (int i = 0; i < LIKES; i++) {
             User liker = testUsers.create("liker" + i);
-            PostLike postLike = new PostLike();
-            postLike.setPost(post);
-            postLike.setUser(liker);
-            postLikeRepository.save(postLike);
+            testPosts.like(liker, post, LocalDateTime.now());
             CommentLike commentLike = new CommentLike();
             commentLike.setComment(comment);
             commentLike.setUser(liker);

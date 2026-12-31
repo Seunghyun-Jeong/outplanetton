@@ -24,7 +24,7 @@ public record PushMessage(Long userId, Kind kind, JsonNode content, LocalDateTim
         NOTIFICATION_BADGE,
         CHAT_BADGE,
         CONTENT,
-        /** 받는 사람의 소켓을 모두 닫는다. 비밀번호를 바꿨을 때 */
+        /** 받는 사람의 소켓을 모두 닫는다. 비밀번호를 바꾸거나 탈퇴를 요청했을 때 */
         CLOSE_SOCKETS
     }
 

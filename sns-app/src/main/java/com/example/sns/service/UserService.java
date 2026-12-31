@@ -7,7 +7,6 @@ import com.example.sns.entity.User.Role;
 import com.example.sns.entity.User;
 import com.example.messages.member.MemberEvent;
 import com.example.messages.push.PushPublisher;
-import com.example.messages.web.NotFoundException;
 import com.example.messages.web.PhotoUrls;
 import com.example.sns.exception.DuplicateUsernameException;
 import com.example.sns.repository.UserRepository;
@@ -94,7 +93,7 @@ public class UserService {
         String encoded = passwordEncoder.encode(newPassword);
         return transactionTemplate.execute(status -> {
             User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+                    .orElseThrow(UserRepository::notFound);
             // 확인한 뒤 그사이 다른 요청이 바꿨으면, 확인한 비밀번호는 이미 현재 비밀번호가 아니다
             if (!user.getPassword().equals(verifiedHash)) {
                 throw new OptimisticLockingFailureException("password changed by another request");
@@ -135,13 +134,13 @@ public class UserService {
     /** 삭제 작업과 겹치지 않게 회원 행을 잠그고 읽는다 */
     private User lock(Long userId) {
         return userRepository.findByIdForUpdate(userId)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+                .orElseThrow(UserRepository::notFound);
     }
 
     @Transactional
     public void suspendUser(Long userId, String duration) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+                .orElseThrow(UserRepository::notFound);
 
         if (user.getRole() == User.Role.ADMIN) {
             throw new IllegalArgumentException("관리자는 정지할 수 없습니다.");
@@ -175,7 +174,7 @@ public class UserService {
     }
 
     private UserProfileDto toProfile(Optional<User> found) {
-        User user = found.orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+        User user = found.orElseThrow(UserRepository::notFound);
         return new UserProfileDto(
                 user.getUsername(),
                 photoUrls.of(user.getProfileImageUrl()),
@@ -199,7 +198,7 @@ public class UserService {
     @Transactional
     public void unsuspendUser(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+                .orElseThrow(UserRepository::notFound);
 
         user.setSuspendedUntil(null);
         publishState(user);
@@ -214,7 +213,7 @@ public class UserService {
         String url = fileStorageService.storeProfileImage(file, "profile_" + userId);
         transactionTemplate.executeWithoutResult(status -> {
             User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+                    .orElseThrow(UserRepository::notFound);
             // DB에는 지금 주소만 남아, 여기서 적지 않으면 옛 파일은 탈퇴 때도 찾을 수 없다
             photoDeletionService.schedule(user.getProfileImageUrl());
             user.setProfileImageUrl(url);
@@ -232,7 +231,7 @@ public class UserService {
             }
 
             User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+                    .orElseThrow(UserRepository::notFound);
 
             user.updateUsername(newUsername);
             publishState(user);

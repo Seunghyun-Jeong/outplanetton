@@ -18,6 +18,7 @@ import com.example.sns.repository.UserRepository;
 import com.example.sns.service.ReportService;
 import com.example.sns.support.TestUsers;
 import jakarta.servlet.http.Cookie;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -304,5 +305,56 @@ class ReportApiTest {
                 .andExpect(status().isOk());
 
         assertThat(reportRepository.countByStatus(Report.Status.PENDING)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("신고 시각이 같으면 상세 화면은 id가 큰 신고가 먼저다")
+    void 같은_시각의_신고는_id_역순() {
+        User second = testUsers.create("reporter2", User.Role.USER);
+        LocalDateTime sameTime = LocalDateTime.now();
+        Report older = saveReport(reporter, target, sameTime);
+        Report newer = saveReport(second, target, sameTime);
+
+        assertThat(reportService.getReportsAgainst(target.getId()))
+                .extracting(ReportDetailDto::getId)
+                .containsExactly(newer.getId(), older.getId());
+    }
+
+    @Test
+    @DisplayName("건수와 신고 시각이 같으면 대기 목록은 id가 큰 회원이 먼저다")
+    void 대기_목록의_같은_시각은_회원_id_역순() {
+        User other = testUsers.create("target2", User.Role.USER);
+        LocalDateTime sameTime = LocalDateTime.now();
+        saveReport(reporter, target, sameTime);
+        saveReport(reporter, other, sameTime);
+
+        assertThat(reportService.getPendingGroups())
+                .extracting(ReportGroupDto::getTargetUserId)
+                .containsExactly(other.getId(), target.getId());
+    }
+
+    @Test
+    @DisplayName("처리 시각이 같으면 처리 완료 목록은 id가 큰 회원이 먼저다")
+    void 완료_목록의_같은_시각은_회원_id_역순() {
+        User other = testUsers.create("target2", User.Role.USER);
+        LocalDateTime sameTime = LocalDateTime.now();
+        for (User each : List.of(target, other)) {
+            Report report = saveReport(reporter, each, sameTime);
+            report.reject();
+            report.setHandledAt(sameTime);
+        }
+
+        assertThat(reportService.getHandledGroups())
+                .extracting(ReportGroupDto::getTargetUserId)
+                .containsExactly(other.getId(), target.getId());
+    }
+
+    private Report saveReport(User from, User to, LocalDateTime createdAt) {
+        Report report = new Report();
+        report.setReporter(from);
+        report.setTargetUser(to);
+        report.setReason(Report.Reason.SPAM);
+        report.setCreatedAt(createdAt);
+        return reportRepository.save(report);
     }
 }

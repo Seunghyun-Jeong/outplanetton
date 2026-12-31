@@ -1,5 +1,6 @@
 package com.example.sns.repository;
 
+import com.example.messages.web.NotFoundException;
 import com.example.sns.dto.AdminCommentDto;
 import com.example.sns.entity.Comment;
 import java.time.LocalDateTime;
@@ -12,6 +13,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CommentRepository extends JpaRepository<Comment, Long> {
+    /** 없는 댓글의 404. 가려진 댓글도 같은 응답이어야 해서 한 곳에 둔다 */
+    static NotFoundException notFound() {
+        return new NotFoundException("댓글을 찾을 수 없습니다.");
+    }
+
     /*
      * 게시글 상세의 댓글은 묶음 단위로 끊어 읽는다.
      * 작성자는 댓글마다 따로 읽지 않도록 함께 가져오고(fetch join), 다음 묶음은 페이지 번호가 아니라

@@ -2,7 +2,6 @@ package com.example.sns.service;
 
 import com.example.messages.block.BlockEvent;
 import com.example.messages.notification.NotificationEvent;
-import com.example.messages.web.NotFoundException;
 import com.example.messages.web.PhotoUrls;
 import com.example.sns.dto.FollowPageDto;
 import com.example.sns.entity.Comment;
@@ -47,7 +46,7 @@ public class UserBlockService {
         requireOther(blockerId, targetId);
         User target = userRepository.lockActorAndTarget(blockerId, targetId)
                 .filter(found -> !found.isWithdrawalPending())
-                .orElseThrow(this::userNotFound);
+                .orElseThrow(UserRepository::notFound);
         // 관리자를 차단할 수 있으면 신고된 글을 관리자가 못 보게 만들 수 있다
         if (target.getRole() == User.Role.ADMIN) {
             throw new IllegalArgumentException("관리자는 차단할 수 없습니다.");
@@ -69,7 +68,7 @@ public class UserBlockService {
         requireOther(blockerId, targetId);
         userRepository.lockActor(blockerId);
         if (userRepository.findActiveById(targetId).isEmpty()) {
-            throw userNotFound();
+            throw UserRepository.notFound();
         }
         if (userBlockRepository.deleteByBlockerIdAndBlockedId(blockerId, targetId) == 1) {
             eventPublisher.publishEvent(BlockEvent.unblock(blockerId, targetId, nextVersion(blockerId)));
@@ -168,9 +167,5 @@ public class UserBlockService {
         if (blockerId.equals(targetId)) {
             throw new IllegalArgumentException("자기 자신은 차단할 수 없습니다.");
         }
-    }
-
-    private NotFoundException userNotFound() {
-        return new NotFoundException("유저를 찾을 수 없습니다.");
     }
 }

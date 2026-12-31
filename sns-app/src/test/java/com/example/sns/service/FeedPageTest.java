@@ -5,9 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.example.sns.dto.FeedPageDto;
 import com.example.sns.dto.FeedQuery;
 import com.example.sns.dto.PostSummaryDto;
-import com.example.sns.entity.Follow;
 import com.example.sns.entity.User;
-import com.example.sns.repository.FollowRepository;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -44,9 +42,6 @@ class FeedPageTest {
 
     @Autowired
     private HashtagService hashtagService;
-
-    @Autowired
-    private FollowRepository followRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -115,7 +110,7 @@ class FeedPageTest {
         User me = testUsers.create("me");
         User followed = testUsers.create("followed");
         User stranger = testUsers.create("stranger");
-        follow(me, followed);
+        testUsers.follow(me, followed);
         LocalDateTime now = LocalDateTime.now();
         testPosts.create(me, "mine", now);
         testPosts.create(followed, "followed", now.plusSeconds(1));
@@ -163,7 +158,7 @@ class FeedPageTest {
         User me = testUsers.create("m" + n);
         for (int i = 0; i < n; i++) {
             User other = testUsers.create("o" + n + "_" + i);
-            follow(me, other);
+            testUsers.follow(me, other);
             testPosts.create(other);
         }
         flushAndClear();
@@ -188,13 +183,6 @@ class FeedPageTest {
 
     private List<Long> ids(FeedPageDto page) {
         return page.getPosts().stream().map(PostSummaryDto::getId).toList();
-    }
-
-    private void follow(User follower, User following) {
-        Follow follow = new Follow();
-        follow.setFollower(follower);
-        follow.setFollowing(following);
-        followRepository.save(follow);
     }
 
     private void flushAndClear() {

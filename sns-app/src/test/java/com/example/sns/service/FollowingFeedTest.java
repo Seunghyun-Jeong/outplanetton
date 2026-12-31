@@ -5,10 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.example.sns.dto.FeedPageDto;
 import com.example.sns.dto.FeedQuery;
 import com.example.sns.dto.PostSummaryDto;
-import com.example.sns.entity.Follow;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
-import com.example.sns.repository.FollowRepository;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -39,9 +37,6 @@ class FollowingFeedTest {
     private PostService postService;
 
     @Autowired
-    private FollowRepository followRepository;
-
-    @Autowired
     private EntityManager entityManager;
 
     @Autowired
@@ -67,7 +62,7 @@ class FollowingFeedTest {
     @Test
     @DisplayName("내 글과 팔로우한 사람의 글은 최신순으로 섞이고, 작성 시각이 같아도 페이지를 넘길 때 빠지거나 겹치지 않는다")
     void 섞인_글을_끝까지_넘긴다() {
-        follow(me, friend);
+        testUsers.follow(me, friend);
         List<Post> written = new ArrayList<>();
         for (int i = 0; i < 25; i++) {
             // 4개씩 같은 시각이라 페이지 경계와 두 작성자에 걸친다
@@ -110,7 +105,7 @@ class FollowingFeedTest {
     @Test
     @DisplayName("글이 정확히 한 페이지면 다음 페이지가 없다")
     void 딱_한_페이지() {
-        follow(me, friend);
+        testUsers.follow(me, friend);
         for (int i = 0; i < 10; i++) {
             testPosts.create(i % 2 == 0 ? me : friend, "p" + i, base.plusMinutes(i));
         }
@@ -127,8 +122,8 @@ class FollowingFeedTest {
     void 정지된_작성자가_섞여_있다() {
         User banned = testUsers.create("banned");
         banned.setSuspendedUntil(LocalDateTime.now().plusDays(1));
-        follow(me, friend);
-        follow(me, banned);
+        testUsers.follow(me, friend);
+        testUsers.follow(me, banned);
         List<Post> visible = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
             visible.add(testPosts.create(i % 2 == 0 ? me : friend, "p" + i, base.plusMinutes(i)));
@@ -159,7 +154,7 @@ class FollowingFeedTest {
         User viewer = testUsers.create("v" + n);
         for (int i = 0; i < n; i++) {
             User followed = testUsers.create("a" + n + "_" + i);
-            follow(viewer, followed);
+            testUsers.follow(viewer, followed);
             testPosts.create(followed);
             testPosts.create(viewer);
         }
@@ -210,13 +205,6 @@ class FollowingFeedTest {
 
     private List<Long> ids(FeedPageDto page) {
         return page.getPosts().stream().map(PostSummaryDto::getId).toList();
-    }
-
-    private void follow(User follower, User following) {
-        Follow follow = new Follow();
-        follow.setFollower(follower);
-        follow.setFollowing(following);
-        followRepository.save(follow);
     }
 
     private void flushAndClear() {

@@ -3,16 +3,12 @@ package com.example.sns.storage;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 
-import com.example.sns.entity.User;
 import com.example.sns.exception.ImageBusyException;
 import com.example.sns.service.FileStorageService;
 import com.example.sns.service.ImageReencoder;
-import com.example.sns.support.S3TestContainer;
 import com.example.sns.support.TestImages;
-import com.example.sns.support.TestUsers;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.awt.color.ColorSpace;
@@ -38,37 +34,18 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 /** 형식마다 다른 처리(색, WebP, 움직이는 GIF)와 동시 처리 상한 */
-@SpringBootTest
-@AutoConfigureMockMvc
-@ContextConfiguration(initializers = S3TestContainer.class)
-@Transactional
-class ImageFormatTest {
+class ImageFormatTest extends ImageStorageTestSupport {
 
-    @Autowired MockMvc mockMvc;
-    @Autowired TestUsers testUsers;
     @Autowired ImageReencoder reencoder;
     @Autowired FileStorageService fileStorageService;
-
-    private User user;
-
-    @BeforeEach
-    void setUp() {
-        user = testUsers.create("imgformat");
-    }
 
     @Test
     @DisplayName("Display P3 프로파일이 붙은 JPEG와 PNG는 sRGB로 바꿔 저장한다")
@@ -460,39 +437,9 @@ class ImageFormatTest {
         }
     }
 
-    private static void assertSize(BufferedImage image, int width, int height) {
-        assertThat(image.getWidth()).isEqualTo(width);
-        assertThat(image.getHeight()).isEqualTo(height);
-    }
-
     private static void assertRed(int rgb) {
         Color color = new Color(rgb);
         assertThat(color.getRed()).isGreaterThan(200);
         assertThat(color.getBlue()).isLessThan(60);
-    }
-
-    private MockHttpServletResponse upload(byte[] bytes) throws Exception {
-        return mockMvc.perform(multipart("/api/posts")
-                        .file(new MockMultipartFile("image", "a", "image/png", bytes))
-                        .param("content", "사진 글")
-                        .cookie(testUsers.cookie(user)))
-                .andReturn().getResponse();
-    }
-
-    private String uploadPost(byte[] bytes) throws Exception {
-        MockHttpServletResponse response = upload(bytes);
-        assertThat(response.getStatus()).as(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo(200);
-        return new ObjectMapper().readTree(response.getContentAsString()).get("imageUrl").asText();
-    }
-
-    private BufferedImage image(String url) throws Exception {
-        return TestImages.decode(download(url).getContentAsByteArray());
-    }
-
-    private MockHttpServletResponse download(String url) throws Exception {
-        MockHttpServletResponse response = mockMvc.perform(get(url.substring("http://img.test".length())))
-                .andReturn().getResponse();
-        assertThat(response.getStatus()).isEqualTo(200);
-        return response;
     }
 }

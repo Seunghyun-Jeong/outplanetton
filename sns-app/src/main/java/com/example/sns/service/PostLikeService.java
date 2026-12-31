@@ -4,7 +4,6 @@ import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationType;
-import com.example.messages.web.NotFoundException;
 import com.example.sns.repository.PostLikeRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
@@ -69,6 +68,6 @@ public class PostLikeService {
 
     private User findUser(String username) {
         return userRepository.findByUsername(username)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+                .orElseThrow(UserRepository::notFound);
     }
 }

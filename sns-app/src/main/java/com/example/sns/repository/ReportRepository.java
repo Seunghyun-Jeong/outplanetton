@@ -25,7 +25,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
            "FROM Report r JOIN r.targetUser u " +
            "WHERE r.status = :status " +
            "GROUP BY u.id, u.username, u.profileImageUrl, u.suspendedUntil " +
-           "ORDER BY COUNT(r) DESC, MAX(r.createdAt) DESC")
+           "ORDER BY COUNT(r) DESC, MAX(r.createdAt) DESC, u.id DESC")
     List<ReportGroupDto> findGroupsByStatus(@Param("status") Report.Status status);
 
     /**
@@ -41,14 +41,14 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
            "FROM Report r JOIN r.targetUser u " +
            "WHERE r.status <> :pending " +
            "GROUP BY u.id, u.username, u.profileImageUrl, u.suspendedUntil " +
-           "ORDER BY MAX(r.handledAt) DESC")
+           "ORDER BY MAX(r.handledAt) DESC, u.id DESC")
     List<ReportGroupDto> findHandledGroups(@Param("pending") Report.Status pending,
                                            @Param("resolved") Report.Status resolved,
                                            @Param("rejected") Report.Status rejected);
 
     /** 한 유저가 받은 신고 전체 (처리된 것도 포함 — 반복 신고 대상인지 보려면 이력이 필요하다) */
     @Query("SELECT r FROM Report r JOIN FETCH r.reporter " +
-           "WHERE r.targetUser.id = :targetUserId ORDER BY r.createdAt DESC")
+           "WHERE r.targetUser.id = :targetUserId ORDER BY r.createdAt DESC, r.id DESC")
     List<Report> findByTargetWithReporter(@Param("targetUserId") Long targetUserId);
 
     List<Report> findByTargetUserIdAndStatus(Long targetUserId, Report.Status status);

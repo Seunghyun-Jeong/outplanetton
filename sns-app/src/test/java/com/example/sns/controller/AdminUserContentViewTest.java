@@ -70,6 +70,24 @@ class AdminUserContentViewTest {
                 .contains("2026/11/19 09:05");
     }
 
+    @Test
+    @DisplayName("작성 시각이 같은 글은 id가 큰 것이 먼저 나온다")
+    void 같은_시각의_글은_id_역순() throws Exception {
+        User admin = testUsers.create("admin1", User.Role.ADMIN);
+        User target = testUsers.create("target1");
+        Post first = savePost(target, null);
+        first.setContent("먼저 저장한 글");
+        Post second = savePost(target, null);
+        second.setContent("나중에 저장한 글");
+
+        String html = mockMvc.perform(get("/admin/users/{id}/content", target.getId())
+                        .cookie(testUsers.cookie(admin)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(html).containsSubsequence("나중에 저장한 글", "먼저 저장한 글");
+    }
+
     private Post savePost(User author, LocalDateTime updatedAt) {
         Post post = new Post();
         post.setContent("게시글");

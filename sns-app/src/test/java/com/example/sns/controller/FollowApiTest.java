@@ -13,9 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationType;
-import com.example.sns.entity.Follow;
 import com.example.sns.entity.User;
-import com.example.sns.repository.FollowRepository;
 import com.example.sns.support.TestUsers;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
@@ -46,9 +44,6 @@ class FollowApiTest {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private FollowRepository followRepository;
 
     @Autowired
     private TestUsers testUsers;
@@ -146,11 +141,7 @@ class FollowApiTest {
     void 팔로워_목록을_이어서_받는다() throws Exception {
         LocalDateTime base = LocalDateTime.now();
         for (int i = 0; i < 21; i++) {
-            Follow follow = new Follow();
-            follow.setFollower(testUsers.create("fan" + i));
-            follow.setFollowing(other);
-            follow.setFollowedAt(base.plusSeconds(i));
-            followRepository.save(follow);
+            testUsers.follow(testUsers.create("fan" + i), other, base.plusSeconds(i));
         }
 
         String first = mockMvc.perform(get("/api/users/{id}/followers", other.getId()))

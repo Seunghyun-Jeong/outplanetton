@@ -3,10 +3,8 @@ package com.example.sns.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.sns.dto.FeedQuery;
-import com.example.sns.entity.Follow;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
-import com.example.sns.repository.FollowRepository;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -35,9 +33,6 @@ class NewPostCheckTest {
     private HashtagService hashtagService;
 
     @Autowired
-    private FollowRepository followRepository;
-
-    @Autowired
     private EntityManager entityManager;
 
     @Autowired
@@ -56,10 +51,7 @@ class NewPostCheckTest {
         me = testUsers.create("me");
         followed = testUsers.create("followed");
         stranger = testUsers.create("stranger");
-        Follow follow = new Follow();
-        follow.setFollower(me);
-        follow.setFollowing(followed);
-        followRepository.save(follow);
+        testUsers.follow(me, followed);
 
         top = testPosts.create(followed, "#spring 맨 위", LocalDateTime.now().minusMinutes(1));
         hashtagService.syncTags(top);

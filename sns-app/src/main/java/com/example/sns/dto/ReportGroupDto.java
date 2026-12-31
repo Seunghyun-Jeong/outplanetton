@@ -1,5 +1,6 @@
 package com.example.sns.dto;
 
+import com.example.messages.member.MemberEvent;
 import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.With;
@@ -49,6 +50,6 @@ public class ReportGroupDto {
     }
 
     public boolean isSuspended() {
-        return suspendedUntil != null && suspendedUntil.isAfter(LocalDateTime.now());
+        return MemberEvent.isSuspensionActive(suspendedUntil);
     }
 }

@@ -18,6 +18,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<User, Long> {
+    /**
+     * 없는 회원의 404. require(id)를 두지 않는 것은, findById를 감싼 메서드가 있으면 다른 회원을 찾는 코드가
+     * findActiveById 대신 그것을 써서 탈퇴 유예 중인 회원이 보일 수 있어서다
+     */
+    static NotFoundException notFound() {
+        return new NotFoundException("유저를 찾을 수 없습니다.");
+    }
+
     boolean existsByUsername(String username);
     Optional<User> findByUsername(String username);
 
@@ -53,8 +61,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** 좋아요, 저장과 그 취소의 회원 행 잠금. 트랜잭션의 첫 쿼리여야 한다 */
     default User lockByUsername(String username) {
-        return findByUsernameForUpdate(username)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+        return findByUsernameForUpdate(username).orElseThrow(UserRepository::notFound);
     }
 
     /** 팔로우, 차단, 탈퇴의 회원 행 잠금(FOR UPDATE). 두 회원을 잠그는 순서와 이유는 lockActorAndTarget */
@@ -88,7 +95,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** 내 회원 행만 배타 잠금. 상대 행을 바꾸지 않는 취소, 해제에서 같은 사람의 요청을 차례로 처리한다 */
     default void lockActor(Long actorId) {
-        findByIdForUpdate(actorId).orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+        findByIdForUpdate(actorId).orElseThrow(UserRepository::notFound);
     }
 
     /**

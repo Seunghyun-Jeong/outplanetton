@@ -270,7 +270,6 @@
     if (deleteBtn) {
       deleteBtn.onclick = async function () {
         const postId = this.getAttribute('data-post-id');
-        console.log("삭제 버튼 클릭됨, postId:", postId);
 
         if (!(await confirmDialog('정말로 삭제하시겠습니까?', { okText: '삭제', danger: true }))) return;
 

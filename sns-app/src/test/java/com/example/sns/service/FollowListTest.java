@@ -4,9 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.sns.dto.FollowPageDto;
 import com.example.sns.dto.FollowUserDto;
-import com.example.sns.entity.Follow;
 import com.example.sns.entity.User;
-import com.example.sns.repository.FollowRepository;
 import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -38,9 +36,6 @@ class FollowListTest {
 
     @Autowired
     private FollowService followService;
-
-    @Autowired
-    private FollowRepository followRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -81,7 +76,7 @@ class FollowListTest {
             } else {
                 visible.add(follower.getId());
             }
-            follow(follower, target, sameTime);
+            testUsers.follow(follower, target, sameTime);
         }
         flushAndClear();
 
@@ -106,8 +101,8 @@ class FollowListTest {
         LocalDateTime base = LocalDateTime.now();
         User older = testUsers.create("older");
         User newer = testUsers.create("newer");
-        follow(target, older, base);
-        follow(target, newer, base.plusSeconds(1));
+        testUsers.follow(target, older, base);
+        testUsers.follow(target, newer, base.plusSeconds(1));
         flushAndClear();
 
         FollowPageDto page = followService.getFollowingList(target.getId(), null, null, null);
@@ -119,7 +114,7 @@ class FollowListTest {
     private long countFollowerQueries(int n) {
         User user = testUsers.create("u" + n);
         for (int i = 0; i < n; i++) {
-            follow(testUsers.create("f" + n + "_" + i), user, LocalDateTime.now());
+            testUsers.follow(testUsers.create("f" + n + "_" + i), user, LocalDateTime.now());
         }
         flushAndClear();
 
@@ -127,14 +122,6 @@ class FollowListTest {
         statistics.clear();
         followService.getFollowers(user.getId(), null, null, null);
         return statistics.getPrepareStatementCount();
-    }
-
-    private void follow(User follower, User following, LocalDateTime followedAt) {
-        Follow follow = new Follow();
-        follow.setFollower(follower);
-        follow.setFollowing(following);
-        follow.setFollowedAt(followedAt);
-        followRepository.save(follow);
     }
 
     private void flushAndClear() {

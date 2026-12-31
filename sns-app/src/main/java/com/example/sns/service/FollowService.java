@@ -120,7 +120,7 @@ public class FollowService {
      */
     public boolean hidesFollows(Long userId, Long viewerId) {
         if (userRepository.findActiveById(userId).isEmpty()) {
-            throw new NotFoundException("유저를 찾을 수 없습니다.");
+            throw UserRepository.notFound();
         }
         return userBlockService.isBlocking(userId, viewerId);
     }
