@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -57,7 +58,12 @@ public class CommentService {
 
         commentRepository.save(comment);
 
+        // 댓글이 안 보이는 사람에게 알리면 알림 목록에서는 가려지고 배지만 오른다.
+        // 댓글 작성자뿐 아니라 글 작성자, 원 댓글 작성자와의 차단도 보며, 글 작성자에게 가는 알림도 같다.
         Set<User> mentioned = collectMentionTargets(comment, parent, user);
+        Set<Long> hidden = userBlockService.hiddenFrom(comment,
+                Stream.concat(mentioned.stream(), Stream.of(post.getAuthor())).map(User::getId).toList());
+        mentioned.removeIf(target -> hidden.contains(target.getId()));
         for (User target : mentioned) {
             eventPublisher.publishEvent(NotificationEvent.created(
                     target.getId(), user.getId(), NotificationType.MENTION, post.getId(), comment.getId()));
@@ -65,7 +71,7 @@ public class CommentService {
 
         // 게시글 작성자에게 알림 (어떤 댓글인지도 함께 남긴다).
         // 이미 멘션으로 알림을 받는 사람이면 같은 댓글로 두 번 알리지 않는다.
-        if (!mentioned.contains(post.getAuthor())) {
+        if (!mentioned.contains(post.getAuthor()) && !hidden.contains(post.getAuthor().getId())) {
             eventPublisher.publishEvent(NotificationEvent.created(
                     post.getAuthor().getId(), user.getId(), NotificationType.COMMENT, post.getId(), comment.getId()));
         }
@@ -101,7 +107,7 @@ public class CommentService {
      *
      * 본문에 적힌 @아이디뿐 아니라 답글의 부모 작성자도 넣는다. 본문만 보고 판단하면,
      * 자동으로 채워진 멘션을 지우고 답글을 남겼을 때 정작 답을 받은 사람이 모르게 된다.
-     * 자기 자신, 정지된 계정, 차단 관계인 사람은 제외한다.
+     * 자기 자신과 정지된 계정은 제외한다. 댓글이 안 보이는 사람은 부르는 쪽에서 뺀다.
      */
     private Set<User> collectMentionTargets(Comment comment, Comment parent, User author) {
         Set<User> targets = new LinkedHashSet<>();
@@ -112,8 +118,6 @@ public class CommentService {
         targets.addAll(mentionService.findMentionedUsers(comment.getContent()));
 
         targets.removeIf(target -> target.getId().equals(author.getId()) || target.isSuspended());
-        Set<Long> blocked = userBlockService.blockedAmong(author.getId(), targets.stream().map(User::getId).toList());
-        targets.removeIf(target -> blocked.contains(target.getId()));
         return targets;
     }
 

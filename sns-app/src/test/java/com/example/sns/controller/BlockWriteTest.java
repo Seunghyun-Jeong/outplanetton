@@ -1,6 +1,7 @@
 package com.example.sns.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -8,13 +9,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.messages.notification.NotificationEvent;
+import com.example.messages.notification.NotificationType;
 import com.example.sns.entity.Comment;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.CommentRepository;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.LocalDateTime;
+import java.util.List;
+import org.assertj.core.groups.Tuple;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +37,10 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 
 /** 차단 관계에서의 쓰기 요청. 차단당한 사실이 드러나지 않게 없는 대상과 같은 404로 답한다 */
-@SpringBootTest
+@SpringBootTest(properties = {
+        "spring.jpa.properties.hibernate.generate_statistics=true",
+        "logging.level.org.hibernate.engine.internal.StatisticalLoggingSessionEventListener=WARN"
+})
 @AutoConfigureMockMvc
 @Transactional
 @RecordApplicationEvents
@@ -49,6 +60,12 @@ class BlockWriteTest {
 
     @Autowired
     private ApplicationEvents events;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     private User blocker;
     private User blocked;
@@ -120,6 +137,93 @@ class BlockWriteTest {
                 .map(NotificationEvent::recipientId))
                 .contains(third.getId())
                 .doesNotContain(blocker.getId(), blocked.getId());
+    }
+
+    @Test
+    @DisplayName("글 작성자와 차단 관계면 제3자가 그 글에서 멘션해도 알림 이벤트를 만들지 않는다")
+    void 차단_상대_글의_멘션() throws Exception {
+        User other = testUsers.create("wother");
+        Post blockersPost = testPosts.create(blocker);
+        Post blockedsPost = testPosts.create(blocked);
+        block();
+
+        ok(third, write(blockersPost, "@wblocked @wother 안녕", null));
+        ok(third, write(blockedsPost, "@wblocker @wother 안녕", null));
+
+        assertThat(created(blockersPost)).containsExactlyInAnyOrder(
+                tuple(blocker.getId(), NotificationType.COMMENT), tuple(other.getId(), NotificationType.MENTION));
+        assertThat(created(blockedsPost)).containsExactlyInAnyOrder(
+                tuple(blocked.getId(), NotificationType.COMMENT), tuple(other.getId(), NotificationType.MENTION));
+    }
+
+    @Test
+    @DisplayName("차단 상대의 글에 남긴 내 예전 댓글에 답글이 달려도, 나와 글 작성자 모두에게 알림 이벤트를 만들지 않는다")
+    void 차단_상대_글의_답글() throws Exception {
+        User other = testUsers.create("wother");
+        Post blockersPost = testPosts.create(blocker);
+        Post blockedsPost = testPosts.create(blocked);
+        Comment onBlockers = comment(blockersPost, blocked, null);
+        Comment onBlockeds = comment(blockedsPost, blocker, null);
+        block();
+
+        ok(third, write(blockersPost, "@wother 답글", onBlockers.getId()));
+        ok(third, write(blockedsPost, "@wother 답글", onBlockeds.getId()));
+
+        assertThat(created(blockersPost)).containsExactly(tuple(other.getId(), NotificationType.MENTION));
+        assertThat(created(blockedsPost)).containsExactly(tuple(other.getId(), NotificationType.MENTION));
+    }
+
+    @Test
+    @DisplayName("원 댓글 작성자와 차단 관계면 그 밑의 답글에서 멘션돼도 알림 이벤트를 만들지 않는다")
+    void 차단_상대_댓글_밑의_멘션() throws Exception {
+        User writer = testUsers.create("wwriter");
+        Post underBlocker = testPosts.create(third);
+        Post underBlocked = testPosts.create(third);
+        Comment blockersRoot = comment(underBlocker, blocker, null);
+        Comment blockedsRoot = comment(underBlocked, blocked, null);
+        block();
+
+        ok(writer, write(underBlocker, "@wblocked 답글", blockersRoot.getId()));
+        ok(writer, write(underBlocked, "@wblocker 답글", blockedsRoot.getId()));
+
+        assertThat(created(underBlocker)).containsExactlyInAnyOrder(
+                tuple(blocker.getId(), NotificationType.MENTION), tuple(third.getId(), NotificationType.COMMENT));
+        assertThat(created(underBlocked)).containsExactlyInAnyOrder(
+                tuple(blocked.getId(), NotificationType.MENTION), tuple(third.getId(), NotificationType.COMMENT));
+    }
+
+    @Test
+    @DisplayName("멘션 대상이 늘어도 댓글 저장의 INSERT를 뺀 쿼리 수가 같다")
+    void 멘션_쿼리_수() throws Exception {
+        Post post = testPosts.create(blocker);
+        Comment root = comment(post, third, null);
+        User writer = testUsers.create("wwriter");
+        StringBuilder mentions = new StringBuilder();
+        for (int i = 0; i < 10; i++) {
+            mentions.append('@').append(testUsers.create("wq0" + i).getUsername()).append(' ');
+        }
+
+        long one = queriesExceptInserts(writer, write(post, "@wq00 답글", root.getId()));
+        long many = queriesExceptInserts(writer, write(post, mentions + "답글", root.getId()));
+
+        assertThat(many).isEqualTo(one);
+    }
+
+    /** 알림 대상마다 Outbox INSERT가 한 건씩 나가므로 INSERT는 빼고 센다 */
+    private long queriesExceptInserts(User user, MockHttpServletRequestBuilder request) throws Exception {
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.clear();
+        ok(user, request);
+        return statistics.getPrepareStatementCount() - statistics.getEntityInsertCount();
+    }
+
+    private List<Tuple> created(Post post) {
+        return events.stream(NotificationEvent.class)
+                .filter(e -> e.action() == NotificationEvent.Action.CREATE && e.postId().equals(post.getId()))
+                .map(e -> tuple(e.recipientId(), e.type()))
+                .toList();
     }
 
     private void block() throws Exception {
