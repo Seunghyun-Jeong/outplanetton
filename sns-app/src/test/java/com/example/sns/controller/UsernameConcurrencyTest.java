@@ -44,30 +44,30 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 class UsernameConcurrencyTest {
 
-    private static final int THREADS = 8;
+    static final int THREADS = 8;
     /** 한 번으로는 겹치지 않고 지나갈 수 있어 반복한다 */
     private static final int ROUNDS = 10;
-    private static final String NAME = "uc_same";
+    static final String NAME = "uc_same";
 
     @Autowired
-    private MockMvc mockMvc;
+    MockMvc mockMvc;
 
     @Autowired
-    private UserService userService;
+    UserService userService;
 
     @Autowired
     private UserRepository userRepository;
 
     @Autowired
-    private OutboxRepository outboxRepository;
+    OutboxRepository outboxRepository;
 
     @Autowired
     private EventJson eventJson;
 
     @Autowired
-    private TestUsers testUsers;
+    TestUsers testUsers;
 
-    private final List<User> members = new ArrayList<>();
+    final List<User> members = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -87,18 +87,7 @@ class UsernameConcurrencyTest {
 
             Map<String, Long> responses = ConcurrentRequests.send(mockMvc, THREADS, n -> signUp());
 
-            MockHttpServletResponse duplicate = mockMvc.perform(signUp()).andReturn().getResponse();
-            assertThat(duplicate.getStatus()).isEqualTo(400);
-            assertThat(responses).hasSize(2)
-                    .containsEntry(duplicate.getStatus() + " " + ConcurrentRequests.body(duplicate), THREADS - 1L)
-                    .anySatisfy((response, count) -> {
-                        assertThat(response).startsWith("200 ");
-                        assertThat(count).isEqualTo(1);
-                    });
-            User saved = userRepository.findByUsername(NAME).orElseThrow();
-            // 실패한 쪽의 이벤트가 남으면 드러나도록 회원 이벤트 전부를 본다
-            assertThat(memberEvents()).extracting(MemberEvent::memberId, MemberEvent::username)
-                    .containsExactly(tuple(saved.getId(), NAME));
+            assertOnlyOneSaved(responses, signUp());
         }
     }
 
@@ -113,18 +102,7 @@ class UsernameConcurrencyTest {
 
             Map<String, Long> responses = ConcurrentRequests.send(mockMvc, THREADS, n -> rename(members.get(n)));
 
-            MockHttpServletResponse duplicate = mockMvc.perform(rename(late)).andReturn().getResponse();
-            assertThat(duplicate.getStatus()).isEqualTo(400);
-            assertThat(ConcurrentRequests.body(duplicate)).isEqualTo("{\"message\":\"이미 사용 중인 닉네임입니다.\"}");
-            assertThat(responses).hasSize(2)
-                    .containsEntry(duplicate.getStatus() + " " + ConcurrentRequests.body(duplicate), THREADS - 1L)
-                    .anySatisfy((response, count) -> {
-                        assertThat(response).startsWith("200 ");
-                        assertThat(count).isEqualTo(1);
-                    });
-            User renamed = userRepository.findByUsername(NAME).orElseThrow();
-            assertThat(memberEvents()).extracting(MemberEvent::memberId, MemberEvent::username)
-                    .containsExactly(tuple(renamed.getId(), NAME));
+            assertDuplicateNickname(assertOnlyOneSaved(responses, rename(late)));
         }
     }
 
@@ -139,18 +117,43 @@ class UsernameConcurrencyTest {
         assertThatThrownBy(() -> userService.signup(request)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    private void clear() {
+    /**
+     * 동시 요청은 하나만 성공하고 나머지는 뒤이어 따로 보낸 next와 같은 400이며, 저장한 회원의 이벤트만 남는다.
+     * next의 응답을 돌려준다
+     */
+    MockHttpServletResponse assertOnlyOneSaved(Map<String, Long> responses, MockHttpServletRequestBuilder next)
+            throws Exception {
+        MockHttpServletResponse duplicate = mockMvc.perform(next).andReturn().getResponse();
+        assertThat(duplicate.getStatus()).isEqualTo(400);
+        assertThat(responses).hasSize(2)
+                .containsEntry(duplicate.getStatus() + " " + ConcurrentRequests.body(duplicate), THREADS - 1L)
+                .anySatisfy((response, count) -> {
+                    assertThat(response).startsWith("200 ");
+                    assertThat(count).isEqualTo(1);
+                });
+        User saved = userRepository.findByUsername(NAME).orElseThrow();
+        // 실패한 쪽의 이벤트가 남으면 드러나도록 회원 이벤트 전부를 본다
+        assertThat(memberEvents()).extracting(MemberEvent::memberId, MemberEvent::username)
+                .containsExactly(tuple(saved.getId(), NAME));
+        return duplicate;
+    }
+
+    void assertDuplicateNickname(MockHttpServletResponse response) {
+        assertThat(ConcurrentRequests.body(response)).isEqualTo("{\"message\":\"이미 사용 중인 닉네임입니다.\"}");
+    }
+
+    void clear() {
         members.forEach(member -> userRepository.deleteById(member.getId()));
         members.clear();
         userRepository.findByUsername(NAME).ifPresent(user -> userRepository.deleteById(user.getId()));
         outboxRepository.deleteAllInBatch();
     }
 
-    private MockHttpServletRequestBuilder signUp() {
+    MockHttpServletRequestBuilder signUp() {
         return post("/api/users/signup").param("username", NAME).param("password", "Test1234!");
     }
 
-    private MockHttpServletRequestBuilder rename(User member) {
+    MockHttpServletRequestBuilder rename(User member) {
         return put("/api/users/username").cookie(testUsers.cookie(member))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"" + NAME + "\"}");

@@ -22,6 +22,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,6 +34,8 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 @RequiredArgsConstructor
 public class UserService {
+    private static final int SAVE_USERNAME_ATTEMPTS = 3;
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final FileStorageService fileStorageService;
@@ -50,14 +53,15 @@ public class UserService {
             throw new DuplicateUsernameException();
         }
 
-        User user = User.builder()
-                .username(request.getUsername())
-                .password(passwordEncoder.encode(request.getPassword()))
-                .role(User.Role.USER)
-                .build();
-
         // 해시는 느려서 트랜잭션 밖에서 만든다. 안에서 만들면 그동안 DB 커넥션을 점유한다
+        String encodedPassword = passwordEncoder.encode(request.getPassword());
         saveUsername(request.getUsername(), DuplicateUsernameException::new, () -> {
+            // 롤백돼도 객체에는 id가 남아 다시 쓰면 save가 merge가 되므로 시도마다 새로 만든다
+            User user = User.builder()
+                    .username(request.getUsername())
+                    .password(encodedPassword)
+                    .role(User.Role.USER)
+                    .build();
             userRepository.save(user);
             publishState(user);
         });
@@ -65,16 +69,26 @@ public class UserService {
 
     /**
      * 중복 확인 뒤 저장하기 전에 다른 요청이 같은 이름을 먼저 저장하면 유니크 제약에 걸린다. 그때도 중복 오류로 답한다.
-     * 제약 이름은 Hibernate가 만든 값이고 H2와 MySQL의 표기가 달라, 롤백한 뒤 이름이 있는지 다시 조회해 구분한다
+     * 제약 이름은 Hibernate가 만든 값이고 H2와 MySQL의 표기가 달라, 롤백한 뒤 이름이 있는지 다시 조회해 구분한다.
+     *
+     * 방금 비워진 이름을 동시에 저장하면 MySQL에서는 데드락이 날 수 있다. 그 직후에는 이긴 쪽이 아직 커밋 전일 수 있어
+     * 조회로는 중복인지 알 수 없으므로 트랜잭션을 처음부터 다시 실행한다
      */
     private void saveUsername(String username, Supplier<IllegalArgumentException> duplicate, Runnable change) {
-        try {
-            transactionTemplate.executeWithoutResult(status -> change.run());
-        } catch (DataIntegrityViolationException e) {
-            if (userRepository.existsByUsername(username)) {
-                throw duplicate.get();
+        for (int attempt = 1; ; attempt++) {
+            try {
+                transactionTemplate.executeWithoutResult(status -> change.run());
+                return;
+            } catch (CannotAcquireLockException e) {
+                if (attempt == SAVE_USERNAME_ATTEMPTS) {
+                    throw e;
+                }
+            } catch (DataIntegrityViolationException e) {
+                if (userRepository.existsByUsername(username)) {
+                    throw duplicate.get();
+                }
+                throw e;
             }
-            throw e;
         }
     }
 
