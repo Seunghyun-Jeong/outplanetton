@@ -9,7 +9,8 @@ import java.util.UUID;
  * 바뀐 값만이 아니라 회원 상태 전체를 담는다. 최신 이벤트 하나만 반영하면 사본이 맞고, 하나를 놓쳐도 다음 이벤트가 바로잡는다.
  * version은 회원 행의 버전이라, 받는 쪽은 사본보다 큰 것만 반영해 중복과 순서 뒤바뀜을 거른다.
  * 정지는 여부가 아니라 종료 시각을 담는다. 기간이 끝나 풀릴 때는 이벤트가 없다.
- * 탈퇴 이벤트는 withdrawn이 true이고 이름과 사진을 담지 않는다.
+ * 탈퇴를 요청해 유예 중이면 withdrawalPending이 true다. 취소하면 false로 돌아오므로 받는 쪽은 지우지 않고 가리기만 한다.
+ * 완전히 삭제한 이벤트는 withdrawn이 true이고 이름과 사진을 담지 않는다.
  */
 public record MemberEvent(
         String eventId,
@@ -20,17 +21,18 @@ public record MemberEvent(
         LocalDateTime suspendedUntil,
         boolean withdrawn,
         LocalDateTime occurredAt,
-        long tokenVersion
+        long tokenVersion,
+        boolean withdrawalPending
 ) {
     public static MemberEvent of(Long memberId, long version, String username, String profileImageUrl,
-                                 LocalDateTime suspendedUntil, long tokenVersion) {
+                                 LocalDateTime suspendedUntil, long tokenVersion, boolean withdrawalPending) {
         return new MemberEvent(UUID.randomUUID().toString(), memberId, version, username, profileImageUrl,
-                suspendedUntil, false, LocalDateTime.now(), tokenVersion);
+                suspendedUntil, false, LocalDateTime.now(), tokenVersion, withdrawalPending);
     }
 
     public static MemberEvent withdrawn(Long memberId, long version) {
         return new MemberEvent(UUID.randomUUID().toString(), memberId, version, null, null, null, true,
-                LocalDateTime.now(), 0);
+                LocalDateTime.now(), 0, false);
     }
 
     /** 정지 중인지 판단하는 규칙. 회원 엔티티와 DM 회원 사본이 같이 쓴다 */

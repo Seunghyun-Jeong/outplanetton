@@ -44,8 +44,8 @@ public class CommentService {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
         Post post = postRepository.findById(postId)
-                .filter(found -> !userBlockService.isBlockedBetween(user.getId(), found.getAuthor().getId()))
-                .orElseThrow(() -> new NotFoundException("게시글을 찾을 수 없습니다."));
+                .orElseThrow(PostRepository::notFound);
+        userBlockService.requireVisible(user.getId(), post);
 
         Comment parent = resolveParent(dto.getParentId(), post, user.getId());
 

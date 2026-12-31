@@ -14,7 +14,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface PostLikeRepository extends JpaRepository<PostLike, Long> {
     boolean existsByPostAndUser(Post post, User user);
-    long countByPost(Post post);
+
+    /** 좋아요 수는 탈퇴 유예 중인 사람의 것을 뺀다 */
+    @Query("SELECT COUNT(pl) FROM PostLike pl JOIN pl.user a WHERE pl.post = :post AND " + PostRepository.ACTIVE_AUTHOR)
+    long countByPost(@Param("post") Post post);
 
     /*
      * 조회한 뒤 저장하면 동시 요청이 둘 다 "없음"을 보고 저장하므로, 유니크 제약에 맡겨 한 번에 넣고 넣은 행 수를 돌려받는다.
@@ -34,8 +37,8 @@ public interface PostLikeRepository extends JpaRepository<PostLike, Long> {
     int deleteByUserIdAndPostId(@Param("userId") Long userId, @Param("postId") Long postId);
 
     /** 여러 게시글의 좋아요 수를 한 번에 조회 → [postId, count] */
-    @Query("SELECT pl.post.id, COUNT(pl) FROM PostLike pl "
-            + "WHERE pl.post.id IN :postIds GROUP BY pl.post.id")
+    @Query("SELECT pl.post.id, COUNT(pl) FROM PostLike pl JOIN pl.user a "
+            + "WHERE pl.post.id IN :postIds AND " + PostRepository.ACTIVE_AUTHOR + "GROUP BY pl.post.id")
     List<Object[]> countByPostIds(@Param("postIds") Collection<Long> postIds);
 
     /** 내가 좋아요를 누른 게시글 id 들을 한 번에 조회 */

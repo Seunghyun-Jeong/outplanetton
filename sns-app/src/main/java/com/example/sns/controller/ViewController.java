@@ -212,7 +212,7 @@ public class ViewController {
     @GetMapping("/profile/{userId}")
     public String getProfilePage(@PathVariable Long userId, Model model,
                                  @AuthenticationPrincipal MyUserDetails user) {
-        UserProfileDto profile = userService.getProfileById(userId);
+        UserProfileDto profile = userService.getActiveProfile(userId);
 
         Long currentUserId = user != null ? user.getUserId() : null;
         String currentUserRole = user != null ? user.getRole() : "USER";

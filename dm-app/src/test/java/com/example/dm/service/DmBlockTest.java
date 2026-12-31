@@ -157,13 +157,13 @@ class DmBlockTest {
     void 정지와의_순서() throws Exception {
         apply(BlockEvent.block(me.getId(), other.getId(), 1));
         LocalDateTime until = LocalDateTime.now().plusDays(1);
-        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "blocker", null, until, 0));
+        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "blocker", null, until, 0, false));
 
         assertThat(send(other).getStatus()).isEqualTo(400);
         assertThat(openRoom(other, me.getId()).getStatus()).isEqualTo(400);
 
-        dmMemberService.apply(MemberEvent.of(me.getId(), 2, "blocker", null, null, 0));
-        dmMemberService.apply(MemberEvent.of(other.getId(), 1, "blockee", null, until, 0));
+        dmMemberService.apply(MemberEvent.of(me.getId(), 2, "blocker", null, null, 0, false));
+        dmMemberService.apply(MemberEvent.of(other.getId(), 1, "blockee", null, until, 0, false));
         assertDenied(send(me));
     }
 
@@ -247,8 +247,8 @@ class DmBlockTest {
     @Test
     @DisplayName("나를 차단한 상대의 사진은 목록과 대화방 상단에서 null이고, 서로 차단해도 같다")
     void 상대_사진() throws Exception {
-        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "blocker", "/uploads/me.jpg", null, 0));
-        dmMemberService.apply(MemberEvent.of(other.getId(), 1, "blockee", "/uploads/other.jpg", null, 0));
+        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "blocker", "/uploads/me.jpg", null, 0, false));
+        dmMemberService.apply(MemberEvent.of(other.getId(), 1, "blockee", "/uploads/other.jpg", null, 0, false));
         send(me);
         apply(BlockEvent.block(me.getId(), other.getId(), 1));
 

@@ -52,6 +52,10 @@ public class ReportService {
             throw new IllegalArgumentException("상세 내용은 " + DETAIL_MAX_LENGTH + "자까지 쓸 수 있습니다.");
         }
 
+        // 중복 신고 확인보다 먼저 찾는다. 뒤에 두면 탈퇴 유예 중인 사람을 다시 신고할 때 없는 회원과 다른 응답이 나간다
+        User target = userRepository.findActiveById(targetUserId)
+                .orElseThrow(() -> new NotFoundException("신고할 유저를 찾을 수 없습니다."));
+
         if (reportRepository.existsByReporterIdAndTargetUserIdAndStatus(
                 reporterId, targetUserId, Report.Status.PENDING)) {
             throw new IllegalArgumentException("이미 신고한 유저입니다. 처리될 때까지 기다려주세요.");
@@ -59,9 +63,6 @@ public class ReportService {
 
         User reporter = userRepository.findById(reporterId)
                 .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
-        User target = userRepository.findById(targetUserId)
-                .orElseThrow(() -> new NotFoundException("신고할 유저를 찾을 수 없습니다."));
-
         Report report = new Report();
         report.setReporter(reporter);
         report.setTargetUser(target);

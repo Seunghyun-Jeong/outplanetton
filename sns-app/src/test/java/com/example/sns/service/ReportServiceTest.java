@@ -74,7 +74,7 @@ class ReportServiceTest {
         when(reportRepository.existsByReporterIdAndTargetUserIdAndStatus(1L, 2L, Report.Status.PENDING))
                 .thenReturn(false);
         when(userRepository.findById(1L)).thenReturn(Optional.of(reporter));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(target));
+        when(userRepository.findActiveById(2L)).thenReturn(Optional.of(target));
 
         reportService.report(1L, 2L, "SPAM", "  도배를 합니다  ");
 
@@ -93,7 +93,7 @@ class ReportServiceTest {
         when(reportRepository.existsByReporterIdAndTargetUserIdAndStatus(1L, 2L, Report.Status.PENDING))
                 .thenReturn(false);
         when(userRepository.findById(1L)).thenReturn(Optional.of(reporter));
-        when(userRepository.findById(2L)).thenReturn(Optional.of(target));
+        when(userRepository.findActiveById(2L)).thenReturn(Optional.of(target));
 
         reportService.report(1L, 2L, "ABUSE", "   ");
 
@@ -125,6 +125,7 @@ class ReportServiceTest {
     @Test
     @DisplayName("처리되지 않은 신고가 남아 있으면 같은 대상을 다시 신고할 수 없다")
     void 중복_신고는_거부() {
+        when(userRepository.findActiveById(2L)).thenReturn(Optional.of(target));
         when(reportRepository.existsByReporterIdAndTargetUserIdAndStatus(1L, 2L, Report.Status.PENDING))
                 .thenReturn(true);
 

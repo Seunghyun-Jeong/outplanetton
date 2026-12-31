@@ -12,6 +12,7 @@ import com.example.sns.entity.Outbox;
 import com.example.sns.entity.User;
 import com.example.sns.repository.OutboxRepository;
 import com.example.sns.repository.UserRepository;
+import com.example.sns.support.TestWithdrawals;
 import com.example.sns.support.TestUsers;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -33,6 +34,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @SpringBootTest
 class MemberOutboxTest {
+
+    @Autowired
+    private TestWithdrawals testWithdrawals;
 
     @Autowired
     private UserService userService;
@@ -64,7 +68,7 @@ class MemberOutboxTest {
     }
 
     @Test
-    @DisplayName("가입, 이름, 사진, 정지, 해제, 탈퇴가 회원 id를 키로, 상태 전체와 증가한 버전을 담아 적힌다")
+    @DisplayName("가입, 이름, 사진, 정지, 해제, 탈퇴 요청, 삭제가 회원 id를 키로, 상태 전체와 증가한 버전을 담아 저장된다")
     void 회원_변경이_적힌다() {
         userService.signup(signUp("mo_join"));
         Long id = userRepository.findByUsername("mo_join").orElseThrow().getId();
@@ -74,7 +78,7 @@ class MemberOutboxTest {
         userService.updateProfileImage(id, new MockMultipartFile("profileImage", new byte[]{1}));
         userService.suspendUser(id, "1d");
         userService.unsuspendUser(id);
-        userService.deleteUser("mo_new");
+        testWithdrawals.withdrawAndPurge(userRepository.findById(id).orElseThrow());
 
         List<Outbox> rows = outboxRepository.findAll().stream()
                 .filter(row -> row.getTopic().equals(MemberTopic.NAME))
@@ -82,15 +86,17 @@ class MemberOutboxTest {
         assertThat(rows).extracting(Outbox::getMessageKey).containsOnly(id);
         List<MemberEvent> events = rows.stream().map(row -> eventJson.read(row.getPayload(), MemberEvent.class)).toList();
         assertThat(events).extracting(MemberEvent::memberId).containsOnly(id);
-        assertThat(events).extracting(MemberEvent::version).containsExactly(0L, 1L, 2L, 3L, 4L, 4L);
+        assertThat(events).extracting(MemberEvent::version).containsExactly(0L, 1L, 2L, 3L, 4L, 5L, 5L);
         assertThat(events).extracting(MemberEvent::username)
-                .containsExactly("mo_join", "mo_new", "mo_new", "mo_new", "mo_new", null);
+                .containsExactly("mo_join", "mo_new", "mo_new", "mo_new", "mo_new", "mo_new", null);
         assertThat(events).extracting(MemberEvent::profileImageUrl)
-                .containsExactly(null, null, "/uploads/p.png", "/uploads/p.png", "/uploads/p.png", null);
+                .containsExactly(null, null, "/uploads/p.png", "/uploads/p.png", "/uploads/p.png", "/uploads/p.png", null);
         assertThat(events).extracting(event -> event.suspendedUntil() != null)
-                .containsExactly(false, false, false, true, false, false);
+                .containsExactly(false, false, false, true, false, false, false);
         assertThat(events).extracting(MemberEvent::withdrawn)
-                .containsExactly(false, false, false, false, false, true);
+                .containsExactly(false, false, false, false, false, false, true);
+        assertThat(events).extracting(MemberEvent::withdrawalPending)
+                .containsExactly(false, false, false, false, false, true, false);
     }
 
     @Test

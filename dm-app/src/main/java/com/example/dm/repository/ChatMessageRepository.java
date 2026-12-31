@@ -71,10 +71,12 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             + "WHERE m.id IN :ids AND m.isRead = false")
     int markAsRead(@Param("ids") Collection<Long> ids, @Param("hidden") boolean hidden);
 
-    /** 헤더 배지용: 내가 안 읽은 메시지 전체 수 */
+    /** 헤더 배지용: 내가 안 읽은 메시지 전체 수. 탈퇴 유예 중인 사람이 보낸 것은 방이 안 보이므로 뺀다 */
     @Query("SELECT COUNT(m) FROM ChatMessage m "
             + "WHERE (m.room.user1Id = :meId OR m.room.user2Id = :meId) "
-            + "AND m.senderId <> :meId AND m.isRead = false")
+            + "AND m.senderId <> :meId AND m.isRead = false "
+            + "AND NOT EXISTS (SELECT sender.id FROM DmMember sender "
+            + "                WHERE sender.id = m.senderId AND sender.withdrawalPending = true)")
     long countTotalUnread(@Param("meId") Long meId);
 
     /** 회원 탈퇴용. 회원이 참여한 방의 메시지를 상대가 보낸 것까지 지운다 */

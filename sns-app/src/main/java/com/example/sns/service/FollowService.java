@@ -49,7 +49,7 @@ public class FollowService {
     public void unfollow(Long followerId, Long targetUserId) {
         requireOther(followerId, targetUserId);
         userRepository.lockActor(followerId);
-        User target = requireActive(userRepository.findById(targetUserId)
+        User target = requireActive(userRepository.findActiveById(targetUserId)
                 .filter(found -> !userBlockService.isBlocking(found.getId(), followerId)));
 
         followRemover.remove(followerId, target.getId());
@@ -62,7 +62,9 @@ public class FollowService {
     }
 
     private User requireActive(Optional<User> found) {
-        User target = found.orElseThrow(() -> new NotFoundException("팔로우할 유저를 찾을 수 없습니다."));
+        // 탈퇴 유예 중인 사람은 정지 안내 없이 없는 회원과 같이 답해야 해서 먼저 거른다
+        User target = found.filter(user -> !user.isWithdrawalPending())
+                .orElseThrow(() -> new NotFoundException("팔로우할 유저를 찾을 수 없습니다."));
         if (target.isSuspended()) {
             throw new IllegalArgumentException("이용이 정지된 유저입니다.");
         }
@@ -86,7 +88,7 @@ public class FollowService {
     }
 
     /**
-     * 나를 팔로우하는 사람 한 묶음 (최근에 팔로우한 순, 정지 유저와 보는 사람의 차단 관계 제외).
+     * 나를 팔로우하는 사람 한 묶음 (최근에 팔로우한 순, 정지, 탈퇴 유예 중인 유저와 보는 사람의 차단 관계 제외).
      * beforeAt, beforeId가 없으면 첫 묶음이고, 있으면 그 사람보다 먼저 팔로우한 사람부터 이어서 준다.
      */
     public FollowPageDto getFollowers(Long userId, Long viewerId, LocalDateTime beforeAt, Long beforeId) {
@@ -100,7 +102,7 @@ public class FollowService {
         return FollowPageDto.of(slice, photoUrls);
     }
 
-    /** 내가 팔로우하는 사람 한 묶음 (최근에 팔로우한 순, 정지 유저와 보는 사람의 차단 관계 제외) */
+    /** 내가 팔로우하는 사람 한 묶음 (최근에 팔로우한 순, 거르는 대상은 getFollowers와 같다) */
     public FollowPageDto getFollowingList(Long userId, Long viewerId, LocalDateTime beforeAt, Long beforeId) {
         if (hidesFollows(userId, viewerId)) {
             return emptyPage();
@@ -114,10 +116,10 @@ public class FollowService {
 
     /**
      * 보는 사람을 차단한 사람의 수와 목록은 차단이 드러나지 않게 0과 빈 목록으로 준다.
-     * 없는 사람은 빈 값이 아니라 404로 알린다. 엔티티는 필요 없으므로 있는지만 본다.
+     * 없는 사람과 탈퇴 유예 중인 사람은 빈 값이 아니라 404로 알린다.
      */
     public boolean hidesFollows(Long userId, Long viewerId) {
-        if (!userRepository.existsById(userId)) {
+        if (userRepository.findActiveById(userId).isEmpty()) {
             throw new NotFoundException("유저를 찾을 수 없습니다.");
         }
         return userBlockService.isBlocking(userId, viewerId);

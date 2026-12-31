@@ -20,6 +20,7 @@ import com.example.sns.support.AppProcess;
 import com.example.sns.support.FakeSocketSession;
 import com.example.sns.support.MySqlTestContainer;
 import com.example.sns.support.TestUsers;
+import com.example.sns.support.TestWithdrawals;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import java.io.IOException;
@@ -84,6 +85,9 @@ class DmSplitTest {
     static void stopDatabase() {
         MYSQL.stop();
     }
+
+    @Autowired
+    private TestWithdrawals testWithdrawals;
 
     @Autowired
     private MockMvc mockMvc;
@@ -194,7 +198,7 @@ class DmSplitTest {
         for (String page : List.of("/", "/chat", "/chat/" + roomId, "/profile/" + leaver.getId())) {
             mockMvc.perform(get(page).cookie(cookie)).andExpect(status().isOk());
         }
-        userService.deleteUser("pleaver");
+        testWithdrawals.withdrawAndPurge(leaver);
 
         launch();
 

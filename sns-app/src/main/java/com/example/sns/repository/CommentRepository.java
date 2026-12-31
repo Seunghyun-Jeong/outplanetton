@@ -22,6 +22,7 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     /** 원 댓글 첫 묶음 (최신순) */
     @Query("SELECT c FROM Comment c JOIN FETCH c.author a "
             + "WHERE c.post.id = :postId AND c.parent IS NULL "
+            + "AND " + PostRepository.ACTIVE_AUTHOR
             + "AND " + PostRepository.NOT_BLOCKED
             + "ORDER BY c.createdAt DESC, c.id DESC")
     Slice<Comment> findRootComments(@Param("postId") Long postId, @Param("viewerId") Long viewerId,
@@ -31,6 +32,7 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     @Query("SELECT c FROM Comment c JOIN FETCH c.author a "
             + "WHERE c.post.id = :postId AND c.parent IS NULL "
             + "AND (c.createdAt < :beforeAt OR (c.createdAt = :beforeAt AND c.id < :beforeId)) "
+            + "AND " + PostRepository.ACTIVE_AUTHOR
             + "AND " + PostRepository.NOT_BLOCKED
             + "ORDER BY c.createdAt DESC, c.id DESC")
     Slice<Comment> findRootCommentsBefore(@Param("postId") Long postId, @Param("viewerId") Long viewerId,
@@ -41,6 +43,7 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     /** 답글 첫 묶음 (대화 순서대로 오래된 것부터) */
     @Query("SELECT c FROM Comment c JOIN FETCH c.author a "
             + "WHERE c.post.id = :postId AND c.parent.id = :parentId "
+            + "AND " + PostRepository.ACTIVE_AUTHOR
             + "AND " + PostRepository.NOT_BLOCKED
             + "ORDER BY c.createdAt ASC, c.id ASC")
     Slice<Comment> findReplies(@Param("postId") Long postId, @Param("parentId") Long parentId,
@@ -50,6 +53,7 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     @Query("SELECT c FROM Comment c JOIN FETCH c.author a "
             + "WHERE c.post.id = :postId AND c.parent.id = :parentId "
             + "AND (c.createdAt > :afterAt OR (c.createdAt = :afterAt AND c.id > :afterId)) "
+            + "AND " + PostRepository.ACTIVE_AUTHOR
             + "AND " + PostRepository.NOT_BLOCKED
             + "ORDER BY c.createdAt ASC, c.id ASC")
     Slice<Comment> findRepliesAfter(@Param("postId") Long postId,
@@ -64,13 +68,27 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
      * 답글 목록과 같은 조건으로 센다. 전체를 세면 "답글 N개"를 눌렀는데 빈 목록이 나온다.
      */
     @Query("SELECT c.parent.id, COUNT(c) FROM Comment c JOIN c.author a "
-            + "WHERE c.parent.id IN :parentIds AND " + PostRepository.NOT_BLOCKED
+            + "WHERE c.parent.id IN :parentIds AND " + PostRepository.ACTIVE_AUTHOR
+            + "AND " + PostRepository.NOT_BLOCKED
             + "GROUP BY c.parent.id")
     List<Object[]> countRepliesByParentIds(@Param("parentIds") Collection<Long> parentIds,
                                            @Param("viewerId") Long viewerId);
 
+    /**
+     * 댓글 수에 세는 댓글. 탈퇴 유예 중인 사람의 댓글과, 그 사람의 원 댓글에 달려 화면에 안 보이는 답글은 뺀다.
+     * 원 댓글은 parent가 없어 pa.withdrawalRequestedAt이 null이다
+     */
+    String COUNTED = "JOIN c.author a LEFT JOIN c.parent pc LEFT JOIN pc.author pa "
+            + "WHERE " + PostRepository.ACTIVE_AUTHOR + "AND pa.withdrawalRequestedAt IS NULL ";
+
+    /** 가려지는지 판정하는 데 필요한 글 작성자, 댓글 작성자, 원 댓글 작성자까지 한 번에 읽는다 */
+    @Query("SELECT c FROM Comment c JOIN FETCH c.author JOIN FETCH c.post p JOIN FETCH p.author "
+            + "LEFT JOIN FETCH c.parent pc LEFT JOIN FETCH pc.author WHERE c.id IN :ids")
+    List<Comment> findAllWithAuthorsByIdIn(@Param("ids") Collection<Long> ids);
+
     /** 게시글의 댓글 수 (답글 포함) */
-    long countByPostId(Long postId);
+    @Query("SELECT COUNT(c) FROM Comment c " + COUNTED + "AND c.post.id = :postId")
+    long countByPostId(@Param("postId") Long postId);
 
     /** 이 댓글에 달린 답글 (원 댓글을 지울 때 함께 지운다) */
     List<Comment> findByParentId(Long parentId);
@@ -92,7 +110,7 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     List<AdminCommentDto> findAdminCommentsByAuthor(@Param("userId") Long userId);
 
     /** 여러 게시글의 댓글 수를 한 번에 조회 → [postId, count] */
-    @Query("SELECT c.post.id, COUNT(c) FROM Comment c "
-            + "WHERE c.post.id IN :postIds GROUP BY c.post.id")
+    @Query("SELECT c.post.id, COUNT(c) FROM Comment c " + COUNTED
+            + "AND c.post.id IN :postIds GROUP BY c.post.id")
     List<Object[]> countByPostIds(@Param("postIds") Collection<Long> postIds);
 }

@@ -18,9 +18,9 @@
 -- 자리에서 멈춘다). DM 앱이 그 뒤에 저장한 내용을 옛 테이블로 덮지 않는다. 중간에 실패해 sns_dm이 일부만 남았다면
 -- 지우고(DROP DATABASE sns_dm; 원본은 그대로다) 원인을 고친 뒤 다시 실행한다.
 
--- user.version, user.token_version 컬럼이 없는 오래된 DB면 아무것도 만들기 전에 여기서 멈춘다.
+-- user.version, user.token_version, user.withdrawal_requested_at 컬럼이 없는 오래된 DB면 아무것도 만들기 전에 여기서 멈춘다.
 -- 이때는 본 앱을 한 번 띄웠다가 끈 뒤(컬럼이 생긴다) 다시 실행한다
-SELECT version, token_version FROM `user` LIMIT 0;
+SELECT version, token_version, withdrawal_requested_at FROM `user` LIMIT 0;
 
 CREATE DATABASE sns_dm;
 
@@ -41,11 +41,13 @@ CREATE TABLE sns_dm.dm_member (
     suspended_until DATETIME(6),
     withdrawn BIT(1) NOT NULL,
     token_version BIGINT NOT NULL DEFAULT 0,
+    withdrawal_pending BIT(1) NOT NULL DEFAULT 0,
     PRIMARY KEY (id)
 );
 
-INSERT INTO sns_dm.dm_member (id, version, username, profile_image_url, suspended_until, withdrawn, token_version)
-SELECT id, version, username, profile_image_url, suspended_until, 0, token_version
+INSERT INTO sns_dm.dm_member (id, version, username, profile_image_url, suspended_until, withdrawn, token_version,
+                              withdrawal_pending)
+SELECT id, version, username, profile_image_url, suspended_until, 0, token_version, withdrawal_requested_at IS NOT NULL
 FROM `user`;
 
 -- 외래 키 이름은 Hibernate가 만든 값이라 DB마다 다를 수 있어 information_schema에서 찾아 지운다

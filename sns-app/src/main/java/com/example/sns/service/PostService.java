@@ -243,7 +243,7 @@ public class PostService {
         return "beforeAt=" + createdAt + "&beforeId=" + id;
     }
 
-    /** id 목록의 순서대로 읽는다. 목록을 만든 뒤 삭제됐거나 작성자가 정지, 차단된 글은 빠진다 */
+    /** id 목록의 순서대로 읽는다. 목록을 만든 뒤 삭제됐거나 작성자가 정지, 차단, 탈퇴 유예 중인 글은 빠진다 */
     private List<Post> findVisibleInOrder(List<Long> postIds, Long viewerId, LocalDateTime now) {
         if (postIds.isEmpty()) {
             return List.of();
@@ -403,7 +403,7 @@ public class PostService {
                                      LocalDateTime afterAt, Long afterId) {
         requireVisiblePost(postId, currentUserId);
         // 원 댓글이 안 보이면 그 답글도 안 보인다. 없는 원 댓글처럼 빈 목록을 준다
-        if (currentUserId != null && commentRepository.findById(parentId)
+        if (commentRepository.findById(parentId)
                 .filter(parent -> userBlockService.hidesComment(currentUserId, parent))
                 .isPresent()) {
             return new CommentPageDto(List.of(), false);

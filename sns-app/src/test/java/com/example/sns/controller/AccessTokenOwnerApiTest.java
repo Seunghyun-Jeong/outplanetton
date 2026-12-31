@@ -8,6 +8,7 @@ import com.example.sns.entity.User;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.UserService;
 import com.example.sns.support.TestUsers;
+import com.example.sns.support.TestWithdrawals;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 @AutoConfigureMockMvc
 @Transactional
 class AccessTokenOwnerApiTest {
+
+    @Autowired
+    private TestWithdrawals testWithdrawals;
 
     @Autowired
     private MockMvc mockMvc;
@@ -59,8 +63,7 @@ class AccessTokenOwnerApiTest {
     void 탈퇴_후_옛_토큰() throws Exception {
         User a = testUsers.create("owner2");
         Cookie oldCookie = testUsers.cookie(a);
-        userService.deleteUser("owner2");
-        userRepository.flush();
+        testWithdrawals.withdrawAndPurge(a);
         User b = testUsers.create("owner2");
 
         rename(oldCookie, "renamed2").andExpect(status().isUnauthorized());

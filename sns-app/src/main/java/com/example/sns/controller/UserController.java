@@ -76,7 +76,7 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, String>> login(@Valid @RequestBody UserLoginRequest request,
+    public ResponseEntity<?> login(@Valid @RequestBody UserLoginRequest request,
             HttpServletRequest httpRequest, HttpServletResponse response) {
         String ip = clientIpResolver.resolve(httpRequest);
         String username = loginKey(request.getUsername());
@@ -104,6 +104,17 @@ public class UserController {
             loginHistoryService.record(user.getId(), LoginHistory.Result.SUSPENDED, ip);
             return  ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("message", "로그인 하려는 계정은 현재 정지되었습니다. \n이용 정지 종료: " + DateTimeDisplay.minutes(user.getSuspendedUntil())));
+        }
+
+        if (user.isWithdrawalPending()) {
+            if (!request.isCancelWithdrawal()) {
+                loginHistoryService.record(user.getId(), LoginHistory.Result.WITHDRAWAL_PENDING, ip);
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                        "message", "탈퇴를 요청한 계정입니다. " + DateTimeDisplay.date(user.scheduledDeletionAt())
+                                + " 이후 완전히 삭제됩니다. \n탈퇴를 취소하고 로그인하시겠습니까?",
+                        "withdrawalPending", true));
+            }
+            user = userService.cancelWithdrawal(user.getId());
         }
 
         authTokenIssuer.issueLogin(user, response);
@@ -176,11 +187,10 @@ public class UserController {
 
     @DeleteMapping("/me")
     public ResponseEntity<Map<String, String>> deleteCurrentUser(@AuthenticationPrincipal MyUserDetails user, HttpServletResponse response) {
-        // 남아 있던 다른 기기의 리프레시 토큰까지 User의 cascade로 함께 지워진다
-        userService.deleteUser(user.getUsername());
+        userService.requestWithdrawal(user.getUserId());
         authTokenIssuer.clear(response);
 
-        return ResponseEntity.ok(Map.of("message", "회원 탈퇴가 완료되었습니다."));
+        return ResponseEntity.ok(Map.of("message", "회원 탈퇴를 요청했습니다."));
     }
 
     @PatchMapping("/suspend/{userId}")

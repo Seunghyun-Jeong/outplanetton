@@ -8,6 +8,7 @@ import com.example.messages.notification.NotificationEvent.DeletedTarget.Kind;
 import com.example.sns.dto.CommentDto;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
+import com.example.sns.support.TestWithdrawals;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import jakarta.persistence.EntityManager;
@@ -29,6 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @RecordApplicationEvents
 class NotificationTargetDeletionTest {
+
+    @Autowired
+    private TestWithdrawals testWithdrawals;
 
     @Autowired
     private PostService postService;
@@ -94,7 +98,7 @@ class NotificationTargetDeletionTest {
         Long reply = comment(otherPost, a, "답글", leaverComment);
         reset();
 
-        userService.deleteUser(leaver.getUsername());
+        testWithdrawals.withdrawAndPurge(leaver);
 
         assertThat(deleted()).containsExactlyInAnyOrder(
                 new DeletedTarget(Kind.USER, leaver.getId()),

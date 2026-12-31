@@ -12,6 +12,7 @@ import com.example.sns.repository.OutboxRepository;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.PostService;
 import com.example.sns.service.UserService;
+import com.example.sns.support.TestWithdrawals;
 import com.example.sns.support.ConcurrentRequests;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
@@ -45,6 +46,9 @@ class PostBookmarkConcurrencyTest {
     private static final int THREADS = 8;
     private static final int ROUNDS = 20;
     private static final int BURSTS = 5;
+
+    @Autowired
+    private TestWithdrawals testWithdrawals;
 
     @Autowired
     private MockMvc mockMvc;
@@ -84,7 +88,7 @@ class PostBookmarkConcurrencyTest {
     @AfterEach
     void tearDown() {
         for (User user : List.of(saver, author)) {
-            userRepository.findById(user.getId()).ifPresent(found -> userService.deleteUser(found.getUsername()));
+            userRepository.findById(user.getId()).ifPresent(testWithdrawals::withdrawAndPurge);
         }
         outboxRepository.deleteAllInBatch();
     }
@@ -156,7 +160,7 @@ class PostBookmarkConcurrencyTest {
         Post post = testPosts.create(author);
         mockMvc.perform(put(url(post)).cookie(cookie)).andExpect(status().isOk());
 
-        userService.deleteUser(saver.getUsername());
+        testWithdrawals.withdrawAndPurge(saver);
 
         assertThat(rows(post)).isZero();
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM post WHERE id = ?", Long.class, post.getId()))
@@ -169,7 +173,7 @@ class PostBookmarkConcurrencyTest {
         Post post = testPosts.create(author);
         mockMvc.perform(put(url(post)).cookie(cookie)).andExpect(status().isOk());
 
-        userService.deleteUser(author.getUsername());
+        testWithdrawals.withdrawAndPurge(author);
 
         assertThat(rows(post)).isZero();
     }

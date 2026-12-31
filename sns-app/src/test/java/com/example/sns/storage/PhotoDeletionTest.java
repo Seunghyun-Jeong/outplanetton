@@ -19,6 +19,7 @@ import com.example.sns.support.S3TestContainer;
 import com.example.sns.support.TestImages;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
+import com.example.sns.support.TestWithdrawals;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,6 +56,7 @@ class PhotoDeletionTest {
     @Autowired UserRepository userRepository;
     @Autowired OutboxRepository outboxRepository;
     @Autowired TestUsers testUsers;
+    @Autowired TestWithdrawals testWithdrawals;
     @Autowired TestPosts testPosts;
     @Autowired TransactionTemplate transactionTemplate;
     @Autowired EntityManagerFactory entityManagerFactory;
@@ -123,7 +125,7 @@ class PhotoDeletionTest {
         kept.add(changeProfile(stayer));
         assertThat(gone).allMatch(this::exists);
 
-        userService.deleteUser(leaver.getUsername());
+        testWithdrawals.withdrawAndPurge(leaver);
         photoDeletionService.deletePending();
 
         assertThat(gone).noneMatch(this::exists);
@@ -167,8 +169,10 @@ class PhotoDeletionTest {
         List<String> files = new ArrayList<>(files(upload(user)));
         files.add(changeProfile(user));
 
+        testWithdrawals.requestExpired(user);
+
         transactionTemplate.executeWithoutResult(status -> {
-            userService.deleteUser(user.getUsername());
+            testWithdrawals.purge(user);
             status.setRollbackOnly();
         });
         photoDeletionService.deletePending();
@@ -228,8 +232,9 @@ class PhotoDeletionTest {
             testPosts.create(user);
         }
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        testWithdrawals.requestExpired(user);
         statistics.clear();
-        userService.deleteUser(username);
+        testWithdrawals.purge(user);
         return statistics.getQueryExecutionCount();
     }
 

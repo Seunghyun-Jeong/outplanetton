@@ -1,6 +1,7 @@
 package com.example.sns.advice;
 
 import com.example.sns.config.MyUserDetails;
+import com.example.sns.entity.User;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -17,6 +18,8 @@ public class GlobalModelAttributeAdvice {
             model.addAttribute("currentUsername", user.getUsername());
             model.addAttribute("userId", user.getUserId());
             model.addAttribute("userRole", user.getRole());
+            // 헤더의 회원탈퇴 확인창 문구
+            model.addAttribute("withdrawalGraceDays", User.WITHDRAWAL_GRACE_PERIOD.toDays());
         }
     }
 }

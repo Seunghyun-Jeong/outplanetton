@@ -37,8 +37,11 @@ public interface PostRepository extends JpaRepository<Post, Long> {
      * 세 종류가 같은 조건과 순서를 써야 하므로 그 부분은 아래 상수 한 곳에서 가져다 쓴다.
      */
 
-    /** 정지되지 않은 작성자의 글만 */
-    String VISIBLE_AUTHOR = "(a.suspendedUntil IS NULL OR a.suspendedUntil <= :now) ";
+    /** 탈퇴 유예 중이 아닌 회원(별칭 a). 정지된 사람은 가린 채 보여 주거나 세는 곳(댓글, 좋아요 수, 팔로우 수)에서 쓴다 */
+    String ACTIVE_AUTHOR = "a.withdrawalRequestedAt IS NULL ";
+
+    /** 정지 중도 탈퇴 유예 중도 아닌 작성자만 */
+    String VISIBLE_AUTHOR = "(a.suspendedUntil IS NULL OR a.suspendedUntil <= :now) AND " + ACTIVE_AUTHOR;
 
     /**
      * 보는 사람(:viewerId)과 작성자(별칭 a)가 어느 방향이든 차단 관계가 아닌 것. 비로그인(null)은 아무것도 거르지 않는다.
@@ -65,7 +68,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     String TAGGED = "p.id IN (SELECT ph.post.id FROM PostHashtag ph WHERE ph.hashtag.name IN :tags) ";
 
     /**
-     * 추천할 수 있는 글. 내 글, 이미 좋아요한 글, 팔로우한 사람의 글, 정지된 작성자와 차단 관계인 사람의 글은 뺀다.
+     * 추천할 수 있는 글. 내 글, 이미 좋아요한 글, 팔로우한 사람의 글, 정지와 탈퇴 유예 중인 작성자와 차단 관계인 사람의 글은 뺀다.
      * 상한으로 자른 뒤에 거르면 후보가 비어 버리므로(함께 좋아요는 이미 좋아요한 글이 위에 몰린다) 통로 쿼리 안에서 거른다.
      * 인기글과 최신 글은 id를 먼저 읽고 findRecommendableIds로 거른다.
      */

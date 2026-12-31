@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.messages.notification.NotificationEvent;
 import com.example.sns.entity.User;
 import com.example.sns.service.UserService;
+import com.example.sns.support.TestWithdrawals;
 import com.example.sns.support.TestUsers;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
@@ -33,6 +34,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @RecordApplicationEvents
 class UserBlockApiTest {
+
+    @Autowired
+    private TestWithdrawals testWithdrawals;
 
     @Autowired
     private MockMvc mockMvc;
@@ -169,7 +173,7 @@ class UserBlockApiTest {
         entityManager.flush();
         entityManager.clear();
 
-        userService.deleteUser(leaver.getUsername());
+        testWithdrawals.withdrawAndPurge(leaver);
         entityManager.flush();
 
         assertThat(blocks()).isEqualTo(1);

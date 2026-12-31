@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -19,6 +20,19 @@ import org.springframework.data.repository.query.Param;
 public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByUsername(String username);
     Optional<User> findByUsername(String username);
+
+    /**
+     * 다른 사람을 id로 찾을 때 쓴다. 탈퇴 유예 중인 회원은 없는 회원이다.
+     * 관리자 화면은 삭제 전까지 볼 수 있어야 해서 findById를 쓴다
+     */
+    default Optional<User> findActiveById(Long id) {
+        return findById(id).filter(user -> !user.isWithdrawalPending());
+    }
+
+    /** 유예 기간이 지난 회원의 id (id 순서) */
+    @Query("SELECT u.id FROM User u WHERE u.withdrawalRequestedAt <= :cutoff AND u.id > :afterId ORDER BY u.id")
+    List<Long> findWithdrawalExpiredIds(@Param("cutoff") LocalDateTime cutoff, @Param("afterId") Long afterId,
+                                        Limit limit);
 
     /** 액세스 토큰의 주인. 탈퇴했거나 비밀번호 변경 전의 토큰이면 빈 값 */
     default Optional<User> findByAccessToken(AccessToken token) {
@@ -43,7 +57,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
                 .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
     }
 
-    /** 팔로우, 차단의 회원 행 잠금(FOR UPDATE). 잠그는 순서와 이유는 lockActorAndTarget */
+    /** 팔로우, 차단, 탈퇴의 회원 행 잠금(FOR UPDATE). 두 회원을 잠그는 순서와 이유는 lockActorAndTarget */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
@@ -93,10 +107,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findByUsernameIn(Collection<String> usernames);
     List<User> findBySuspendedUntilAfterOrderBySuspendedUntilAsc(LocalDateTime dateTime);
 
-    /** 아이디로 유저 검색 (정지된 유저와 보는 사람의 차단 관계는 제외). 별칭 a는 NOT_BLOCKED가 읽는다 */
+    /** 아이디로 유저 검색 (정지, 탈퇴 유예 중인 유저와 보는 사람의 차단 관계는 제외). 별칭 a는 조건 상수가 읽는다 */
     @Query("SELECT a FROM User a "
             + "WHERE LOWER(a.username) LIKE LOWER(CONCAT('%', :keyword, '%')) "
-            + "AND (a.suspendedUntil IS NULL OR a.suspendedUntil <= :now) "
+            + "AND " + PostRepository.VISIBLE_AUTHOR
             + "AND " + PostRepository.NOT_BLOCKED
             + "ORDER BY a.username ASC")
     List<User> searchByUsername(@Param("keyword") String keyword,

@@ -52,12 +52,19 @@ public class PostLikeService {
     }
 
     public long countLikes(Long postId) {
-        return postLikeRepository.countByPost(postRepository.require(postId));
+        return postLikeRepository.countByPost(requireActivePost(postId));
     }
 
     public boolean hasUserLikedPost(Long postId, String username) {
         User user = findUser(username);
-        return postLikeRepository.existsByPostAndUser(postRepository.require(postId), user);
+        return postLikeRepository.existsByPostAndUser(requireActivePost(postId), user);
+    }
+
+    /** 탈퇴 유예 중인 사람의 글만 거른다. 좋아요 수와 여부는 차단 관계를 보지 않아 보는 사람 없이 확인한다 */
+    private Post requireActivePost(Long postId) {
+        Post post = postRepository.require(postId);
+        userBlockService.requireVisible(null, post);
+        return post;
     }
 
     private User findUser(String username) {

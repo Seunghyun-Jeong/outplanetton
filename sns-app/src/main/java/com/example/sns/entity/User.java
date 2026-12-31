@@ -11,6 +11,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Version;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +30,9 @@ import org.hibernate.annotations.ColumnDefault;
 @AllArgsConstructor
 @Builder
 public class User {
+    /** 탈퇴를 요청하고 이 기간이 지나면 완전히 지운다. 화면 문구의 일수와 안내하는 삭제 날짜도 여기서 나온다 */
+    public static final Duration WITHDRAWAL_GRACE_PERIOD = Duration.ofDays(30);
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -44,7 +48,7 @@ public class User {
     private long version;
 
     /**
-     * 비밀번호를 바꿀 때만 올라간다. 토큰에 담긴 값이 이보다 낮으면 무효다(TokenVersion).
+     * 비밀번호를 바꾸거나 탈퇴를 요청할 때만 올라간다. 토큰에 담긴 값이 이보다 낮으면 무효다(TokenVersion).
      * 낙관적 락의 version은 프로필만 고쳐도 올라가 여기에 쓸 수 없다
      */
     @Setter(AccessLevel.NONE)
@@ -99,6 +103,10 @@ public class User {
     @Column
     private LocalDateTime suspendedUntil;
 
+    /** 값이 있으면 탈퇴 유예 중이다. 다른 사람에게는 없는 회원이고, 다시 로그인해 취소하면 그대로 돌아온다 */
+    @Setter(AccessLevel.NONE)
+    private LocalDateTime withdrawalRequestedAt;
+
     public enum Role {
         USER, ADMIN
     }
@@ -110,6 +118,25 @@ public class User {
     public void changePassword(String encodedPassword) {
         this.password = encodedPassword;
         this.tokenVersion++;
+    }
+
+    /** 모든 기기의 토큰을 무효로 한다(changePassword와 같은 방식) */
+    public void requestWithdrawal(LocalDateTime now) {
+        this.withdrawalRequestedAt = now;
+        this.tokenVersion++;
+    }
+
+    public void cancelWithdrawal() {
+        this.withdrawalRequestedAt = null;
+    }
+
+    public boolean isWithdrawalPending() {
+        return withdrawalRequestedAt != null;
+    }
+
+    /** 이 시각이 지나면 삭제 작업이 지운다. 탈퇴 유예 중일 때만 부른다 */
+    public LocalDateTime scheduledDeletionAt() {
+        return withdrawalRequestedAt.plus(WITHDRAWAL_GRACE_PERIOD);
     }
 
     public boolean isSuspended() {

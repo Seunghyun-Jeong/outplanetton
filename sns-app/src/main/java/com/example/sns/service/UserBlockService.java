@@ -12,11 +12,13 @@ import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserBlockRepository;
 import com.example.sns.repository.UserRepository;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
@@ -44,6 +46,7 @@ public class UserBlockService {
     public void block(Long blockerId, Long targetId) {
         requireOther(blockerId, targetId);
         User target = userRepository.lockActorAndTarget(blockerId, targetId)
+                .filter(found -> !found.isWithdrawalPending())
                 .orElseThrow(this::userNotFound);
         // 관리자를 차단할 수 있으면 신고된 글을 관리자가 못 보게 만들 수 있다
         if (target.getRole() == User.Role.ADMIN) {
@@ -65,7 +68,7 @@ public class UserBlockService {
     public void unblock(Long blockerId, Long targetId) {
         requireOther(blockerId, targetId);
         userRepository.lockActor(blockerId);
-        if (!userRepository.existsById(targetId)) {
+        if (userRepository.findActiveById(targetId).isEmpty()) {
             throw userNotFound();
         }
         if (userBlockRepository.deleteByBlockerIdAndBlockedId(blockerId, targetId) == 1) {
@@ -93,39 +96,51 @@ public class UserBlockService {
         return !blockedAmong(userId, List.of(otherId)).isEmpty();
     }
 
-    /** 차단 관계인 사람의 글은 없는 글과 같이 답한다 */
+    /** 차단 관계인 사람과 탈퇴 유예 중인 사람의 글은 없는 글과 같이 답한다 */
     public void requireVisible(Long viewerId, Post post) {
-        if (isBlockedBetween(viewerId, post.getAuthor().getId())) {
+        if (post.getAuthor().isWithdrawalPending() || isBlockedBetween(viewerId, post.getAuthor().getId())) {
             throw PostRepository.notFound();
         }
     }
 
-    /** 댓글이 안 보이는지. 글 작성자, 댓글 작성자, 답글이면 원 댓글 작성자 중 하나라도 차단 관계면 안 보인다 */
+    /**
+     * 댓글이 안 보이는지. 글 작성자, 댓글 작성자, 답글이면 원 댓글 작성자 중 하나라도 탈퇴 유예 중이면 누구에게나 안 보이고,
+     * 차단 관계면 그 사람에게 안 보인다
+     */
     public boolean hidesComment(Long userId, Comment comment) {
-        if (userId == null) {
-            return false;
+        if (hiddenByWithdrawal(comment)) {
+            return true;
         }
-        return !blockedAmong(userId, visibilityAuthorIds(comment)).isEmpty();
+        return userId != null && !blockedAmong(userId, ids(visibilityAuthors(comment))).isEmpty();
+    }
+
+    /** 작성자 중 탈퇴 유예 중인 사람이 있어 누구에게나 안 보이는지 */
+    public boolean hiddenByWithdrawal(Comment comment) {
+        return visibilityAuthors(comment).stream().anyMatch(User::isWithdrawalPending);
     }
 
     /** userIds 중 이 댓글이 안 보이는 사람. 차단은 양방향이라 작성자 쪽에서 한 번씩 조회해 쿼리 수가 인원수와 무관하다 */
     public Set<Long> hiddenFrom(Comment comment, Collection<Long> userIds) {
         Set<Long> hidden = new HashSet<>();
-        for (Long authorId : visibilityAuthorIds(comment)) {
+        for (Long authorId : ids(visibilityAuthors(comment))) {
             hidden.addAll(blockedAmong(authorId, userIds));
         }
         return hidden;
     }
 
-    /** 이 중 한 명이라도 차단 관계면 댓글이 안 보이는 작성자들 */
-    private Set<Long> visibilityAuthorIds(Comment comment) {
-        Set<Long> authorIds = new LinkedHashSet<>();
-        authorIds.add(comment.getPost().getAuthor().getId());
-        authorIds.add(comment.getAuthor().getId());
+    /** 이 중 한 명이라도 가려지면 댓글이 안 보이는 작성자들 */
+    private List<User> visibilityAuthors(Comment comment) {
+        List<User> authors = new ArrayList<>();
+        authors.add(comment.getPost().getAuthor());
+        authors.add(comment.getAuthor());
         if (comment.isReply()) {
-            authorIds.add(comment.getParent().getAuthor().getId());
+            authors.add(comment.getParent().getAuthor());
         }
-        return authorIds;
+        return authors;
+    }
+
+    private Set<Long> ids(List<User> authors) {
+        return authors.stream().map(User::getId).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /** 내가 차단한 사람 한 페이지. beforeAt, beforeId가 없으면 첫 페이지 */

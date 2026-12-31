@@ -44,6 +44,11 @@ public class DmMember {
     @Column(nullable = false)
     private long tokenVersion;
 
+    /** 탈퇴 유예 중. 상대에게는 없는 회원이지만 취소하면 돌아오므로 방과 메시지는 남긴다. DB 기본값의 이유는 tokenVersion과 같다 */
+    @ColumnDefault("false")
+    @Column(nullable = false)
+    private boolean withdrawalPending;
+
     public DmMember(MemberEvent event) {
         this.id = event.memberId();
         this.version = event.version();
@@ -52,6 +57,12 @@ public class DmMember {
         this.suspendedUntil = event.suspendedUntil();
         this.withdrawn = event.withdrawn();
         this.tokenVersion = event.tokenVersion();
+        this.withdrawalPending = event.withdrawalPending();
+    }
+
+    /** 상대에게 없는 회원인지 (삭제됐거나 탈퇴 유예 중) */
+    public boolean isHidden() {
+        return withdrawn || withdrawalPending;
     }
 
     public boolean isSuspended() {

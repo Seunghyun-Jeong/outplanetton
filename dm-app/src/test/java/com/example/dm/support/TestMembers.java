@@ -39,7 +39,7 @@ public class TestMembers {
 
     public DmMember create(String username) {
         Long id = ids.incrementAndGet();
-        dmMemberService.apply(MemberEvent.of(id, 0, username, null, null, 0));
+        dmMemberService.apply(MemberEvent.of(id, 0, username, null, null, 0, false));
         return dmMemberRepository.findById(id).orElseThrow();
     }
 

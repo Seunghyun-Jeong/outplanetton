@@ -54,6 +54,7 @@ class FollowServiceTest {
         // 잠그는 순서는 UserRepository의 default 메서드에 있어 mock이 실제 코드를 부르게 한다
         lenient().when(userRepository.lockActorAndTarget(any(), any())).thenCallRealMethod();
         lenient().doCallRealMethod().when(userRepository).lockActor(any());
+        lenient().when(userRepository.findActiveById(any())).thenCallRealMethod();
 
         me = new User();
         me.setId(1L);

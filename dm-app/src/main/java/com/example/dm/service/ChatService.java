@@ -111,7 +111,7 @@ public class ChatService {
         // 상대도 방마다 읽지 않고 한 번에 가져온다
         List<Long> partnerIds = rooms.stream().map(room -> room.getPartnerIdOf(myId)).toList();
         Map<Long, DmMember> partners = dmMemberRepository.findAllById(partnerIds).stream()
-                .filter(member -> !member.isWithdrawn())
+                .filter(member -> !member.isHidden())
                 .collect(Collectors.toMap(DmMember::getId, member -> member));
         Set<Long> blockers = dmBlockService.blockersOf(myId, partnerIds);
         Set<Long> blocked = dmBlockService.blockedBy(myId, partnerIds);
@@ -122,7 +122,7 @@ public class ChatService {
         };
 
         return rooms.stream()
-                // 탈퇴 반영과 방 열기가 동시에 일어나면 상대가 없는 방이 남을 수 있다
+                // 상대가 탈퇴 유예 중이거나, 탈퇴 반영과 방 열기가 동시에 일어나 상대가 없는 방이 남은 경우
                 .filter(room -> partners.containsKey(room.getPartnerIdOf(myId)))
                 // 차단당한 상대가 열었거나 막힌 메시지만 보낸 방은 보이지 않는다
                 .filter(room -> lastMessages.containsKey(room.getId())
@@ -163,6 +163,7 @@ public class ChatService {
      */
     public ChatMessagePageDto getMessages(Long myId, Long roomId, LocalDateTime beforeAt, Long beforeId, int size) {
         ChatRoom room = findRoomOf(myId, roomId);
+        findMember(room.getPartnerIdOf(myId));
 
         Slice<ChatMessage> slice = beforeAt == null
                 ? chatMessageRepository.findLatest(room, myId, PageRequest.of(0, size))
@@ -269,6 +270,8 @@ public class ChatService {
         if (!message.getSenderId().equals(myId)) {
             throw new ForbiddenException("본인이 보낸 메시지만 수정하거나 삭제할 수 있습니다.");
         }
+        // 탈퇴 유예 중인 상대에게는 전송처럼 수정과 삭제도 없는 회원으로 답한다
+        findMember(message.getRoom().getPartnerIdOf(myId));
         if (message.isDeleted()) {
             throw new IllegalArgumentException("이미 삭제된 메시지입니다.");
         }
@@ -293,6 +296,7 @@ public class ChatService {
     public void markAsRead(Long myId, Long roomId) {
         ChatRoom room = findRoomOf(myId, roomId);
         Long partnerId = room.getPartnerIdOf(myId);
+        findMember(partnerId);
         List<Long> unreadIds = chatMessageRepository.findUnreadIds(room, myId);
         // 내가 차단한 상대에게는 읽었다는 것을 알리지 않는다. 해제한 뒤에도 읽음으로 바뀌지 않게 메시지에 남긴다
         boolean hidden = dmBlockService.isBlocking(myId, partnerId);
@@ -328,7 +332,7 @@ public class ChatService {
 
     private DmMember findMember(Long userId) {
         return dmMemberRepository.findById(userId)
-                .filter(member -> !member.isWithdrawn())
+                .filter(member -> !member.isHidden())
                 .orElseThrow(() -> new NotFoundException(MEMBER_NOT_FOUND));
     }
 

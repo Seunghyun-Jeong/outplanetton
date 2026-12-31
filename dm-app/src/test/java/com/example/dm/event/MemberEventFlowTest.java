@@ -66,13 +66,13 @@ class MemberEventFlowTest {
         DmMember friend = testMembers.create("friend");
         Long id = friend.getId() + 1000;
 
-        send(MemberEvent.of(id, 0, "joiner", null, null, 0));
+        send(MemberEvent.of(id, 0, "joiner", null, null, 0, false));
         await().atMost(WAIT).untilAsserted(() ->
                 assertThat(dmMemberRepository.findById(id)).map(DmMember::getUsername).contains("joiner"));
 
         Long roomId = chatService.openRoom(friend.getId(), id);
         chatService.sendMessage(friend.getId(), roomId, "안녕");
-        send(MemberEvent.of(id, 1, "joiner2", null, null, 0));
+        send(MemberEvent.of(id, 1, "joiner2", null, null, 0, false));
         await().atMost(WAIT).untilAsserted(() ->
                 assertThat(dmMemberRepository.findById(id)).map(DmMember::getUsername).contains("joiner2"));
 
@@ -102,9 +102,9 @@ class MemberEventFlowTest {
     @Test
     @DisplayName("회원 이벤트의 결과 로그에 요청 ID가 붙고, 다음 이벤트에는 남지 않는다")
     void 결과_로그에_요청_ID() {
-        MemberEvent joined = MemberEvent.of(5000L, 0, "traced", null, null, 0);
+        MemberEvent joined = MemberEvent.of(5000L, 0, "traced", null, null, 0, false);
         // 같은 키라 같은 파티션, 같은 스레드에서 이어서 처리된다
-        MemberEvent again = MemberEvent.of(5000L, 0, "traced", null, null, 0);
+        MemberEvent again = MemberEvent.of(5000L, 0, "traced", null, null, 0, false);
         ProducerRecord<String, String> record = new ProducerRecord<>(
                 MemberTopic.NAME, "5000", eventJson.write(joined));
         record.headers().add("X-Request-Id", "a".repeat(32).getBytes(StandardCharsets.UTF_8));

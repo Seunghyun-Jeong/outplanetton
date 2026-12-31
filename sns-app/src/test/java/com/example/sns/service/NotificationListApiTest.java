@@ -145,6 +145,28 @@ class NotificationListApiTest {
     }
 
     @Test
+    @DisplayName("탈퇴 유예 중인 사람의 댓글에 남이 단 답글의 알림은 빠진다")
+    void 유예_중인_원_댓글의_답글_알림은_빠진다() throws Exception {
+        User me = testUsers.create("lme");
+        User actor = testUsers.create("lactor");
+        User leaver = testUsers.create("lleaver");
+        Post post = testPosts.create(me);
+        Comment hiddenReply = createReply(createComment(post, leaver, "유예 원댓글"), actor, "가려질 답글");
+        Comment shownReply = createReply(createComment(post, me, "남는 원댓글"), actor, "남는 답글");
+        given(me,
+                item(NotificationType.COMMENT, actor, post, hiddenReply),
+                item(NotificationType.MENTION, actor, post, hiddenReply),
+                item(NotificationType.COMMENT, actor, post, shownReply));
+        leaver.requestWithdrawal(LocalDateTime.now());
+        entityManager.flush();
+        entityManager.clear();
+
+        list(me)
+                .andExpect(jsonPath("$.notifications.length()").value(1))
+                .andExpect(jsonPath("$.notifications[0].commentContent").value("남는 답글"));
+    }
+
+    @Test
     @DisplayName("알림이 2개일 때와 10개일 때 목록의 쿼리 수가 같다")
     void 쿼리_수가_늘지_않는다() throws Exception {
         User me = testUsers.create("lme");
@@ -212,12 +234,13 @@ class NotificationListApiTest {
                 comment != null ? comment.getId() : null, LocalDateTime.now(), false);
     }
 
-    /** 보낸 사람, 글, 댓글이 모두 다른 알림이어야 건마다 조회하는 코드가 드러난다 */
+    /** 보낸 사람, 글, 댓글, 원 댓글 작성자가 모두 다른 알림이어야 건마다 조회하는 코드가 드러난다 */
     private void addCommentNotifications(User me, List<NotificationItem> notifications, int from, int to) {
         for (int i = from; i < to; i++) {
             User actor = testUsers.create("lq" + i);
             Post post = testPosts.create(me);
-            Comment comment = createComment(post, actor, "댓글" + i);
+            Comment root = createComment(post, testUsers.create("lp" + i), "원댓글" + i);
+            Comment comment = createReply(root, actor, "댓글" + i);
             notifications.add(item(NotificationType.COMMENT, actor, post, comment));
         }
     }
@@ -236,6 +259,12 @@ class NotificationListApiTest {
     private ResultActions list(User user) throws Exception {
         return mockMvc.perform(get("/api/notifications").cookie(testUsers.cookie(user)))
                 .andExpect(status().isOk());
+    }
+
+    private Comment createReply(Comment parent, User writer, String content) {
+        Comment reply = createComment(parent.getPost(), writer, content);
+        reply.setParent(parent);
+        return reply;
     }
 
     private Comment createComment(Post post, User writer, String content) {

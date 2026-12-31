@@ -18,6 +18,7 @@ import com.example.sns.service.PhotoDeletionService;
 import com.example.sns.support.TestImages;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
+import com.example.sns.support.TestWithdrawals;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.SocketTimeoutException;
@@ -40,6 +41,9 @@ import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 @SpringBootTest
 @AutoConfigureMockMvc
 class StorageDownTest {
+
+    @Autowired
+    private TestWithdrawals testWithdrawals;
 
     @Autowired MockMvc mockMvc;
     @Autowired TestUsers testUsers;
@@ -85,9 +89,10 @@ class StorageDownTest {
 
         mockMvc.perform(delete("/api/users/me").cookie(testUsers.cookie(user)))
                 .andExpect(status().isOk());
+        testWithdrawals.requestedDaysAgo(user, User.WITHDRAWAL_GRACE_PERIOD.toDays() + 1);
+        testWithdrawals.purge(user);
         photoDeletionService.deletePending();
 
-        assertThat(userRepository.existsById(user.getId())).isFalse();
         // 글 사진과 프로필 사진
         assertThat(photoDeletionRepository.count()).isEqualTo(2);
     }

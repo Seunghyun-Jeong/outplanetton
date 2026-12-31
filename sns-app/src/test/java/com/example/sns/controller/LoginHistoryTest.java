@@ -16,6 +16,7 @@ import com.example.sns.service.LoginHistoryService;
 import com.example.sns.service.UserService;
 import com.example.sns.support.LoginAttemptKeys;
 import com.example.sns.support.TestUsers;
+import com.example.sns.support.TestWithdrawals;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +44,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 @DirtiesContext
 class LoginHistoryTest {
+
+    @Autowired
+    private TestWithdrawals testWithdrawals;
 
     @Autowired
     private MockMvc mockMvc;
@@ -161,7 +165,7 @@ class LoginHistoryTest {
         User user = testUsers.create("leaver");
         login("leaver", "Test1234!");
 
-        userService.deleteUser("leaver");
+        testWithdrawals.withdrawAndPurge(user);
 
         assertThat(userRepository.findById(user.getId())).isEmpty();
         assertThat(rows()).extracting(row -> row.get("user_id")).containsExactly(user.getId());

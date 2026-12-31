@@ -58,19 +58,20 @@ class EventJsonTest {
     @Test
     @DisplayName("회원 이벤트는 직렬화했다가 역직렬화해도 같다")
     void 회원_이벤트_JSON() {
-        MemberEvent event = MemberEvent.of(1L, 3, "name", "/uploads/a.png", LocalDateTime.of(2026, 12, 23, 10, 0), 2);
+        MemberEvent event = MemberEvent.of(1L, 3, "name", "/uploads/a.png", LocalDateTime.of(2026, 12, 23, 10, 0), 2, true);
 
         assertThat(eventJson.read(eventJson.write(event), MemberEvent.class)).isEqualTo(event);
     }
 
     @Test
-    @DisplayName("tokenVersion이 없던 때의 회원 이벤트는 0으로 읽는다")
+    @DisplayName("tokenVersion과 withdrawalPending이 없던 때의 회원 이벤트는 0과 false로 읽는다")
     void 옛_회원_이벤트를_읽는다() {
         MemberEvent event = eventJson.read("""
                 {"eventId":"e1","memberId":1,"version":3,"username":"name","profileImageUrl":null,\
                 "suspendedUntil":null,"withdrawn":false,"occurredAt":"2026-12-30T10:00:00"}""", MemberEvent.class);
 
         assertThat(event.tokenVersion()).isZero();
+        assertThat(event.withdrawalPending()).isFalse();
     }
 
     @Test

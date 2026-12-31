@@ -97,7 +97,8 @@
     };
   }
 
-  function send(form, url, options, { fields, failMessage, networkMessage, onSuccess }) {
+  // onRejected가 true를 돌려주면 그 화면이 직접 처리한 것이라 오류를 표시하지 않는다
+  function send(form, url, options, { fields, failMessage, networkMessage, onSuccess, onRejected }) {
     // 응답이 오기 전에 다시 누르면 요청이 두 번 나간다. 실패했을 때만 다시 누를 수 있게 한다
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
@@ -110,6 +111,7 @@
           return;
         }
         button.disabled = false;
+        if (onRejected && onRejected(data)) return;
         const error = splitError(data, fields);
         if (error.field) {
           const input = form.querySelector('#' + error.field);

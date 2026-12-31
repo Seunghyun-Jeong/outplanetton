@@ -60,10 +60,10 @@ class DmMemberApplyTest {
     @Test
     @DisplayName("토큰 버전은 처음 만들 때와 새 이벤트를 반영할 때 따라온다")
     void 토큰_버전이_반영된다() {
-        apply(MemberEvent.of(ID, 0, "versioned", null, null, 1));
+        apply(MemberEvent.of(ID, 0, "versioned", null, null, 1, false));
         assertThat(copy().getTokenVersion()).isEqualTo(1);
 
-        apply(MemberEvent.of(ID, 1, "versioned", null, null, 2));
+        apply(MemberEvent.of(ID, 1, "versioned", null, null, 2, false));
         assertThat(copy().getTokenVersion()).isEqualTo(2);
     }
 
@@ -135,7 +135,7 @@ class DmMemberApplyTest {
     }
 
     private static MemberEvent state(long version, String username, String imageUrl, LocalDateTime suspendedUntil) {
-        return MemberEvent.of(ID, version, username, imageUrl, suspendedUntil, 0);
+        return MemberEvent.of(ID, version, username, imageUrl, suspendedUntil, 0, false);
     }
 
     private void apply(MemberEvent event) {

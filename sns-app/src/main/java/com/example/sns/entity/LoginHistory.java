@@ -27,6 +27,8 @@ public class LoginHistory {
 
     public enum Result {
         SUCCESS, WRONG_PASSWORD, UNKNOWN_USERNAME, SUSPENDED,
+        /** 비밀번호는 맞았지만 탈퇴 유예 중이라 토큰을 주지 않음 */
+        WITHDRAWAL_PENDING,
         /** 시도 제한에 걸림. 막힌 뒤 첫 시도만 남긴다 */
         BLOCKED_ACCOUNT, BLOCKED_IP
     }

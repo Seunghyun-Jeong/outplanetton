@@ -23,7 +23,7 @@
   <p class="auth-switch">계정이 없나요? <a th:href="@{/signup}">회원가입</a></p>
 </main>
 
-<script src="/js/authForm.js?v=2"></script>
+<script src="/js/authForm.js?v=3"></script>
 <script>
   document.getElementById("loginForm").addEventListener("submit", function (e) {
     e.preventDefault();
@@ -40,21 +40,35 @@
       return;
     }
 
-    authForm.send(form, "/api/users/login", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({ username: username.value, password: password.value })
-    }, {
-      fields: [],
-      failMessage: "로그인에 실패했습니다.",
-      networkMessage: "서버 오류로 로그인에 실패했습니다.",
-      onSuccess: data => {
-        toastAfterReload(data.message);
-        window.location.href = "/";
-      }
-    });
+    // 탈퇴를 취소할 때 처음 입력한 값으로 다시 보낸다
+    const credentials = { username: username.value, password: password.value };
+
+    function login(cancelWithdrawal) {
+      authForm.send(form, "/api/users/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ ...credentials, cancelWithdrawal })
+      }, {
+        fields: [],
+        failMessage: "로그인에 실패했습니다.",
+        networkMessage: "서버 오류로 로그인에 실패했습니다.",
+        onSuccess: data => {
+          toastAfterReload(data.message);
+          window.location.href = "/";
+        },
+        onRejected: data => {
+          if (!data.withdrawalPending) return false;
+          confirmDialog(data.message, { okText: '탈퇴 취소', cancelText: '닫기' }).then(ok => {
+            if (ok) login(true);
+          });
+          return true;
+        }
+      });
+    }
+
+    login(false);
   });
 </script>
 

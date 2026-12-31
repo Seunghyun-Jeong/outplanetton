@@ -6,18 +6,15 @@ import com.example.sns.dto.UserSignUpRequest;
 import com.example.sns.entity.User.Role;
 import com.example.sns.entity.User;
 import com.example.messages.member.MemberEvent;
-import com.example.messages.notification.NotificationEvent;
-import com.example.messages.notification.NotificationEvent.DeletedTarget;
 import com.example.messages.push.PushPublisher;
 import com.example.messages.web.NotFoundException;
 import com.example.messages.web.PhotoUrls;
 import com.example.sns.exception.DuplicateUsernameException;
-import com.example.sns.repository.CommentRepository;
-import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.util.DateTimeDisplay;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -39,13 +36,10 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final FileStorageService fileStorageService;
-    private final PostRepository postRepository;
-    private final CommentRepository commentRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
     private final PhotoUrls photoUrls;
     private final PhotoDeletionService photoDeletionService;
-    private final UserBlockService userBlockService;
     private final PushPublisher pushPublisher;
 
     public void signup(UserSignUpRequest request) {
@@ -112,31 +106,36 @@ public class UserService {
         });
     }
 
+    /**
+     * 탈퇴 유예를 시작한다. 글과 좋아요 등은 두고 상태만 바꾸므로 회원 행 하나만 잠근다. 실제 삭제는 WithdrawalPurgeService.
+     * 이미 유예 중이면 삭제 날짜가 밀리지 않게 아무것도 하지 않는다
+     */
     @Transactional
-    public void deleteUser(String username) {
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
-
-        // 함께 지워지는 것 중 알림이 가리킬 수 있는 대상은 지우기 전에 조회해 둔다.
-        // 내 댓글에 달린 남의 답글은 cascade로 지워지는데, 그 답글의 알림은 보낸 사람과 받는 사람이 모두 남일 수 있다
-        Long userId = user.getId();
-        List<Long> postIds = postRepository.findIdsByAuthorId(userId);
-        List<Long> replyIds = commentRepository.findOthersReplyIdsByParentAuthorId(userId);
-
-        postRepository.findImageUrlsByAuthorId(userId).forEach(photoDeletionService::schedule);
-        photoDeletionService.schedule(user.getProfileImageUrl());
-
-        userBlockService.deleteAllOf(userId);
-        userRepository.delete(user);
-
-        eventPublisher.publishEvent(MemberEvent.withdrawn(userId, user.getVersion()));
-        publishDeleted(DeletedTarget.Kind.USER, userId);
-        postIds.forEach(postId -> publishDeleted(DeletedTarget.Kind.POST, postId));
-        replyIds.forEach(replyId -> publishDeleted(DeletedTarget.Kind.COMMENT, replyId));
+    public void requestWithdrawal(Long userId) {
+        User user = lock(userId);
+        if (user.isWithdrawalPending()) {
+            return;
+        }
+        user.requestWithdrawal(LocalDateTime.now());
+        publishState(user);
+        pushPublisher.closeSockets(userId);
     }
 
-    private void publishDeleted(DeletedTarget.Kind kind, Long id) {
-        eventPublisher.publishEvent(NotificationEvent.targetDeleted(kind, id));
+    /** 탈퇴를 취소한다. 부르는 쪽(로그인)은 돌려준 회원으로 토큰을 발급한다 */
+    @Transactional
+    public User cancelWithdrawal(Long userId) {
+        User user = lock(userId);
+        if (user.isWithdrawalPending()) {
+            user.cancelWithdrawal();
+            publishState(user);
+        }
+        return user;
+    }
+
+    /** 삭제 작업과 겹치지 않게 회원 행을 잠그고 읽는다 */
+    private User lock(Long userId) {
+        return userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
     }
 
     @Transactional
@@ -165,10 +164,18 @@ public class UserService {
         publishState(user);
     }
 
+    /** 관리자 화면용. 탈퇴 유예 중인 회원도 삭제 전까지 보인다 */
     public UserProfileDto getProfileById(Long userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
+        return toProfile(userRepository.findById(userId));
+    }
 
+    /** 프로필 페이지용 */
+    public UserProfileDto getActiveProfile(Long userId) {
+        return toProfile(userRepository.findActiveById(userId));
+    }
+
+    private UserProfileDto toProfile(Optional<User> found) {
+        User user = found.orElseThrow(() -> new NotFoundException("유저를 찾을 수 없습니다."));
         return new UserProfileDto(
                 user.getUsername(),
                 photoUrls.of(user.getProfileImageUrl()),
@@ -237,6 +244,7 @@ public class UserService {
         // 버전은 flush할 때 올라간다. 올라간 값을 담아야 받는 쪽이 옛 이벤트로 보지 않는다
         userRepository.flush();
         eventPublisher.publishEvent(MemberEvent.of(user.getId(), user.getVersion(), user.getUsername(),
-                user.getProfileImageUrl(), user.getSuspendedUntil(), user.getTokenVersion()));
+                user.getProfileImageUrl(), user.getSuspendedUntil(), user.getTokenVersion(),
+                user.isWithdrawalPending()));
     }
 }

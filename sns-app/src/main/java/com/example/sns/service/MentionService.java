@@ -46,7 +46,7 @@ public class MentionService {
 
     /**
      * 본문의 멘션 중 실제로 존재하는 사용자만 돌려준다.
-     * 없는 아이디는 링크도 알림도 없이 그냥 글자로 남는다.
+     * 없는 아이디와 탈퇴 유예 중인 사용자는 링크도 알림도 없이 그냥 글자로 남는다.
      */
     public List<User> findMentionedUsers(String content) {
         Set<String> names = extractUsernames(content);
@@ -58,6 +58,8 @@ public class MentionService {
         if (names.isEmpty()) {
             return List.of();
         }
-        return userRepository.findByUsernameIn(names);
+        return userRepository.findByUsernameIn(names).stream()
+                .filter(user -> !user.isWithdrawalPending())
+                .toList();
     }
 }

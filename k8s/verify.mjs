@@ -485,11 +485,8 @@ async function cleanUp() {
   }
   await attempt('임시 파드 삭제',
     () => kubectl('delete', 'pod', probePod, '--ignore-not-found', '--wait=false', '--grace-period=0'));
-  // 서로의 글에 좋아요한 두 사용자를 동시에 지우면 DB 데드락이 난다
-  for (const user of users) {
-    await attempt(`${user.username} 회원탈퇴`,
-      () => request(`${user.origin}/api/users/me`, { user, method: 'DELETE' }));
-  }
+  await Promise.all(users.map((user) => attempt(`${user.username} 회원탈퇴`,
+    () => request(`${user.origin}/api/users/me`, { user, method: 'DELETE' }))));
   forwards.forEach((child) => child.kill());
 }
 

@@ -17,6 +17,7 @@ import com.example.dm.service.DmMemberService;
 import com.example.dm.support.TestMembers;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -336,10 +338,45 @@ class ChatApiTest {
     }
 
     @Test
+    @DisplayName("상대가 탈퇴 유예 중이면 없는 상대처럼 숨기고 404이며, 취소하면 방과 메시지와 안읽음 수가 그대로 돌아온다")
+    void 탈퇴_유예_중인_상대() throws Exception {
+        Long roomId = openRoom();
+        send(roomId, otherCookie, "남는 메시지");
+        send(roomId, myCookie, "내 메시지");
+        Long mine = lastMessageId(roomId);
+        String text = "{\"content\":\"x\"}";
+
+        dmMemberService.apply(MemberEvent.of(other.getId(), 1, "tester2", null, null, 1, true));
+
+        mockMvc.perform(get("/api/chats").cookie(myCookie)).andExpect(jsonPath("$.rooms").isEmpty());
+        mockMvc.perform(get("/api/chats/unread-count").cookie(myCookie)).andExpect(jsonPath("$.count").value(0));
+        for (MockHttpServletRequestBuilder request : List.of(
+                post("/api/chats/with/{id}", other.getId()),
+                get("/api/chats/{roomId}", roomId),
+                get("/api/chats/{roomId}/messages", roomId),
+                post("/api/chats/{roomId}/read", roomId),
+                post("/api/chats/{roomId}/messages", roomId).contentType(MediaType.APPLICATION_JSON).content(text),
+                put("/api/chats/messages/{id}", mine).contentType(MediaType.APPLICATION_JSON).content(text),
+                delete("/api/chats/messages/{id}", mine))) {
+            mockMvc.perform(request.cookie(myCookie)).andExpect(status().isNotFound());
+        }
+
+        dmMemberService.apply(MemberEvent.of(other.getId(), 2, "tester2", null, null, 1, false));
+
+        mockMvc.perform(get("/api/chats").cookie(myCookie))
+                .andExpect(jsonPath("$.rooms[0].partnerUsername").value("tester2"))
+                .andExpect(jsonPath("$.rooms[0].lastMessage").value("내 메시지"))
+                .andExpect(jsonPath("$.rooms[0].unreadCount").value(1));
+        mockMvc.perform(get("/api/chats/unread-count").cookie(myCookie)).andExpect(jsonPath("$.count").value(1));
+        mockMvc.perform(get("/api/chats/{roomId}/messages", roomId).cookie(myCookie))
+                .andExpect(jsonPath("$.messages.length()").value(2));
+    }
+
+    @Test
     @DisplayName("상대의 이름과 사진은 회원 테이블이 아니라 사본의 값이다")
     void 사본의_값을_쓴다() throws Exception {
         Long roomId = openRoom();
-        dmMemberService.apply(MemberEvent.of(other.getId(), 1, "copied", "/uploads/copy.png", null, 0));
+        dmMemberService.apply(MemberEvent.of(other.getId(), 1, "copied", "/uploads/copy.png", null, 0, false));
 
         mockMvc.perform(get("/api/chats/{roomId}", roomId).cookie(myCookie))
                 .andExpect(jsonPath("$.partnerUsername").value("copied"))

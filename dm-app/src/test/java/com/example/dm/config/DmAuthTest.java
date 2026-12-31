@@ -97,13 +97,13 @@ class DmAuthTest {
     void 정지된_본인은_403() throws Exception {
         DmMember me = testMembers.create("me");
         Cookie cookie = testMembers.cookie(me);
-        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "me", null, LocalDateTime.now().plusDays(1), 0));
+        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "me", null, LocalDateTime.now().plusDays(1), 0, false));
 
         mockMvc.perform(get("/api/chats").cookie(cookie))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("현재 이용이 정지된 계정입니다."));
 
-        dmMemberService.apply(MemberEvent.of(me.getId(), 2, "me", null, LocalDateTime.now().minusSeconds(1), 0));
+        dmMemberService.apply(MemberEvent.of(me.getId(), 2, "me", null, LocalDateTime.now().minusSeconds(1), 0, false));
         mockMvc.perform(get("/api/chats").cookie(cookie)).andExpect(status().isOk());
     }
 
@@ -112,7 +112,7 @@ class DmAuthTest {
     void 낮은_버전의_토큰은_401() throws Exception {
         DmMember me = testMembers.create("me");
         Cookie issuedBefore = testMembers.cookie(me);
-        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "me", null, null, 2));
+        dmMemberService.apply(MemberEvent.of(me.getId(), 1, "me", null, null, 2, false));
 
         for (Cookie old : List.of(issuedBefore, testMembers.cookie(me, 1))) {
             mockMvc.perform(get("/api/chats").cookie(old))

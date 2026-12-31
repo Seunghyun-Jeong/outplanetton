@@ -37,12 +37,21 @@ public class CommentLikeService {
     }
 
     public long countLikes(Long commentId) {
-        return commentLikeRepository.countByComment(findComment(commentId));
+        return commentLikeRepository.countByComment(findActiveComment(commentId));
     }
 
     public boolean hasUserLikedComment(Long commentId, String username) {
         User user = findUser(username);
-        return commentLikeRepository.existsByCommentAndUser(findComment(commentId), user);
+        return commentLikeRepository.existsByCommentAndUser(findActiveComment(commentId), user);
+    }
+
+    /** 탈퇴 유예 때문에 안 보이는 댓글만 거른다. 좋아요 수와 여부는 차단 관계를 보지 않아 보는 사람 없이 확인한다 */
+    private Comment findActiveComment(Long commentId) {
+        Comment comment = findComment(commentId);
+        if (userBlockService.hidesComment(null, comment)) {
+            throw commentNotFound();
+        }
+        return comment;
     }
 
     private User findUser(String username) {

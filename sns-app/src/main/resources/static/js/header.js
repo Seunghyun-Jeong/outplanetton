@@ -287,13 +287,16 @@
     // 회원탈퇴
     if (deleteAccountBtn) {
       deleteAccountBtn.addEventListener('click', async () => {
-        const ok = await confirmDialog('정말로 회원 탈퇴하시겠습니까?', { okText: '탈퇴', danger: true });
+        const days = deleteAccountBtn.dataset.graceDays;
+        const ok = await confirmDialog(
+          `탈퇴하면 프로필과 글이 바로 숨겨지고 ${days}일 뒤 완전히 삭제됩니다. 그전에 다시 로그인하면 취소할 수 있습니다.`,
+          { okText: '탈퇴', danger: true });
         if (!ok) return;
 
         try {
           const res = await fetch('/api/users/me', { method: 'DELETE', credentials: 'include' });
           if (res.ok) {
-            toastAfterReload('회원 탈퇴가 완료되었습니다.');
+            toastAfterReload(`탈퇴를 요청했습니다. ${days}일 안에 다시 로그인하면 취소할 수 있습니다.`);
             window.location.href = '/login';
           } else {
             const data = await res.json();

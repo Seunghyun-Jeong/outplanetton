@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 /**
- * 관리자 화면과 로그인 정지 안내에 찍는 절대 시각.
+ * 관리자 화면과 로그인 안내(정지, 탈퇴 유예)에 찍는 절대 시각.
  *
  * 정지 종료 시각은 관리자와 정지된 본인이 같은 형식으로 봐야 한다.
  *
@@ -17,10 +17,17 @@ public final class DateTimeDisplay {
 
     private static final DateTimeFormatter MINUTES = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
 
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy/MM/dd");
+
     private DateTimeDisplay() {
     }
 
     public static String minutes(LocalDateTime time) {
         return time.format(MINUTES);
+    }
+
+    /** 삭제 작업은 하루에 한 번이라 시각까지는 안내하지 않는다 */
+    public static String date(LocalDateTime time) {
+        return time.format(DATE);
     }
 }

@@ -145,6 +145,7 @@ class ChatServiceTest {
         room.setUser1Id(me.getId());
         room.setUser2Id(other.getId());
         when(chatRoomRepository.findById(10L)).thenReturn(Optional.of(room));
+        when(dmMemberRepository.findById(1L)).thenReturn(Optional.of(me));
         when(chatMessageRepository.findUnreadIds(room, 2L)).thenReturn(List.of(5L, 6L));
         when(chatMessageRepository.markAsRead(List.of(5L, 6L), false)).thenReturn(2);
 
@@ -162,6 +163,7 @@ class ChatServiceTest {
         room.setUser1Id(me.getId());
         room.setUser2Id(other.getId());
         when(chatRoomRepository.findById(10L)).thenReturn(Optional.of(room));
+        when(dmMemberRepository.findById(1L)).thenReturn(Optional.of(me));
         when(chatMessageRepository.findUnreadIds(room, 2L)).thenReturn(List.of(5L, 6L));
         when(chatMessageRepository.markAsRead(List.of(5L, 6L), false)).thenReturn(0);
 
@@ -191,6 +193,6 @@ class ChatServiceTest {
     }
 
     private static DmMember member(Long id, String username, LocalDateTime suspendedUntil) {
-        return new DmMember(MemberEvent.of(id, 0, username, null, suspendedUntil, 0));
+        return new DmMember(MemberEvent.of(id, 0, username, null, suspendedUntil, 0, false));
     }
 }

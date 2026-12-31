@@ -31,7 +31,8 @@ public class DmMemberService {
             changed = dmMemberRepository.withdraw(event.memberId(), event.version()) > 0;
         } else {
             changed = dmMemberRepository.updateIfNewer(event.memberId(), event.version(), event.username(),
-                    event.profileImageUrl(), event.suspendedUntil(), event.tokenVersion()) > 0;
+                    event.profileImageUrl(), event.suspendedUntil(), event.tokenVersion(),
+                    event.withdrawalPending()) > 0;
         }
         if (event.withdrawn()) {
             chatService.deleteAllOf(event.memberId());

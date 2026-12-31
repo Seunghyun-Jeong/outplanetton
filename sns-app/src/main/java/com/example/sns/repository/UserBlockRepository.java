@@ -47,18 +47,18 @@ public interface UserBlockRepository extends JpaRepository<UserBlock, Long> {
     /*
      * 차단 목록은 팔로워 목록과 같은 모양(FollowUserDto)으로 내려 화면의 목록 모달을 같이 쓴다.
      * followedAt, followId 자리에는 차단한 시각과 차단 행의 id가 들어간다.
-     * 정지된 사람도 해제할 수 있어야 하므로 거르지 않는다.
+     * 정지된 사람도 해제할 수 있어야 하므로 거르지 않는다. 탈퇴 유예 중인 사람은 없는 회원이라 뺀다.
      */
 
     /** 내가 차단한 사람 첫 페이지 (최근에 차단한 순) */
-    @Query("SELECT new com.example.sns.dto.FollowUserDto(u.id, u.username, u.profileImageUrl, b.blockedAt, b.id) "
-            + "FROM UserBlock b JOIN b.blocked u WHERE b.blocker.id = :userId "
+    @Query("SELECT new com.example.sns.dto.FollowUserDto(a.id, a.username, a.profileImageUrl, b.blockedAt, b.id) "
+            + "FROM UserBlock b JOIN b.blocked a WHERE b.blocker.id = :userId AND " + PostRepository.ACTIVE_AUTHOR
             + "ORDER BY b.blockedAt DESC, b.id DESC")
     Slice<FollowUserDto> findBlocks(@Param("userId") Long userId, Pageable pageable);
 
     /** 내가 차단한 사람 다음 페이지 */
-    @Query("SELECT new com.example.sns.dto.FollowUserDto(u.id, u.username, u.profileImageUrl, b.blockedAt, b.id) "
-            + "FROM UserBlock b JOIN b.blocked u WHERE b.blocker.id = :userId "
+    @Query("SELECT new com.example.sns.dto.FollowUserDto(a.id, a.username, a.profileImageUrl, b.blockedAt, b.id) "
+            + "FROM UserBlock b JOIN b.blocked a WHERE b.blocker.id = :userId AND " + PostRepository.ACTIVE_AUTHOR
             + "AND (b.blockedAt < :beforeAt OR (b.blockedAt = :beforeAt AND b.id < :beforeId)) "
             + "ORDER BY b.blockedAt DESC, b.id DESC")
     Slice<FollowUserDto> findBlocksBefore(@Param("userId") Long userId,

@@ -40,27 +40,44 @@ public class NotificationListService {
         List<NotificationItem> notifications = notificationClient.recent(userId);
 
         // 알림마다 조회하지 않고 id를 모아 종류별로 한 번씩 조회한다
-        Map<Long, User> actors = findByIds(userRepository, notifications, NotificationItem::actorId, User::getId);
         Map<Long, Post> posts = findByIds(postRepository, notifications, NotificationItem::postId, Post::getId);
-        Map<Long, Comment> comments =
-                findByIds(commentRepository, notifications, NotificationItem::commentId, Comment::getId);
+        Map<Long, Comment> comments = findComments(notifications);
 
-        Set<Long> blocked = userBlockService.blockedAmong(userId, Stream.concat(
-                        actors.keySet().stream(),
+        // 보낸 사람과 글 작성자를 한 번에 읽는다. 글 작성자를 post.getAuthor()에서 읽으면 작성자마다 쿼리가 나간다
+        List<Long> userIds = Stream.concat(
+                        notifications.stream().map(NotificationItem::actorId),
                         posts.values().stream().map(post -> post.getAuthor().getId()))
-                .distinct().toList());
+                .distinct().toList();
+        Map<Long, User> users = userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+
+        Set<Long> blocked = userBlockService.blockedAmong(userId, userIds);
 
         return notifications.stream()
                 // 지워진 대상의 알림은 삭제 이벤트가 반영되기 전까지 남아 있을 수 있다
-                .filter(n -> actors.containsKey(n.actorId())
+                .filter(n -> users.containsKey(n.actorId())
                         && (n.postId() == null || posts.containsKey(n.postId()))
                         && (n.commentId() == null || comments.containsKey(n.commentId())))
-                .filter(n -> !actors.get(n.actorId()).isSuspended())   // 정지된 유저의 알림은 가린다
+                .filter(n -> !users.get(n.actorId()).isSuspended())   // 정지된 유저의 알림은 가린다
+                // 탈퇴 유예 중인 사람이 보낸 알림과 그 사람의 글을 가리키는 알림은 가린다
+                .filter(n -> !users.get(n.actorId()).isWithdrawalPending()
+                        && (n.postId() == null
+                                || !users.get(posts.get(n.postId()).getAuthor().getId()).isWithdrawalPending()))
+                // 화면에서 안 보이는 댓글(원 댓글 작성자가 유예 중인 답글 포함)의 알림은 내용이 새지 않게 가린다
+                .filter(n -> n.commentId() == null || !userBlockService.hiddenByWithdrawal(comments.get(n.commentId())))
                 // 차단 관계인 사람의 알림과, 다른 사람이 보냈어도 그 사람의 글을 가리키는 알림은 가린다
                 .filter(n -> !blocked.contains(n.actorId())
                         && (n.postId() == null || !blocked.contains(posts.get(n.postId()).getAuthor().getId())))
-                .map(n -> toDto(n, actors.get(n.actorId()), posts.get(n.postId()), comments.get(n.commentId())))
+                .map(n -> toDto(n, users.get(n.actorId()), posts.get(n.postId()), comments.get(n.commentId())))
                 .toList();
+    }
+
+    private Map<Long, Comment> findComments(List<NotificationItem> notifications) {
+        List<Long> ids = notifications.stream()
+                .map(NotificationItem::commentId).filter(Objects::nonNull).distinct().toList();
+        // 빈 목록이어도 Map.of()가 아닌 맵을 돌려준다. 팔로우 알림의 null id로 get을 한다
+        List<Comment> found = ids.isEmpty() ? List.of() : commentRepository.findAllWithAuthorsByIdIn(ids);
+        return found.stream().collect(Collectors.toMap(Comment::getId, Function.identity()));
     }
 
     private <T> Map<Long, T> findByIds(JpaRepository<T, Long> repository, List<NotificationItem> notifications,
