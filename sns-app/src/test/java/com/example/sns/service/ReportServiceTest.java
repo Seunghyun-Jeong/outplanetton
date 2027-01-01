@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,7 +27,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class ReportServiceTest {
@@ -39,6 +43,11 @@ class ReportServiceTest {
 
     @Mock
     private UserService userService;
+
+    // 목으로 두면 넘긴 작업이 실행되지 않아, 트랜잭션 매니저만 목인 실제 객체를 쓴다
+    @Spy
+    private DeadlockRetry deadlockRetry =
+            new DeadlockRetry(new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     @InjectMocks
     private ReportService reportService;

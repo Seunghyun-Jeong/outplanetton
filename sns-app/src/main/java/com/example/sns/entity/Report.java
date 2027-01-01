@@ -12,7 +12,9 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -24,16 +26,25 @@ import lombok.Setter;
  * 인덱스 두 개의 용도가 다르다.
  * - (target_user_id, status): 관리자 목록이 피신고자별로 대기 중인 신고를 집계할 때
  * - (reporter_id, created_at): 신고자의 최근 신고 이력을 셀 때
+ *
+ * 같은 대상에 대한 대기 신고는 신고자마다 하나다. 동시에 온 요청은 조회로는 못 막아 유니크 제약으로 막는다.
+ * 처리된 뒤에는 다시 신고할 수 있어야 하는데 MySQL에는 조건부 유니크 인덱스가 없어, 대기 중일 때만 값이 있는
+ * pending_marker를 제약에 넣는다(NULL끼리는 중복이 아니다).
+ * 기존 DB에는 scripts/dedupe-reports.sql로 추가한다.
  */
 @Entity
 @Getter
 @Setter
 @NoArgsConstructor
-@Table(name = "report", indexes = {
+@Table(name = "report", uniqueConstraints = {
+        @UniqueConstraint(name = Report.UK_PENDING, columnNames = {"reporter_id", "target_user_id", "pending_marker"})
+}, indexes = {
         @Index(name = "idx_report_target_status", columnList = "target_user_id, status"),
         @Index(name = "idx_report_reporter_created", columnList = "reporter_id, created_at")
 })
 public class Report {
+
+    public static final String UK_PENDING = "uk_report_pending";
 
     /** 신고 사유. 화면의 드롭다운 항목과 1:1로 대응한다. */
     public enum Reason {
@@ -97,6 +108,12 @@ public class Report {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20, columnDefinition = "varchar(20)")
     private Status status = Status.PENDING;
+
+    /** DB가 status로 계산한다. Hibernate의 @GeneratedColumn은 저장과 수정 뒤에 SELECT가 더 나가 쓰지 않는다 */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "pending_marker", insertable = false, updatable = false,
+            columnDefinition = "integer generated always as (case when status = 'PENDING' then 1 end)")
+    private Integer pendingMarker;
 
     private LocalDateTime createdAt = LocalDateTime.now();
 

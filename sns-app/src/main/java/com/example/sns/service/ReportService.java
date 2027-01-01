@@ -11,10 +11,13 @@ import com.example.sns.repository.ReportRepository;
 import com.example.sns.repository.UserRepository;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +29,7 @@ public class ReportService {
     private final UserRepository userRepository;
     private final UserService userService;
     private final PhotoUrls photoUrls;
+    private final DeadlockRetry deadlockRetry;
 
     /**
      * 신고자의 최근 이력을 몇 일까지 볼지.
@@ -36,7 +40,6 @@ public class ReportService {
     /** 상세 내용 길이 상한 (엔티티 컬럼 길이와 맞춘다) */
     private static final int DETAIL_MAX_LENGTH = 500;
 
-    @Transactional
     public void report(Long reporterId, Long targetUserId, String reasonName, String detail) {
         if (reporterId == null) {
             throw new IllegalArgumentException("로그인이 필요합니다.");
@@ -52,13 +55,19 @@ public class ReportService {
             throw new IllegalArgumentException("상세 내용은 " + DETAIL_MAX_LENGTH + "자까지 쓸 수 있습니다.");
         }
 
+        // 방금 지워지거나 처리된 신고의 유니크 인덱스 항목은 삭제 표시로 남아 있어, 동시에 온 INSERT들이
+        // 그 항목의 공유 잠금을 함께 잡고 서로를 막아 데드락이 난다
+        deadlockRetry.run(() -> save(reporterId, targetUserId, reason, trimmed));
+    }
+
+    private void save(Long reporterId, Long targetUserId, Report.Reason reason, String detail) {
         // 중복 신고 확인보다 먼저 찾는다. 뒤에 두면 탈퇴 유예 중인 사람을 다시 신고할 때 없는 회원과 다른 응답이 나간다
         User target = userRepository.findActiveById(targetUserId)
                 .orElseThrow(() -> new NotFoundException("신고할 유저를 찾을 수 없습니다."));
 
         if (reportRepository.existsByReporterIdAndTargetUserIdAndStatus(
                 reporterId, targetUserId, Report.Status.PENDING)) {
-            throw new IllegalArgumentException("이미 신고한 유저입니다. 처리될 때까지 기다려주세요.");
+            throw alreadyReported();
         }
 
         User reporter = userRepository.findById(reporterId)
@@ -67,8 +76,28 @@ public class ReportService {
         report.setReporter(reporter);
         report.setTargetUser(target);
         report.setReason(reason);
-        report.setDetail(trimmed.isEmpty() ? null : trimmed);
-        reportRepository.save(report);
+        report.setDetail(detail.isEmpty() ? null : detail);
+        try {
+            reportRepository.save(report);
+        } catch (DataIntegrityViolationException e) {
+            // 위 조회와 저장 사이에 같은 신고가 먼저 저장된 경우다. 다른 제약 위반은 숨기지 않는다
+            if (isPendingDuplicate(e)) {
+                throw alreadyReported();
+            }
+            throw e;
+        }
+    }
+
+    private static IllegalArgumentException alreadyReported() {
+        return new IllegalArgumentException("이미 신고한 유저입니다. 처리될 때까지 기다려주세요.");
+    }
+
+    // 다시 조회하면 MySQL은 이 트랜잭션의 스냅숏만 보여 먼저 커밋된 신고를 못 찾는다.
+    // 제약 이름은 DB마다 접두어, 접미어와 대소문자가 달라 포함 여부로 본다
+    private static boolean isPendingDuplicate(DataIntegrityViolationException e) {
+        return e.getCause() instanceof ConstraintViolationException violation
+                && violation.getConstraintName() != null
+                && violation.getConstraintName().toLowerCase(Locale.ROOT).contains(Report.UK_PENDING);
     }
 
     private Report.Reason parseReason(String reasonName) {
