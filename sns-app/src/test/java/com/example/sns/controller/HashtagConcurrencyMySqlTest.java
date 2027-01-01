@@ -1,6 +1,6 @@
 package com.example.sns.controller;
 
-import com.example.sns.support.MySqlTestContainer;
+import com.example.messages.support.MySqlTestContainer;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;

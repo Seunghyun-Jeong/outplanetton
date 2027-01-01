@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
@@ -50,8 +51,10 @@ public class ChatService {
     /**
      * 상대와의 방을 연다. 이미 있으면 그 방을, 없으면 새로 만들어 돌려준다.
      * 어느 쪽이 먼저 열어도 같은 방이 되도록 id가 작은 쪽을 user1로 저장한다.
+     *
+     * 트랜잭션으로 묶지 않는다. 묶으면 중복 저장이 실패할 때 트랜잭션 전체가 롤백 대상이 되고,
+     * MySQL의 REPEATABLE READ에서는 다시 조회해도 다른 요청이 방금 만든 방을 못 볼 수 있다.
      */
-    @Transactional
     public Long openRoom(Long myId, Long partnerId) {
         if (myId.equals(partnerId)) {
             throw new IllegalArgumentException("자기 자신과는 대화할 수 없습니다.");
@@ -70,13 +73,22 @@ public class ChatService {
         Long user2Id = Math.max(myId, partnerId);
 
         return chatRoomRepository.findByUser1IdAndUser2Id(user1Id, user2Id)
-                .orElseGet(() -> {
-                    ChatRoom room = new ChatRoom();
-                    room.setUser1Id(user1Id);
-                    room.setUser2Id(user2Id);
-                    return chatRoomRepository.save(room);
-                })
+                .orElseGet(() -> createRoom(user1Id, user2Id))
                 .getId();
+    }
+
+    /** 조회와 저장 사이에 다른 요청이 같은 방을 먼저 만들 수 있다. 그러면 유니크 제약에 걸리므로 그 방을 돌려준다 */
+    private ChatRoom createRoom(Long user1Id, Long user2Id) {
+        ChatRoom room = new ChatRoom();
+        room.setUser1Id(user1Id);
+        room.setUser2Id(user2Id);
+        try {
+            return chatRoomRepository.save(room);
+        } catch (DataIntegrityViolationException e) {
+            // 방이 없으면 다른 제약 위반이므로 숨기지 않는다
+            return chatRoomRepository.findByUser1IdAndUser2Id(user1Id, user2Id)
+                    .orElseThrow(() -> e);
+        }
     }
 
     /** 내 채팅방 목록 (최근 대화 순, 마지막 메시지와 안읽은 수 포함) */

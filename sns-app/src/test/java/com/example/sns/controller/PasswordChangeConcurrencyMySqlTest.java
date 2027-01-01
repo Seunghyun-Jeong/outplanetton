@@ -4,11 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import com.example.messages.support.ConcurrentRequests;
+import com.example.messages.support.MySqlTestContainer;
 import com.example.sns.config.AuthTokenIssuer;
 import com.example.sns.entity.User;
-import com.example.sns.support.ConcurrentRequests;
 import com.example.sns.support.LoginAttemptKeys;
-import com.example.sns.support.MySqlTestContainer;
 import com.example.sns.support.TestUsers;
 import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;

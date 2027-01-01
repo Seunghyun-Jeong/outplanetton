@@ -6,10 +6,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.example.messages.json.EventJson;
 import com.example.messages.notification.NotificationEvent;
 import com.example.messages.notification.NotificationTopic;
+import com.example.messages.support.ConcurrentRequests;
 import com.example.sns.entity.User;
 import com.example.sns.repository.OutboxRepository;
 import com.example.sns.repository.UserRepository;
-import com.example.sns.support.ConcurrentRequests;
 import com.example.sns.support.TestUsers;
 import java.util.List;
 import java.util.Map;

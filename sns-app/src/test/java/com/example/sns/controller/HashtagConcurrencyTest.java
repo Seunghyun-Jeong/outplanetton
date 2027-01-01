@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import com.example.messages.support.ConcurrentRequests;
 import com.example.sns.entity.Hashtag;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
@@ -15,7 +16,6 @@ import com.example.sns.repository.PostHashtagRepository;
 import com.example.sns.repository.PostRepository;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.FileStorageService;
-import com.example.sns.support.ConcurrentRequests;
 import com.example.sns.support.TestImages;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;

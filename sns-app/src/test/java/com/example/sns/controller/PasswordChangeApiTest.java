@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.example.messages.auth.AuthCookies;
 import com.example.messages.auth.RsaKeys;
+import com.example.messages.support.ConcurrentRequests;
 import com.example.sns.config.AuthTokenIssuer;
 import com.example.sns.entity.RefreshToken;
 import com.example.sns.entity.User;
@@ -15,7 +16,6 @@ import com.example.sns.push.PushSocketHandler;
 import com.example.sns.repository.LoginHistoryRepository;
 import com.example.sns.repository.UserRepository;
 import com.example.sns.service.RefreshTokenService;
-import com.example.sns.support.ConcurrentRequests;
 import com.example.sns.support.FakeSocketSession;
 import com.example.sns.support.LoginAttemptKeys;
 import com.example.sns.support.TestUsers;

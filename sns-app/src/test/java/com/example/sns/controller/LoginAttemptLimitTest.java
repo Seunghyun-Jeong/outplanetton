@@ -9,9 +9,9 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.example.messages.logging.RequestId;
+import com.example.messages.support.ConcurrentRequests;
 import com.example.sns.entity.User;
 import com.example.sns.repository.LoginHistoryRepository;
-import com.example.sns.support.ConcurrentRequests;
 import com.example.sns.support.LoginAttemptKeys;
 import com.example.sns.support.TestUsers;
 import com.example.sns.util.Sha256;

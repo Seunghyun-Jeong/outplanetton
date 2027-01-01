@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.messages.support.ConcurrentRequests;
 import com.example.sns.entity.Post;
 import com.example.sns.entity.User;
 import com.example.sns.repository.OutboxRepository;
@@ -13,7 +14,6 @@ import com.example.sns.repository.UserRepository;
 import com.example.sns.service.PostService;
 import com.example.sns.service.UserService;
 import com.example.sns.support.TestWithdrawals;
-import com.example.sns.support.ConcurrentRequests;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
 import jakarta.servlet.http.Cookie;

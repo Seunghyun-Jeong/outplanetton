@@ -3,9 +3,9 @@ package com.example.sns.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
+import com.example.messages.support.ConcurrentRequests;
+import com.example.messages.support.MySqlTestContainer;
 import com.example.sns.entity.User;
-import com.example.sns.support.ConcurrentRequests;
-import com.example.sns.support.MySqlTestContainer;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;

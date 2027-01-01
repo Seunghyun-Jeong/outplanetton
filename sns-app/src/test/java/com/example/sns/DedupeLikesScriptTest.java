@@ -2,7 +2,7 @@ package com.example.sns;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.example.sns.support.MySqlTestContainer;
+import com.example.messages.support.MySqlTestContainer;
 import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;

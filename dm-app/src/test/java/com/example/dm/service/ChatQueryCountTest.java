@@ -135,6 +135,19 @@ class ChatQueryCountTest {
         assertThat(chatService.getRooms(me.getId())).extracting(ChatRoomDto::getRoomId).containsExactly(roomId);
     }
 
+    @Test
+    @DisplayName("이미 있는 방을 열 때는 회원 사본, 차단, 방을 한 번씩만 조회한다")
+    void 이미_있는_방을_열_때_쿼리_수() {
+        DmMember me = testMembers.create("opener");
+        DmMember partner = testMembers.create("opened");
+        Long roomId = chatService.openRoom(me.getId(), partner.getId());
+        flushAndClear();
+
+        Statistics statistics = statistics();
+        assertThat(chatService.openRoom(me.getId(), partner.getId())).isEqualTo(roomId);
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(3);
+    }
+
     private long countRoomListQueries(String prefix, int roomCount) {
         DmMember me = testMembers.create(prefix + "me");
         for (int i = 0; i < roomCount; i++) {

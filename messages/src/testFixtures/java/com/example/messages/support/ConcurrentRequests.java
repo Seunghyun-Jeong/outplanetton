@@ -1,4 +1,4 @@
-package com.example.sns.support;
+package com.example.messages.support;
 
 import java.io.UncheckedIOException;
 import java.io.UnsupportedEncodingException;
