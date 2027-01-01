@@ -18,7 +18,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -30,13 +29,12 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 @RequiredArgsConstructor
 public class UserService {
-    private static final int SAVE_USERNAME_ATTEMPTS = 3;
-
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final FileStorageService fileStorageService;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
+    private final DeadlockRetry deadlockRetry;
     private final PhotoUrls photoUrls;
     private final PhotoDeletionService photoDeletionService;
     private final PushPublisher pushPublisher;
@@ -68,20 +66,13 @@ public class UserService {
      * 조회로는 중복인지 알 수 없으므로 트랜잭션을 처음부터 다시 실행한다
      */
     private void saveUsername(String username, Supplier<IllegalArgumentException> duplicate, Runnable change) {
-        for (int attempt = 1; ; attempt++) {
-            try {
-                transactionTemplate.executeWithoutResult(status -> change.run());
-                return;
-            } catch (CannotAcquireLockException e) {
-                if (attempt == SAVE_USERNAME_ATTEMPTS) {
-                    throw e;
-                }
-            } catch (DataIntegrityViolationException e) {
-                if (userRepository.existsByUsername(username)) {
-                    throw duplicate.get();
-                }
-                throw e;
+        try {
+            deadlockRetry.run(change);
+        } catch (DataIntegrityViolationException e) {
+            if (userRepository.existsByUsername(username)) {
+                throw duplicate.get();
             }
+            throw e;
         }
     }
 

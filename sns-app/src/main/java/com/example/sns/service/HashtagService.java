@@ -5,6 +5,7 @@ import com.example.sns.entity.Post;
 import com.example.sns.entity.PostHashtag;
 import com.example.sns.repository.HashtagRepository;
 import com.example.sns.repository.PostHashtagRepository;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,6 +40,7 @@ public class HashtagService {
      * 지우고 다시 넣었다. 이제 지금 연결과 비교해 본문에서 사라진 태그만 떼고 새로 생긴 태그만 붙인다.
      * 떼는 태그와 붙이는 태그는 겹치지 않으므로, 같은 연결을 지우기 전에 다시 넣어 유니크 제약에 걸릴 일도 없다.
      * 새로 붙일 태그는 태그마다 찾지 않고 이름 목록으로 한 번에 찾고, 없는 것만 만든다.
+     * 동시에 같은 태그를 만들면 MySQL에서 데드락이 날 수 있어, 부르는 쪽은 DeadlockRetry로 트랜잭션을 연다.
      */
     @Transactional
     public void syncTags(Post post) {
@@ -60,11 +62,16 @@ public class HashtagService {
 
         Map<String, Hashtag> tagsByName = new HashMap<>();
         hashtagRepository.findByNameIn(added).forEach(tag -> tagsByName.put(tag.getName(), tag));
-        List<Hashtag> missing = added.stream()
+        // 글마다 태그 순서가 달라도 잠금은 같은 순서로 잡아야 데드락이 줄어든다
+        List<String> missing = added.stream()
                 .filter(name -> !tagsByName.containsKey(name))
-                .map(Hashtag::new)
+                .sorted()
                 .toList();
-        hashtagRepository.saveAll(missing).forEach(tag -> tagsByName.put(tag.getName(), tag));
+        if (!missing.isEmpty()) {
+            LocalDateTime now = LocalDateTime.now();
+            missing.forEach(name -> hashtagRepository.insertIfAbsent(name, now));
+            hashtagRepository.findByNameInForShare(missing).forEach(tag -> tagsByName.put(tag.getName(), tag));
+        }
 
         postHashtagRepository.saveAll(added.stream()
                 .map(name -> new PostHashtag(post, tagsByName.get(name)))

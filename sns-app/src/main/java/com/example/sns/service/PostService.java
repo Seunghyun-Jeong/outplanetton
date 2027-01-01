@@ -45,7 +45,6 @@ import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
@@ -71,7 +70,7 @@ public class PostService {
     private final MentionService mentionService;
     private final LatestFeedPost latestFeedPost;
     private final ApplicationEventPublisher eventPublisher;
-    private final TransactionTemplate transactionTemplate;
+    private final DeadlockRetry deadlockRetry;
     private final PhotoUrls photoUrls;
     private final RecommendationService recommendationService;
     private final SearchService searchService;
@@ -80,7 +79,7 @@ public class PostService {
     private final PostBookmarkRepository postBookmarkRepository;
     private final FollowingPosts followingPosts;
 
-    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, TransactionTemplate transactionTemplate, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService, PhotoDeletionService photoDeletionService, UserBlockService userBlockService, PostBookmarkRepository postBookmarkRepository, FollowingPosts followingPosts) {
+    public PostService(PostRepository postRepository, UserRepository userRepository, PostLikeRepository postLikeRepository, CommentLikeRepository commentLikeRepository, CommentRepository commentRepository, FileStorageService fileStorageService, HashtagService hashtagService, MentionService mentionService, LatestFeedPost latestFeedPost, ApplicationEventPublisher eventPublisher, DeadlockRetry deadlockRetry, PhotoUrls photoUrls, RecommendationService recommendationService, SearchService searchService, PhotoDeletionService photoDeletionService, UserBlockService userBlockService, PostBookmarkRepository postBookmarkRepository, FollowingPosts followingPosts) {
         this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.postLikeRepository = postLikeRepository;
@@ -91,7 +90,7 @@ public class PostService {
         this.mentionService = mentionService;
         this.latestFeedPost = latestFeedPost;
         this.eventPublisher = eventPublisher;
-        this.transactionTemplate = transactionTemplate;
+        this.deadlockRetry = deadlockRetry;
         this.photoUrls = photoUrls;
         this.recommendationService = recommendationService;
         this.searchService = searchService;
@@ -115,7 +114,7 @@ public class PostService {
         // 올린 뒤 DB 저장이 실패하면 글 없는 사진이 남는다. 화면에 보이지 않아 따로 지우지 않는다
         String imageUrl = fileStorageService.storePostImage(image, "post_" + userId);
 
-        return transactionTemplate.execute(status -> {
+        return deadlockRetry.execute(() -> {
             User user = userRepository.findById(userId)
                     .orElseThrow(UserRepository::notFound);
 
@@ -535,17 +534,18 @@ public class PostService {
         eventPublisher.publishEvent(NotificationEvent.targetDeleted(DeletedTarget.Kind.POST, postId));
     }
 
-    @Transactional
     public void updatePost(Long postId, PostUpdateRequest request, String username) {
-        Post post = postRepository.require(postId);
+        deadlockRetry.run(() -> {
+            Post post = postRepository.require(postId);
 
-        if (!post.getAuthor().getUsername().equals(username)) {
-            throw new ForbiddenException("게시글 수정 권한이 없습니다.");
-        }
+            if (!post.getAuthor().getUsername().equals(username)) {
+                throw new ForbiddenException("게시글 수정 권한이 없습니다.");
+            }
 
-        post.setContent(TextContent.require(request.getContent(), Post.MAX_CONTENT_LENGTH));
-        post.setUpdatedAt(LocalDateTime.now());
-        hashtagService.syncTags(post);   // 본문이 바뀌었으니 태그도 다시 계산
+            post.setContent(TextContent.require(request.getContent(), Post.MAX_CONTENT_LENGTH));
+            post.setUpdatedAt(LocalDateTime.now());
+            hashtagService.syncTags(post);   // 본문이 바뀌었으니 태그도 다시 계산
+        });
     }
 
     /** 프로필의 게시물 수 */

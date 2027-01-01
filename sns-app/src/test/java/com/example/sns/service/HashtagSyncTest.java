@@ -95,6 +95,15 @@ class HashtagSyncTest {
         assertThat(queries).isEqualTo(12);
     }
 
+    @Test
+    @DisplayName("새 태그 10개를 붙일 때 태그마다 다시 조회하지 않는다")
+    void 새_태그_만들기() {
+        long queries = countSyncQueries(testPosts.create(writer, TEN_TAGS));
+
+        // 지금 연결 읽기 1 + 태그 한 번에 찾기 1 + 태그 만들기 10 + 만든 태그 한 번에 읽기 1 + 연결 저장 10
+        assertThat(queries).isEqualTo(23);
+    }
+
     private long countSyncQueries(Post post) {
         entityManager.flush();
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
