@@ -7,3 +7,6 @@ import '../../sns-app/src/main/resources/static/js/dmFetch.js';
 import '../../sns-app/src/main/resources/static/js/badge.js';
 import '../../sns-app/src/main/resources/static/js/pushSocket.js';
 import '../../sns-app/src/main/resources/static/js/account.js';
+import '../../sns-app/src/main/resources/static/js/breakpoints.js';
+import '../../sns-app/src/main/resources/static/js/chatDays.js';
+import '../../sns-app/src/main/resources/static/js/sendLight.js';

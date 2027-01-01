@@ -121,7 +121,7 @@ flowchart TD
 | 구분 | 기술 |
 |---|---|
 | 백엔드 | Java 21, Spring Boot 3.4, Spring Data JPA, Spring Security, WebSocket |
-| 프론트엔드 | React, TypeScript, Vite, TanStack Query(로그인, 가입, 비밀번호 변경 화면), Thymeleaf, JavaScript |
+| 프론트엔드 | React, TypeScript, Vite, TanStack Query(로그인, 가입, 비밀번호 변경, DM 화면), Thymeleaf, JavaScript |
 | 데이터 | MySQL, Redis, SeaweedFS(S3 호환) |
 | 메시징 | Kafka, Transactional Outbox, ShedLock |
 | 인프라 | Docker Compose, Kubernetes(minikube, Kustomize), Gateway API, nginx |

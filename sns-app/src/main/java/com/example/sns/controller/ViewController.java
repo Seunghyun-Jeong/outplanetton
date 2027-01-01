@@ -303,23 +303,4 @@ public class ViewController {
 
         return "admin-user-content";
     }
-
-    @GetMapping("/chat")
-    public String chatListPage(@AuthenticationPrincipal MyUserDetails user) {
-        if (user == null) {
-            return "redirect:/login";
-        }
-        return "chat";
-    }
-
-    @GetMapping("/chat/{roomId}")
-    public String chatRoomPage(@PathVariable Long roomId, Model model,
-                               @AuthenticationPrincipal MyUserDetails user) {
-        if (user == null) {
-            return "redirect:/login";
-        }
-        // 화면은 틀만 그린다. 상대와 메시지는 브라우저가 받고, 볼 수 없는 방이면 그때 목록으로 보낸다
-        model.addAttribute("roomId", roomId);
-        return "chatRoom";
-    }
 }

@@ -53,7 +53,7 @@ class PageHeadTest {
     @Test
     @DisplayName("그려진 화면에 viewport가 있어 휴대폰에서 좁은 화면 규칙이 켜진다")
     void renderedPageHasViewport() throws Exception {
-        // React 화면(/login, /signup, /password)의 head는 frontend/src/indexHtml.test.ts가 이 조각과 비교한다
+        // React 화면의 head는 frontend/src/indexHtml.test.ts가 이 조각과 비교한다
         String html = mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);

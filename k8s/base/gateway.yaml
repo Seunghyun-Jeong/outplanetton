@@ -78,6 +78,9 @@ spec:
             value: /password
         - path:
             type: PathPrefix
+            value: /chat
+        - path:
+            type: PathPrefix
             value: /assets/
       filters:
         - type: RequestHeaderModifier

@@ -192,10 +192,10 @@ class DmSplitTest {
         User me = signUp("pme");
         User leaver = signUp("pleaver");
         Cookie cookie = testUsers.cookie(me);
-        long roomId = openRoom(cookie, leaver);
+        openRoom(cookie, leaver);
         DM_APP.stop();
 
-        for (String page : List.of("/", "/chat", "/chat/" + roomId, "/profile/" + leaver.getId())) {
+        for (String page : List.of("/", "/profile/" + leaver.getId())) {
             mockMvc.perform(get(page).cookie(cookie)).andExpect(status().isOk());
         }
         testWithdrawals.withdrawAndPurge(leaver);

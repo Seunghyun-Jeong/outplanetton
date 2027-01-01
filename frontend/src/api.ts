@@ -26,8 +26,10 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
+/** DM API는 request에 dmFetch를 넘긴다 */
+export async function api<T>(url: string, init?: RequestInit,
+  request: (url: string, init?: RequestInit) => Promise<Response> = fetch): Promise<T> {
+  const response = await request(url, init);
   const data = await response.json();
   if (!response.ok) throw new ApiError(response.status, data);
   return data;

@@ -4,7 +4,7 @@
 
   const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
-  // 메시지 시각(chat.js의 timeShort)과 같이 Date로 읽어야 시각과 구분선의 날짜가 어긋나지 않는다
+  // 메시지 시각(React ChatRoomPage의 timeShort)과 같이 Date로 읽어야 시각과 구분선의 날짜가 어긋나지 않는다
   function dayKey(createdAt) {
     return new Date(createdAt).toDateString();
   }

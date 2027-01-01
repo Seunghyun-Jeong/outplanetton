@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useMe } from './api';
 import { NotificationMenu } from './NotificationMenu';
+import { usePush } from './PushProvider';
 import { ROUTES } from './routes';
 
 /** templates/fragments/header.html과 같게 둔다. React 화면이 아닌 곳은 전체 페이지 이동이라 <a>다 */
@@ -10,11 +11,9 @@ export function Header() {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const { key } = useLocation();
-  const [chatLabel, setChatLabel] = useState('');
+  const { chatLabel, subscribe } = usePush();
   const [notiLabel, setNotiLabel] = useState('');
-  const [chatBadge] = useState(() => window.createBadge(setChatLabel, '/api/chats/unread-count', window.dmFetch));
   const [notiBadge] = useState(() => window.createBadge(setNotiLabel, '/api/notifications/unread-count'));
-  const [loadChat] = useState(() => window.coalesceCalls(chatBadge.load));
   const loggedIn = !!me;
 
   useEffect(() => {
@@ -28,20 +27,14 @@ export function Header() {
 
   useEffect(() => {
     if (!loggedIn) return;
-    function loadAll() {
-      loadChat();
-      notiBadge.load();
-    }
-    loadAll();
-    const push = window.connectPushSocket({
+    notiBadge.load();
+    return subscribe({
       onMessage(data) {
-        if (data.type === 'chat-badge') loadChat(); // 신호만 온다. 숫자는 DM 앱에 묻는다
-        else if (data.type === 'noti-badge') notiBadge.set(data.count || 0);
+        if (data.type === 'noti-badge') notiBadge.set(data.count);
       },
-      onReconnect: loadAll,
+      onReconnect: notiBadge.load,
     });
-    return () => push.close();
-  }, [loggedIn, loadChat, notiBadge]);
+  }, [loggedIn, subscribe, notiBadge]);
 
   return (
     <div className="header-wrap">
@@ -53,7 +46,7 @@ export function Header() {
         <div className="user-info">
           {me && (
             <>
-              <a href="/chat" className="noti-btn chat-header-link" aria-label="메시지">
+              <Link to={ROUTES.chat} className="noti-btn chat-header-link" aria-label="메시지">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2"
                   strokeLinecap="round" strokeLinejoin="round">
                   <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
@@ -64,7 +57,7 @@ export function Header() {
                 <span id="chatBadge" className="noti-badge" style={{ display: chatLabel ? 'flex' : 'none' }}>
                   {chatLabel}
                 </span>
-              </a>
+              </Link>
 
               <NotificationMenu badgeLabel={notiLabel} onRead={() => notiBadge.set(0)} />
 

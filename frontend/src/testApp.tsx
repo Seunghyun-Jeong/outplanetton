@@ -3,11 +3,13 @@ import { cleanup, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, vi } from 'vitest';
+import './testBrowser';
 import './staticScripts';
 import { createQueryClient } from './api';
 import { App } from './App';
 
-type Reply = { status?: number; body: unknown } | Error | Promise<never>;
+type Answer = { status?: number; body: unknown };
+type Reply = Answer | Error | Promise<Answer>;
 
 /** jsdom의 WebSocket은 실제로 연결을 시도해서 가짜로 바꾼다. 서버 쪽 동작은 테스트가 부른다 */
 export class FakeSocket {
@@ -46,6 +48,15 @@ export const loggedIn = (role = 'USER') => ({
   'GET /api/users/me': [{ body: { id: 7, username: 'viewer', role, withdrawalGraceDays: 30 } }],
 });
 
+/** 테스트가 원하는 때에 보내는 응답 */
+export function deferred() {
+  let reply!: (answer: Answer) => void;
+  const promise = new Promise<Answer>((resolve) => {
+    reply = resolve;
+  });
+  return { promise, reply };
+}
+
 /** "POST /api/users/login" 같은 키마다 응답을 차례로 준다. 마지막 응답은 계속 쓴다 */
 export function renderApp(path: string, replies: Record<string, Reply[]>) {
   const requests: { key: string; body: RequestInit['body'] }[] = [];
@@ -60,8 +71,7 @@ export function renderApp(path: string, replies: Record<string, Reply[]>) {
     const queue = queues[key];
     if (!queue) throw new Error(`준비하지 않은 요청: ${key}`);
     requests.push({ key, body: init?.body });
-    const reply = queue.length > 1 ? queue.shift()! : queue[0];
-    if (reply instanceof Promise) return reply;
+    const reply = await (queue.length > 1 ? queue.shift()! : queue[0]);
     if (reply instanceof Error) throw reply;
     return new Response(JSON.stringify(reply.body), { status: reply.status ?? 200 });
   });
@@ -83,6 +93,7 @@ export function renderApp(path: string, replies: Record<string, Reply[]>) {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   // notify.js가 body에 붙인 토스트와 확인창
   document.body.replaceChildren();
   sessionStorage.clear();

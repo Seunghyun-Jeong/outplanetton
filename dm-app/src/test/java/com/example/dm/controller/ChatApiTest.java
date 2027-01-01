@@ -182,7 +182,8 @@ class ChatApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.partnerId").value(other.getId()))
                 .andExpect(jsonPath("$.partnerUsername").value("tester2"))
-                .andExpect(jsonPath("$.partnerProfileImageUrl").value(nullValue()));
+                .andExpect(jsonPath("$.partnerProfileImageUrl").value(nullValue()))
+                .andExpect(jsonPath("$.maxMessageLength").value(1000));
         mockMvc.perform(get("/api/chats/{roomId}", roomId).cookie(otherCookie))
                 .andExpect(jsonPath("$.partnerId").value(me.getId()))
                 .andExpect(jsonPath("$.partnerUsername").value("tester1"));

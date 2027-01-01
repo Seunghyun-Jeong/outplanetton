@@ -10,7 +10,6 @@ import com.example.dm.entity.DmMember;
 import com.example.messages.web.ForbiddenException;
 import com.example.messages.web.NotFoundException;
 import com.example.messages.web.PhotoUrls;
-import com.example.messages.dm.DmLimits;
 import com.example.messages.push.PushPublisher;
 import com.example.dm.repository.ChatMessageRepository;
 import com.example.dm.repository.ChatRoomRepository;
@@ -166,7 +165,7 @@ public class ChatService {
     public ChatPartnerDto getPartner(Long myId, Long roomId) {
         DmMember partner = findMember(findRoomOf(myId, roomId).getPartnerIdOf(myId));
         return new ChatPartnerDto(partner.getId(), partner.getUsername(),
-                photoOf(partner, dmBlockService.isBlocking(partner.getId(), myId)));
+                photoOf(partner, dmBlockService.isBlocking(partner.getId(), myId)), ChatMessage.MAX_CONTENT_LENGTH);
     }
 
     /**
@@ -194,7 +193,7 @@ public class ChatService {
      */
     @Transactional
     public ChatMessageDto sendMessage(Long myId, Long roomId, String content) {
-        String text = TextContent.require(content, DmLimits.MAX_CONTENT_LENGTH);
+        String text = TextContent.require(content, ChatMessage.MAX_CONTENT_LENGTH);
 
         ChatRoom room = findRoomOf(myId, roomId);
         Long partnerId = room.getPartnerIdOf(myId);
@@ -230,7 +229,7 @@ public class ChatService {
      */
     @Transactional
     public ChatMessageDto editMessage(Long myId, Long messageId, String content) {
-        String text = TextContent.require(content, DmLimits.MAX_CONTENT_LENGTH);
+        String text = TextContent.require(content, ChatMessage.MAX_CONTENT_LENGTH);
 
         ChatMessage message = findModifiableMessage(myId, messageId);
         // 안 읽힌 옛 메시지를 고치면 새 내용을 보낼 수 있어 전송과 같이 막는다

@@ -148,15 +148,17 @@ class NginxConfTest {
     void 서비스_호스트의_경로_나누기() throws IOException {
         assertThat(send("GET", SERVICE_HOST, "/").headers())
                 .containsEntry("X-App", "main").containsEntry("X-Cookie", COOKIES);
-        assertThat(send("GET", SERVICE_HOST, "/api/chats").headers())
-                .containsEntry("X-App", "dm").containsEntry("X-Cookie", "JWT_TOKEN=access");
+        for (String path : List.of("/api/chats", "/api/chats/3")) {
+            assertThat(send("GET", SERVICE_HOST, path).headers()).as(path)
+                    .containsEntry("X-App", "dm").containsEntry("X-Cookie", "JWT_TOKEN=access");
+        }
     }
 
     @Test
-    @DisplayName("React 화면(/login, /signup, /password)과 /assets/는 쿠키 없이 정적 파일 서버로 간다")
+    @DisplayName("React 화면(/login, /signup, /password, /chat)과 /assets/는 쿠키 없이 정적 파일 서버로 간다")
     void 정적_파일은_쿠키_없이() throws IOException {
         for (String path : List.of("/login", "/signup", "/password", "/login?notice=a", "/password?x=1",
-                "/assets/index-abc.js")) {
+                "/chat", "/chat/", "/chat/3", "/chat/abc", "/chat?x=1", "/assets/index-abc.js")) {
             assertThat(send("GET", SERVICE_HOST, path).headers()).as(path)
                     .containsEntry("X-App", "front")
                     .containsEntry("X-Uri", path)
@@ -168,7 +170,7 @@ class NginxConfTest {
     @DisplayName("React 화면 주소와 앞부분만 같은 주소는 본 앱으로 간다")
     void 비슷한_주소는_본_앱으로() throws IOException {
         for (String path : List.of("/login/x", "/login/", "/signupx", "/passwordx", "/password/", "/assets",
-                "/api/users/login", "/api/users/password")) {
+                "/chatx", "/chats", "/api/users/login", "/api/users/password")) {
             assertThat(send("GET", SERVICE_HOST, path).headers()).as(path).containsEntry("X-App", "main");
         }
     }
@@ -204,7 +206,7 @@ class NginxConfTest {
     @Test
     @DisplayName("정적 파일 서버의 HTML은 저장하지 않게 하고 다른 사이트의 iframe에 넣지 못하게 한다")
     void HTML_응답_헤더() throws IOException {
-        for (String path : List.of("/login", "/signup")) {
+        for (String path : List.of("/login", "/signup", "/chat", "/chat/3")) {
             Response response = sendStatic(path);
 
             assertThat(response.status()).as(path).isEqualTo(200);

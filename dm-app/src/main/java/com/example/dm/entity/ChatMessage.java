@@ -1,6 +1,5 @@
 package com.example.dm.entity;
 
-import com.example.messages.dm.DmLimits;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -31,6 +30,9 @@ import org.hibernate.annotations.ColumnDefault;
         @Index(name = "idx_chat_message_room_read", columnList = "room_id, isRead, sender_id")
 })
 public class ChatMessage {
+    /** 컬럼 길이, 서버 검증, 대화방 화면의 입력 제한({@code GET /api/chats/{roomId}})이 같이 쓴다 */
+    public static final int MAX_CONTENT_LENGTH = 1000;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -42,7 +44,7 @@ public class ChatMessage {
     @Column(nullable = false)
     private Long senderId;
 
-    @Column(nullable = false, length = DmLimits.MAX_CONTENT_LENGTH)
+    @Column(nullable = false, length = MAX_CONTENT_LENGTH)
     private String content;
 
     /** 상대방이 읽었는지 (안읽음 수 계산에 사용) */

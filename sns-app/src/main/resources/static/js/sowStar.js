@@ -15,7 +15,7 @@
   // reverse()는 효과를 거꾸로 되돌리고 끝나면 resolve되는 Promise다.
   window.sowStar = function (photo) {
     if (typeof window.PHONE_MAX !== 'number') {
-      throw new Error('window.PHONE_MAX가 없습니다. header.js가 먼저 실려야 합니다.');
+      throw new Error('window.PHONE_MAX가 없습니다. breakpoints.js가 먼저 실려야 합니다.');
     }
     if (typeof Element.prototype.animate !== 'function'
         || window.matchMedia('(prefers-reduced-motion: reduce)').matches

@@ -24,10 +24,10 @@
 (function () {
   'use strict';
 
-  // 휴대폰: 카드를 한 줄로 쌓고 별도 카드 효과도 없다. 폭 기준은 header.js의 window.PHONE_MAX
+  // 휴대폰: 카드를 한 줄로 쌓고 별도 카드 효과도 없다. 폭 기준은 breakpoints.js의 window.PHONE_MAX
   const PHONE_MAX = window.PHONE_MAX;
   if (typeof PHONE_MAX !== 'number') {
-    throw new Error('window.PHONE_MAX가 없습니다. header.js가 먼저 실려야 합니다.');
+    throw new Error('window.PHONE_MAX가 없습니다. breakpoints.js가 먼저 실려야 합니다.');
   }
 
   // 별자리 틀. 점은 [가로, 세로]를 틀 상자 안 0~1로 정규화한 좌표이고, 선은 점 번호 쌍이다. aspect는 상자의 가로/세로 비율.

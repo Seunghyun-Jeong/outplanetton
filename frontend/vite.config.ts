@@ -2,7 +2,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 import { ROUTES } from './src/routes.ts';
 
-const reactPaths = Object.values(ROUTES).join('|');
+const { chat, ...exact } = ROUTES;
+const exactPaths = Object.values(exact).join('|');
 const target = process.env.DEV_PROXY_TARGET ?? 'http://localhost:8000';
 
 export default defineConfig({
@@ -16,7 +17,7 @@ export default defineConfig({
       // WebSocket은 본 앱의 /ws만 넘긴다. 아래 항목까지 넘기면 /에 붙는 Vite의 HMR 소켓이 앞단으로도 가서 깨진다
       '^/ws(?:\\?|$)': { target, ws: true },
       // React 화면과 Vite가 주는 파일만 여기서 내보내고 나머지는 모두 앞단으로 넘긴다
-      [`^(?!(?:${reactPaths})(?:\\?|$)|/@|/src/|/node_modules/)`]: { target },
+      [`^(?!(?:${exactPaths})(?:\\?|$)|${chat}(?:/|\\?|$)|/@|/src/|/node_modules/)`]: { target },
     },
   },
   test: { environment: 'jsdom' },

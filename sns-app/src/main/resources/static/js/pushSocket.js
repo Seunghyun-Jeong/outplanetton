@@ -1,4 +1,4 @@
-// 푸시 WebSocket(/ws) 연결의 주인. Thymeleaf의 chat.js와 React 헤더가 같이 쓴다.
+// 푸시 WebSocket(/ws) 연결의 주인. Thymeleaf의 chat.js와 React의 PushProvider가 같이 쓴다.
 (function () {
   'use strict';
 

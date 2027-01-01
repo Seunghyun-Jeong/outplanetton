@@ -84,15 +84,6 @@ class BottomTabViewTest {
     }
 
     @Test
-    @DisplayName("DM 화면에는 하단 탭이 없고 헤더에 검색창이 없다")
-    void DM_화면() throws Exception {
-        String page = page("/chat", testUsers.cookie(testUsers.create("viewer")));
-
-        assertThat(tabs(page)).isEmpty();
-        assertThat(page).doesNotContain("searchInput", "search.js");
-    }
-
-    @Test
     @DisplayName("검색어가 든 주소로 열면 입력칸에 검색어가 있고 맞는 태그의 글이 그려진다")
     void 검색어가_든_주소() throws Exception {
         User writer = testUsers.create("writer");
