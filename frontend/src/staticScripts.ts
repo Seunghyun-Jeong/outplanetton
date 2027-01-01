@@ -3,3 +3,7 @@ import '../../sns-app/src/main/resources/static/js/notify.js';
 import '../../sns-app/src/main/resources/static/js/dropdown.js';
 import '../../sns-app/src/main/resources/static/js/authForm.js';
 import '../../sns-app/src/main/resources/static/js/starfield.js';
+import '../../sns-app/src/main/resources/static/js/dmFetch.js';
+import '../../sns-app/src/main/resources/static/js/badge.js';
+import '../../sns-app/src/main/resources/static/js/pushSocket.js';
+import '../../sns-app/src/main/resources/static/js/account.js';

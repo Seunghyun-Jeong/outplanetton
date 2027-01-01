@@ -5,7 +5,7 @@
   const list = document.getElementById('notiList');
   if (!btn || !panel || !list) return;   // 비로그인 상태에는 알림 영역이 없다
 
-  const unread = createBadge(badge, '/api/notifications/unread-count');
+  const unread = createBadge(showBadgeIn(badge), '/api/notifications/unread-count');
 
   // 목록을 보여줬으면 true(빈 목록 포함). 못 불러왔으면 false
   async function loadNotifications() {

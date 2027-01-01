@@ -52,11 +52,6 @@ public class ViewController {
         response.sendError(HttpStatus.NOT_FOUND.value());
     }
 
-    @GetMapping("/password")
-    public String passwordPage() {
-        return "password";
-    }
-
     @GetMapping("/post")
     public String postPage(@AuthenticationPrincipal MyUserDetails user) {
         if (user == null) {

@@ -10,6 +10,8 @@ interface Me {
   id: number;
   username: string;
   role: string;
+  /** 회원탈퇴 확인창에 보이는 유예 일수 */
+  withdrawalGraceDays: number;
 }
 
 interface SignUpRules {
@@ -61,6 +63,11 @@ export function useMe() {
       }
     },
   });
+}
+
+/** 규칙이 아직 없을 때 보일 문구 */
+export function rulesStatusText(name: '가입 규칙' | '비밀번호 규칙', failed: boolean) {
+  return failed ? `${name}을 불러오지 못했습니다. 새로고침해 주세요.` : `${name}을 불러오는 중입니다.`;
 }
 
 export function useSignUpRules() {

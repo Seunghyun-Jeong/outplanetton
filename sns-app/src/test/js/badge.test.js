@@ -17,7 +17,8 @@ function setup() {
   };
   vm.runInNewContext(source, context);
   const el = { textContent: '', style: { display: 'none' } };
-  return { badge: context.window.createBadge(el, '/count'), el, requests };
+  const { createBadge, showBadgeIn } = context.window;
+  return { badge: createBadge(showBadgeIn(el), '/count'), el, requests, createBadge };
 }
 
 const ok = (count) => ({ ok: true, json: async () => ({ count }) });
@@ -47,6 +48,15 @@ test('0이면 숨긴다', () => {
   badge.set(2);
   badge.set(0);
   assert.strictEqual(el.style.display, 'none');
+});
+
+test('표시 함수에는 라벨만 넘기고, 숨길 때는 빈 문자열이다', () => {
+  const labels = [];
+  const badge = setup().createBadge((label) => labels.push(label), '/count');
+  badge.set(7);
+  badge.set(100);
+  badge.set(0);
+  assert.deepStrictEqual(labels, ['7', '99+', '']);
 });
 
 test('응답이 실패하면 숨긴다', async () => {

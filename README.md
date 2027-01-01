@@ -121,7 +121,7 @@ flowchart TD
 | 구분 | 기술 |
 |---|---|
 | 백엔드 | Java 21, Spring Boot 3.4, Spring Data JPA, Spring Security, WebSocket |
-| 프론트엔드 | React, TypeScript, Vite, TanStack Query(로그인, 가입 화면), Thymeleaf, JavaScript |
+| 프론트엔드 | React, TypeScript, Vite, TanStack Query(로그인, 가입, 비밀번호 변경 화면), Thymeleaf, JavaScript |
 | 데이터 | MySQL, Redis, SeaweedFS(S3 호환) |
 | 메시징 | Kafka, Transactional Outbox, ShedLock |
 | 인프라 | Docker Compose, Kubernetes(minikube, Kustomize), Gateway API, nginx |
@@ -174,7 +174,7 @@ Java 21, Node.js 24, Docker, MySQL 8 이상(`localhost:3306`)이 필요합니다
    ```bash
    ./gradlew bootRun --parallel
    ```
-6. `http://localhost:8000`에 접속해 회원가입합니다. `8080`은 nginx를 거치지 않아 로그인, 가입 화면과 DM이 동작하지 않습니다.
+6. `http://localhost:8000`에 접속해 회원가입합니다. `8080`은 nginx를 거치지 않아 로그인, 가입, 비밀번호 변경 화면과 DM이 동작하지 않습니다.
 
 관리자 화면(`/admin/reports`)은 권한을 바꾼 계정으로 들어갈 수 있습니다.
 

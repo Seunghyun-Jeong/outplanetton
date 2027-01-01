@@ -74,6 +74,9 @@ spec:
             type: Exact
             value: /signup
         - path:
+            type: Exact
+            value: /password
+        - path:
             type: PathPrefix
             value: /assets/
       filters:

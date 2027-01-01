@@ -28,99 +28,42 @@
   }
 
   const badgeEl = document.getElementById('chatBadge');
-  const badge = badgeEl && createBadge(badgeEl, '/api/chats/unread-count', dmFetch);
+  const badge = badgeEl && createBadge(showBadgeIn(badgeEl), '/api/chats/unread-count', dmFetch);
   const loadBadge = badge && coalesceCalls(badge.load);
 
-  // 배지 요소가 있다 = 로그인 상태다. 어느 페이지에 있든 연결해서
-  // 배지와 (채팅 페이지라면) 화면을 실시간으로 갱신한다.
-  let socket = null;
   let handleChatMessage = null;   // 페이지별 새 메시지 처리 (목록/대화방에서 등록)
   let handleChatRead = null;      // 상대가 읽었을 때 처리 (대화방에서 등록)
   let handleChatMessageUpdated = null;   // 상대가 메시지를 수정·삭제했을 때 (대화방에서 등록)
   let handleResync = null;        // 소켓이 다시 열렸을 때 화면을 서버 상태로 맞추는 처리 (페이지별 등록)
-  let hasConnectedBefore = false; // 최초 연결과 재연결을 구분한다
-  let lastServerContact = 0;      // 서버에서 마지막으로 뭔가 받은 시각
 
-  /*
-   * 서버는 30초마다 하트비트를 보낸다.
-   * 한동안 아무것도 오지 않으면 연결이 실제로는 죽은 것이므로 직접 닫는다.
-   * 닫아야 onclose 가 불려 재연결이 시작되고, 그 사이 폴링도 다시 돈다.
-   * (브라우저가 연결을 살아 있다고 잘못 믿는 동안에는 폴링도 멈춰 있다)
-   */
-  const SERVER_SILENCE_LIMIT_MS = 100000;
-
-  setInterval(() => {
-    if (!socketOpen() || lastServerContact === 0) return;
-    if (Date.now() - lastServerContact > SERVER_SILENCE_LIMIT_MS) {
-      socket.close();
+  function onPush(data) {
+    if (data.type === 'chat-badge') {
+      loadBadge();   // 신호만 온다. 숫자는 DM 앱에 묻는다
+    } else if (data.type === 'chat-message' && handleChatMessage) {
+      handleChatMessage(data.message);
+    } else if (data.type === 'chat-read' && handleChatRead) {
+      handleChatRead(data.roomId, data.messageIds);
+    } else if (data.type === 'chat-message-updated' && handleChatMessageUpdated) {
+      handleChatMessageUpdated(data.message);
+    } else if (data.type === 'noti-badge') {
+      // 알림 배지는 notification.js 담당이라 문서 이벤트로 넘긴다
+      document.dispatchEvent(new CustomEvent('noti-badge', { detail: { count: data.count || 0 } }));
     }
-  }, 30000);
-
-  function socketOpen() {
-    return socket && socket.readyState === WebSocket.OPEN;
   }
 
-  function connectSocket() {
-    if (!badge) return;
-    const protocol = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    try {
-      socket = new WebSocket(protocol + location.host + '/ws');
-    } catch (e) {
-      return;
-    }
-
-    socket.onopen = () => {
-      // 최초 연결 때는 페이지 로드가 이미 최신 데이터를 가져왔으므로 건너뛴다.
-      // 재연결이라면 끊겨 있던 동안의 변경(수정·삭제·읽음)을 놓쳤을 수 있어 따라잡는다.
-      if (hasConnectedBefore) {
-        loadBadge();
-        // 알림 배지는 notification.js 담당이라 문서 이벤트로 알린다
-        document.dispatchEvent(new Event('socket-reconnected'));
-        if (handleResync) handleResync();
-      }
-      hasConnectedBefore = true;
-      lastServerContact = Date.now();
-    };
-
-    socket.onmessage = (event) => {
-      let data;
-      try {
-        data = JSON.parse(event.data);
-      } catch (e) {
-        return;
-      }
-      lastServerContact = Date.now();
-
-      // 하트비트: 서버가 살아 있는지 확인하는 신호이므로 바로 답한다
-      if (data.type === 'ping') {
-        try { socket.send('{"type":"pong"}'); } catch (e) { /* 곧 끊길 소켓이다 */ }
-        return;
-      }
-
-      if (data.type === 'chat-badge') {
-        loadBadge();   // 신호만 온다. 숫자는 DM 앱에 묻는다
-      } else if (data.type === 'chat-message' && handleChatMessage) {
-        handleChatMessage(data.message);
-      } else if (data.type === 'chat-read' && handleChatRead) {
-        handleChatRead(data.roomId, data.messageIds);
-      } else if (data.type === 'chat-message-updated' && handleChatMessageUpdated) {
-        handleChatMessageUpdated(data.message);
-      } else if (data.type === 'noti-badge') {
-        // 알림 배지는 notification.js 담당이라 문서 이벤트로 넘긴다
-        document.dispatchEvent(new CustomEvent('noti-badge', { detail: { count: data.count || 0 } }));
-      }
-    };
-
-    // 끊기면 잠시 후 다시 연결한다 (그 동안은 폴링이 메꾼다)
-    socket.onclose = () => {
-      socket = null;
-      setTimeout(connectSocket, 3000);
-    };
+  function onReconnect() {
+    loadBadge();
+    // 알림 배지는 notification.js 담당이라 문서 이벤트로 알린다
+    document.dispatchEvent(new Event('socket-reconnected'));
+    if (handleResync) handleResync();
   }
 
+  // 배지 요소가 있다 = 로그인 상태다. 어느 페이지에 있든 연결해서
+  // 배지와 (채팅 페이지라면) 화면을 실시간으로 갱신한다.
+  let push = null;
   if (badge) {
     loadBadge();
-    connectSocket();
+    push = connectPushSocket({ onMessage: onPush, onReconnect });
   }
 
   // 이 스크립트는 헤더에서 로드되므로, 본문에 있는 요소들은 DOM이 다 그려진 뒤에 찾는다
@@ -398,7 +341,7 @@
 
   // 소켓이 끊겨 있는 동안에만 폴링으로 대신 맞춘다
   async function pollNew() {
-    if (socketOpen()) return;
+    if (push && push.isOpen()) return;
     await resyncMessages();
   }
 

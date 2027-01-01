@@ -17,38 +17,13 @@
       dropdown.bind(hamburgerBtn, dropdownMenu);
     }
 
-    // 로그아웃: 쿠키를 만료시키고 메인으로 보낸다.
-    // 버튼이 헤더 바와 메뉴(좁은 화면용) 두 곳에 있어서, 동작은 여기 하나로 두고 data-logout이 붙은 버튼에 모두 건다.
+    // 버튼이 헤더 바와 메뉴(좁은 화면용) 두 곳에 있어서, data-logout이 붙은 버튼에 모두 건다.
     document.querySelectorAll('[data-logout]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        fetch('/api/users/logout', { method: 'POST', credentials: 'include' })
-          .then(() => { window.location.href = '/'; })
-          .catch(() => { window.location.href = '/'; });
-      });
+      btn.addEventListener('click', account.logout);
     });
 
-    // 회원탈퇴
     if (deleteAccountBtn) {
-      deleteAccountBtn.addEventListener('click', async () => {
-        const days = deleteAccountBtn.dataset.graceDays;
-        const ok = await confirmDialog(
-          `탈퇴하면 프로필과 글이 바로 숨겨지고 ${days}일 뒤 완전히 삭제됩니다. 그전에 다시 로그인하면 취소할 수 있습니다.`,
-          { okText: '탈퇴', danger: true });
-        if (!ok) return;
-
-        try {
-          const res = await fetch('/api/users/me', { method: 'DELETE', credentials: 'include' });
-          if (res.ok) {
-            toastAfterReload(`탈퇴를 요청했습니다. ${days}일 안에 다시 로그인하면 취소할 수 있습니다.`);
-            window.location.href = '/login';
-          } else {
-            const data = await res.json();
-            showToast(data.message || '회원 탈퇴에 실패했습니다.', 'error');
-          }
-        } catch (err) {
-          showToast('에러가 발생했습니다.', 'error');
-        }
-      });
+      deleteAccountBtn.addEventListener('click', () => account.withdraw(deleteAccountBtn.dataset.graceDays));
     }
   });
 })();

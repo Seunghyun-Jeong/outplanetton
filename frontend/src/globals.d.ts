@@ -17,9 +17,18 @@ interface Window {
       { field: F | null; message: string | null };
   };
   dropdown: {
-    bind(button: HTMLElement, panel: HTMLElement): void;
+    bind(button: HTMLElement, panel: HTMLElement, options?: { onOpen(): void }): void;
     close(panel: HTMLElement): void;
   };
+  createBadge(display: (label: string) => void, url: string,
+    request?: (url: string, init?: RequestInit) => Promise<Response>):
+    { load(): Promise<void>; set(count: number): void };
+  dmFetch(url: string, init?: RequestInit): Promise<Response>;
+  coalesceCalls(task: () => Promise<void>): () => Promise<void>;
+  connectPushSocket(handlers: { onMessage(data: { type: string; count?: number }): void; onReconnect(): void }):
+    { isOpen(): boolean; close(): void };
+  account: { logout(): void; withdraw(graceDays: number): Promise<void> };
+  timeAgo(iso: string): string;
   toastAfterReload(message: string): void;
   confirmDialog(message: string, options: { okText: string; cancelText: string }): Promise<boolean>;
 }

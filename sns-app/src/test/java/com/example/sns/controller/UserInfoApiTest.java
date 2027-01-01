@@ -27,16 +27,17 @@ class UserInfoApiTest {
     private TestUsers testUsers;
 
     @Test
-    @DisplayName("내 정보는 로그인한 회원의 id, 닉네임, 권한만 준다")
+    @DisplayName("내 정보는 로그인한 회원의 id, 닉네임, 권한과 탈퇴 유예 일수만 준다")
     void 내_정보() throws Exception {
         User user = testUsers.create("viewer");
 
         mockMvc.perform(get("/api/users/me").cookie(testUsers.cookie(user)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.*", org.hamcrest.Matchers.hasSize(3)))
+                .andExpect(jsonPath("$.*", org.hamcrest.Matchers.hasSize(4)))
                 .andExpect(jsonPath("$.id").value(user.getId()))
                 .andExpect(jsonPath("$.username").value("viewer"))
-                .andExpect(jsonPath("$.role").value("USER"));
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.withdrawalGraceDays").value(User.WITHDRAWAL_GRACE_PERIOD.toDays()));
     }
 
     @Test

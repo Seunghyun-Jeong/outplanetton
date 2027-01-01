@@ -153,9 +153,10 @@ class NginxConfTest {
     }
 
     @Test
-    @DisplayName("React 화면(/login, /signup)과 /assets/는 쿠키 없이 정적 파일 서버로 간다")
+    @DisplayName("React 화면(/login, /signup, /password)과 /assets/는 쿠키 없이 정적 파일 서버로 간다")
     void 정적_파일은_쿠키_없이() throws IOException {
-        for (String path : List.of("/login", "/signup", "/login?notice=a", "/assets/index-abc.js")) {
+        for (String path : List.of("/login", "/signup", "/password", "/login?notice=a", "/password?x=1",
+                "/assets/index-abc.js")) {
             assertThat(send("GET", SERVICE_HOST, path).headers()).as(path)
                     .containsEntry("X-App", "front")
                     .containsEntry("X-Uri", path)
@@ -166,7 +167,8 @@ class NginxConfTest {
     @Test
     @DisplayName("React 화면 주소와 앞부분만 같은 주소는 본 앱으로 간다")
     void 비슷한_주소는_본_앱으로() throws IOException {
-        for (String path : List.of("/login/x", "/login/", "/signupx", "/assets", "/api/users/login")) {
+        for (String path : List.of("/login/x", "/login/", "/signupx", "/passwordx", "/password/", "/assets",
+                "/api/users/login", "/api/users/password")) {
             assertThat(send("GET", SERVICE_HOST, path).headers()).as(path).containsEntry("X-App", "main");
         }
     }

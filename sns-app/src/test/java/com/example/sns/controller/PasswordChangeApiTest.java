@@ -19,7 +19,6 @@ import com.example.sns.service.RefreshTokenService;
 import com.example.sns.support.FakeSocketSession;
 import com.example.sns.support.LoginAttemptKeys;
 import com.example.sns.support.TestUsers;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
 import jakarta.servlet.http.Cookie;
 import java.security.GeneralSecurityException;
@@ -28,7 +27,6 @@ import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,7 +40,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.util.HtmlUtils;
 
 /** 비밀번호 변경. 커밋 뒤의 푸시와 이력까지 봐야 해서 DB를 따로 쓰고 끝나면 버린다 */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:passwordchange;MODE=MySQL;NON_KEYWORDS=USER;DB_CLOSE_DELAY=-1")
@@ -233,11 +230,10 @@ class PasswordChangeApiTest {
     }
 
     @Test
-    @DisplayName("로그인하지 않으면 API는 401이고 화면은 홈으로 보낸다")
+    @DisplayName("로그인하지 않으면 401이다")
     void 비로그인() throws Exception {
         assertThat(mockMvc.perform(put("/api/users/password").contentType("application/json").content(body(OLD, NEW)))
                 .andReturn().getResponse().getStatus()).isEqualTo(401);
-        assertThat(mockMvc.perform(get("/password")).andReturn().getResponse().getRedirectedUrl()).isEqualTo("/");
     }
 
     @Test
@@ -259,26 +255,15 @@ class PasswordChangeApiTest {
     }
 
     @Test
-    @DisplayName("변경 화면은 가입 화면과 같은 비밀번호 조건을 보이고, 헤더 메뉴에서 회원탈퇴 위에 링크가 있다")
-    void 화면() throws Exception {
+    @DisplayName("헤더 메뉴에서 비밀번호 변경 링크는 회원탈퇴 위에 있다")
+    void 헤더의_링크() throws Exception {
         testUsers.create("viewer");
         Device device = loggedIn("viewer", OLD);
 
-        String page = mockMvc.perform(get("/password").cookie(device.access()))
+        String page = mockMvc.perform(get("/").cookie(device.access()))
                 .andReturn().getResponse().getContentAsString();
-        List<String> signup = new ObjectMapper().readTree(mockMvc.perform(get("/api/users/signup-rules"))
-                        .andReturn().getResponse().getContentAsString())
-                .path("passwordConditions").findValuesAsText("regex");
 
-        assertThat(conditions(page)).hasSize(5).isEqualTo(signup);
-        assertThat(page).contains("id=\"currentPassword\"", "autocomplete=\"current-password\"",
-                "id=\"newPassword\"", "id=\"newPasswordConfirm\"");
         assertThat(page.indexOf("href=\"/password\"")).isPositive().isLessThan(page.indexOf("id=\"deleteAccountBtn\""));
-    }
-
-    private static List<String> conditions(String html) {
-        return Pattern.compile("data-regex=\"([^\"]*)\"").matcher(html.substring(html.indexOf("password-rules")))
-                .results().map(result -> HtmlUtils.htmlUnescape(result.group(1))).toList();
     }
 
     private Cookie legacyToken(User user) throws GeneralSecurityException {

@@ -9,11 +9,50 @@ import { App } from './App';
 
 type Reply = { status?: number; body: unknown } | Error | Promise<never>;
 
+/** jsdom의 WebSocket은 실제로 연결을 시도해서 가짜로 바꾼다. 서버 쪽 동작은 테스트가 부른다 */
+export class FakeSocket {
+  static OPEN = 1;
+  static opened: FakeSocket[] = [];
+  readyState = 0;
+  closed = false;
+  onopen?: () => void;
+  onmessage?: (event: { data: string }) => void;
+  onclose?: () => void;
+
+  constructor(readonly url: string) {
+    FakeSocket.opened.push(this);
+  }
+
+  send() {}
+
+  close() {
+    this.closed = true;
+    this.readyState = 3;
+    this.onclose?.();
+  }
+
+  open() {
+    this.readyState = FakeSocket.OPEN;
+    this.onopen?.();
+  }
+
+  receive(data: unknown) {
+    this.onmessage?.({ data: JSON.stringify(data) });
+  }
+}
+
+/** 로그인한 회원의 내 정보 응답 */
+export const loggedIn = (role = 'USER') => ({
+  'GET /api/users/me': [{ body: { id: 7, username: 'viewer', role, withdrawalGraceDays: 30 } }],
+});
+
 /** "POST /api/users/login" 같은 키마다 응답을 차례로 준다. 마지막 응답은 계속 쓴다 */
 export function renderApp(path: string, replies: Record<string, Reply[]>) {
   const requests: { key: string; body: RequestInit['body'] }[] = [];
   const queues: Record<string, Reply[]> = {
     'GET /api/users/me': [{ status: 401, body: { message: '로그인이 필요합니다.' } }],
+    'GET /api/chats/unread-count': [{ body: { count: 0 } }],
+    'GET /api/notifications/unread-count': [{ body: { count: 0 } }],
     ...replies,
   };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -26,10 +65,12 @@ export function renderApp(path: string, replies: Record<string, Reply[]>) {
     if (reply instanceof Error) throw reply;
     return new Response(JSON.stringify(reply.body), { status: reply.status ?? 200 });
   });
-  const location = { assign: vi.fn(), replace: vi.fn() };
+  const location = { assign: vi.fn(), replace: vi.fn(), href: '', protocol: 'http:', host: 'localhost:8000' };
   vi.stubGlobal('location', location);
+  FakeSocket.opened = [];
+  vi.stubGlobal('WebSocket', FakeSocket);
 
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter initialEntries={[path]}>
         <App />
@@ -37,7 +78,7 @@ export function renderApp(path: string, replies: Record<string, Reply[]>) {
     </QueryClientProvider>,
   );
   const sent = (key: string) => requests.filter((request) => request.key === key).map((request) => request.body);
-  return { user: userEvent.setup(), location, sent };
+  return { user: userEvent.setup(), location, sent, sockets: FakeSocket.opened, unmount };
 }
 
 afterEach(() => {

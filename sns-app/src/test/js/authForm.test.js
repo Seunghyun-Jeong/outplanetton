@@ -54,24 +54,3 @@ test('401과 429 문구는 서버가 준 그대로 폼 전체 오류다', () => 
 test('message가 없으면 field만 보고 지어내지 않는다', () => {
   assert.deepStrictEqual(plain(splitError({}, ['username'])), { field: null, message: null });
 });
-
-/** 서버가 거절한 응답을 send에 넘긴다 */
-async function sendRejected(body, onRejected) {
-  const errorBox = { textContent: '' };
-  const button = { disabled: false };
-  const form = { querySelector: (selector) => (selector === '.form-error' ? errorBox : button) };
-  context.fetch = () => Promise.resolve({ ok: false, json: () => Promise.resolve(body) });
-  context.window.authForm.send(form, '/api', {},
-    { fields: [], failMessage: '실패', networkMessage: '연결 실패', onSuccess() {}, onRejected });
-  await new Promise((resolve) => setImmediate(resolve));
-  return { error: errorBox.textContent, disabled: button.disabled };
-}
-
-test('화면이 직접 처리한 거절은 오류를 표시하지 않고 버튼은 다시 눌린다', async () => {
-  assert.deepStrictEqual(await sendRejected({ message: '유예' }, () => true), { error: '', disabled: false });
-});
-
-test('화면이 처리하지 않은 거절은 오류를 표시한다', async () => {
-  assert.deepStrictEqual(await sendRejected({ message: '틀림' }, () => false), { error: '틀림', disabled: false });
-  assert.deepStrictEqual(await sendRejected({ message: '틀림' }), { error: '틀림', disabled: false });
-});
