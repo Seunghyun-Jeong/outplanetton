@@ -3,6 +3,8 @@ package com.example.sns.controller;
 import com.example.sns.config.AuthTokenIssuer;
 import com.example.sns.config.ClientIpResolver;
 import com.example.sns.config.MyUserDetails;
+import com.example.sns.dto.MyInfoResponse;
+import com.example.sns.dto.SignUpRulesResponse;
 import com.example.sns.dto.UserLoginRequest;
 import com.example.sns.dto.UserPasswordRequest;
 import com.example.sns.dto.UserSignUpRequest;
@@ -32,6 +34,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -62,6 +65,16 @@ public class UserController {
     @PostConstruct
     void encodeUnknownUserHash() {
         unknownUserHash = passwordEncoder.encode(UUID.randomUUID().toString());
+    }
+
+    @GetMapping("/me")
+    public MyInfoResponse me(@AuthenticationPrincipal MyUserDetails user) {
+        return MyInfoResponse.from(user);
+    }
+
+    @GetMapping("/signup-rules")
+    public SignUpRulesResponse signUpRules() {
+        return SignUpRulesResponse.CURRENT;
     }
 
     @PostMapping("/signup")

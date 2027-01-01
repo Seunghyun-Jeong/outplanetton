@@ -52,16 +52,6 @@ public class ViewController {
         response.sendError(HttpStatus.NOT_FOUND.value());
     }
 
-    @GetMapping("/signup")
-    public String signupPage() {
-        return "signup";
-    }
-
-    @GetMapping("/login")
-    public String loginPage() {
-        return "login";
-    }
-
     @GetMapping("/password")
     public String passwordPage() {
         return "password";

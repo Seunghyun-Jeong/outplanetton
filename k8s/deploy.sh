@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 앱 세 개를 빌드해 배포한다.
+# 앱 세 개와 React 화면(frontend)을 빌드해 배포한다.
 #   k8s/deploy.sh          로컬 minikube(프로필 sns). docker compose up -d와 측정용 MySQL(3307)이 떠 있어야 한다
 #   k8s/deploy.sh <호스트>  공개 서버의 k3s. 호스트는 ssh config의 이름이고 sudo를 비밀번호 없이 쓸 수 있어야 한다.
 #                          처음이면 server/setup.sh를 먼저 돌린다
@@ -25,11 +25,12 @@ else
   load="docker save \"\$1:local\" | ssh $(printf '%q' "$host") sudo k3s ctr images import -"
 fi
 
+(cd frontend && npm ci --no-audit --no-fund && npm run build)
 ./gradlew :sns-app:bootJar :notification-app:bootJar :dm-app:bootJar --parallel --max-workers=2 -q
 # CPU를 다 쓰지 않게 두 개씩 한다. 하나라도 실패하면 xargs가 실패로 끝나 여기서 멈춘다.
 # 서버는 ARM이고, ctr은 빌드 증명(provenance)이 붙은 이미지를 못 넣을 수 있어 뺀다
 printf '%s\n' "${APPS[@]}" | xargs -P 2 -I{} bash -c \
-  "set -o pipefail; docker build -q --platform linux/arm64 --provenance=false --build-arg APP=\"\$1\" -t \"\$1:local\" . && $load" _ {}
+  "set -o pipefail; if [[ \$1 == frontend ]]; then dockerfile=frontend/Dockerfile; else dockerfile=Dockerfile; fi; docker build -q --platform linux/arm64 --provenance=false -f \$dockerfile --build-arg APP=\"\$1\" -t \"\$1:local\" . && $load" _ {}
 
 if [[ -z $host ]]; then
   KUBECTL=(kubectl --context sns)

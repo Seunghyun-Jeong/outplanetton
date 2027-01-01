@@ -1,6 +1,6 @@
 # 로컬(deploy.sh)과 서버(server/apply.sh)의 배포에서 같은 부분. source해서 쓰고, 그 전에 배열 KUBECTL을 정한다
 
-APPS=(sns-app notification-app dm-app)
+APPS=(sns-app notification-app dm-app frontend)
 NGF_VERSION=2.9.2
 NGF_RAW="https://raw.githubusercontent.com/nginx/nginx-gateway-fabric/v$NGF_VERSION/deploy"
 

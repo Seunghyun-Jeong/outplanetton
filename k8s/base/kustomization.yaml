@@ -7,6 +7,7 @@ resources:
   - sns-app.yaml
   - notification-app.yaml
   - dm-app.yaml
+  - frontend.yaml
   - gateway.yaml
   - network-policy.yaml
 
@@ -14,6 +15,7 @@ patches:
   - path: app-deployment-patch.yaml
     target:
       kind: Deployment
+      labelSelector: app!=frontend
 
 # application.properties의 localhost 기본값을 환경 변수로 덮는다.
 # DB, Kafka, Redis, 사진 저장소(클러스터 밖)의 주소처럼 환경마다 다른 값은 overlay가 behavior: merge로 더한다

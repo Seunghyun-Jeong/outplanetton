@@ -58,8 +58,11 @@ services:
       timeout: 5s
       retries: 60
 
-  # 앞단은 k3s의 Gateway다. 프로필을 줘 띄우지 않는다
+  # 앞단은 k3s의 Gateway고 React 화면은 k3s의 frontend 파드다. 프로필을 줘 띄우지 않는다
   nginx:
+    profiles: ["local"]
+
+  frontend:
     profiles: ["local"]
 
   elasticsearch:

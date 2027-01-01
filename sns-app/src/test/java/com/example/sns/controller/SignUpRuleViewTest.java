@@ -6,16 +6,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.sns.dto.UserSignUpRequest;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Validator;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,13 +21,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.util.HtmlUtils;
 
 /**
  * 가입 화면의 검사가 서버 가입 규칙과 같은지 확인한다.
  *
  * 정규식을 자바로 다시 돌리면 브라우저가 다르게 해석하는 것을 놓치므로,
- * 그려진 화면의 규칙 값을 화면이 쓰는 authForm.js에 그대로 넣어 node로 판정한다.
+ * 화면이 받는 규칙 API의 값을 화면이 쓰는 authForm.js에 그대로 넣어 node로 판정한다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -69,16 +66,13 @@ class SignUpRuleViewTest {
     @Test
     @DisplayName("가입 화면의 아이디와 비밀번호 판정이 서버 검증과 같다")
     void 화면_판정과_서버_판정이_같다() throws Exception {
-        String html = signupPage();
-
-        Map<String, String> rule = dataAttributes(tag(html, "<input[^>]*id=\"username\"[^>]*>"));
-        List<String> conditions = Pattern.compile("<li[^>]*data-regex=\"[^\"]*\"[^>]*>").matcher(html).results()
-                .map(result -> dataAttributes(result.group()).get("regex"))
-                .toList();
+        JsonNode rules = signUpRules();
+        List<String> conditions = rules.path("passwordConditions").findValuesAsText("regex");
         assertThat(conditions).hasSize(5);
 
         Map<String, List<Boolean>> screen = judgeByScreen(Map.of(
-                "rule", rule, "conditions", conditions, "usernames", USERNAMES, "passwords", PASSWORDS));
+                "rule", rules.path("username"), "conditions", conditions,
+                "usernames", USERNAMES, "passwords", PASSWORDS));
 
         assertThat(rejectedByScreen(USERNAMES, screen.get("username")))
                 .isEqualTo(USERNAMES.stream().filter(value -> !valid("username", value)).toList());
@@ -89,15 +83,17 @@ class SignUpRuleViewTest {
     @Test
     @DisplayName("가입 화면에 비밀번호 길이와 허용하는 특수문자를 안내한다")
     void 비밀번호_규칙을_안내한다() throws Exception {
-        assertThat(HtmlUtils.htmlUnescape(signupPage()))
-                .contains("8~15자", "대문자", "소문자", "숫자", "특수문자 !@#$%^&*()_+")
-                .contains("4~10자");
+        JsonNode rules = signUpRules();
+
+        assertThat(rules.path("passwordConditions").findValuesAsText("label"))
+                .contains("8~15자", "대문자", "소문자", "숫자", "특수문자 !@#$%^&*()_+");
+        assertThat(rules.path("username").path("hint").asText()).contains("4~10자");
     }
 
-    private String signupPage() throws Exception {
-        return mockMvc.perform(get("/signup"))
+    private JsonNode signUpRules() throws Exception {
+        return objectMapper.readTree(mockMvc.perform(get("/api/users/signup-rules"))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
     }
 
     private boolean valid(String property, String value) {
@@ -109,24 +105,6 @@ class SignUpRuleViewTest {
                 .filter(i -> !accepted.get(i))
                 .mapToObj(values::get)
                 .toList();
-    }
-
-    private static String tag(String html, String regex) {
-        Matcher matcher = Pattern.compile(regex).matcher(html);
-        assertThat(matcher.find()).as(regex).isTrue();
-        return matcher.group();
-    }
-
-    /** data-length-message="..."를 브라우저의 dataset과 같은 이름(lengthMessage)으로 읽는다 */
-    private static Map<String, String> dataAttributes(String tag) {
-        Map<String, String> attributes = new LinkedHashMap<>();
-        Matcher matcher = Pattern.compile("data-([a-z-]+)=\"([^\"]*)\"").matcher(tag);
-        while (matcher.find()) {
-            String name = Pattern.compile("-([a-z])").matcher(matcher.group(1))
-                    .replaceAll(result -> result.group(1).toUpperCase());
-            attributes.put(name, HtmlUtils.htmlUnescape(matcher.group(2)));
-        }
-        return attributes;
     }
 
     private Map<String, List<Boolean>> judgeByScreen(Map<String, Object> input)

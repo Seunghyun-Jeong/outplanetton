@@ -1,8 +1,9 @@
-// 로그인, 회원가입, 비밀번호 변경 화면이 같이 쓰는 검사, 오류 표시, 전송
+// 입력 검사, 오류 표시, 전송. 비밀번호 변경 화면은 전부 쓰고, React의 로그인, 가입 화면(frontend/)은
+// DOM을 만지지 않는 함수만 import한다
 (function () {
   'use strict';
 
-  // 규칙 값은 서버(UserSignUpRequest)가 입력란의 data 속성으로 넘긴다
+  // 규칙 값은 서버(UserSignUpRequest)가 넘긴다
   function usernameError(value, rule) {
     if (value.length < Number(rule.min) || value.length > Number(rule.max)) return rule.lengthMessage;
     return new RegExp(rule.regex).test(value) ? null : rule.patternMessage;
@@ -10,6 +11,14 @@
 
   function passwordStates(value, regexes) {
     return regexes.map(regex => new RegExp(regex).test(value));
+  }
+
+  function confirmError(password, confirm) {
+    return password === confirm ? null : '비밀번호가 일치하지 않습니다.';
+  }
+
+  function conditionState(met) {
+    return met ? '충족' : '미충족';
   }
 
   /** 서버 오류를 보일 곳. 화면에 있는 입력란의 field가 아니면 폼 전체 오류다 */
@@ -45,7 +54,7 @@
       const states = passwordStates(password.value, conditions.map(item => item.dataset.regex));
       conditions.forEach((item, i) => {
         item.classList.toggle('met', states[i]);
-        item.querySelector('.sr-only').textContent = states[i] ? '충족' : '미충족';
+        item.querySelector('.sr-only').textContent = conditionState(states[i]);
       });
       return states.every(Boolean);
     }
@@ -57,9 +66,9 @@
     }
 
     function checkConfirm() {
-      const same = password.value === passwordConfirm.value;
-      if (!same) showFieldError(passwordConfirm, '비밀번호가 일치하지 않습니다.');
-      return same;
+      const error = confirmError(password.value, passwordConfirm.value);
+      if (error) showFieldError(passwordConfirm, error);
+      return !error;
     }
 
     password.addEventListener('input', () => {
@@ -129,7 +138,7 @@
   }
 
   window.authForm = {
-    usernameError, passwordStates, splitError,
+    usernameError, passwordStates, confirmError, conditionState, splitError,
     showFieldError, clearFieldError, showFormError, send, passwordChecks, bindChecks
   };
 })();

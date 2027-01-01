@@ -24,9 +24,9 @@ import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.utility.MountableFile;
 
 /**
- * 저장소 루트의 nginx.conf를 그대로 올려 확인한다. 이미지는 docker-compose.yml과 같게 둔다.
+ * 저장소 루트의 nginx.conf와 정적 파일 서버의 frontend/nginx.conf를 그대로 올려 확인한다. 이미지는 docker-compose.yml과 같게 둔다.
  *
- * 본 앱(8080)과 DM 앱(8130) 자리에는 받은 요청을 응답 헤더로 돌려주는 스텁을 둔다. 스텁 컨테이너에
+ * 본 앱(8080), DM 앱(8130), 정적 파일 서버(8140) 자리에는 받은 요청을 응답 헤더로 돌려주는 스텁을 둔다. 스텁 컨테이너에
  * host.docker.internal 이름을 붙여서 nginx.conf를 고치지 않고, 맥에서 떠 있을 수 있는 앱의 포트도 쓰지 않는다.
  * 요청은 소켓으로 직접 쓴다. HTTP 클라이언트는 Host 헤더를 못 바꾸고 경로를 다듬기도 한다.
  */
@@ -54,6 +54,14 @@ class NginxConfTest {
                 add_header X-Seen-Request-Id $http_x_request_id always;
                 location / { return 200; }
             }
+            server {
+                listen 8140;
+                add_header X-App front always;
+                add_header X-Uri $request_uri always;
+                add_header X-Cookie $http_cookie always;
+                add_header X-Seen-Request-Id $http_x_request_id always;
+                location / { return 200; }
+            }
             """;
 
     private static final Network NETWORK = Network.newNetwork();
@@ -61,7 +69,7 @@ class NginxConfTest {
             .withNetwork(NETWORK)
             .withNetworkAliases("host.docker.internal")
             .withCopyToContainer(Transferable.of(STUB_CONF), "/etc/nginx/conf.d/default.conf")
-            .withExposedPorts(8080, 8130)
+            .withExposedPorts(8080, 8130, 8140)
             .waitingFor(Wait.forListeningPort());
     private static final GenericContainer<?> FRONT = new GenericContainer<>(IMAGE)
             .withNetwork(NETWORK)
@@ -71,14 +79,27 @@ class NginxConfTest {
             .withExposedPorts(80)
             .waitingFor(Wait.forListeningPort());
 
+    private static final String INDEX_HTML = "<!DOCTYPE html><title>index</title>";
+    private static final String ASSET = "console.log('asset')";
+    // frontend/dist는 빌드해야 생겨서 쓰지 않고 테스트용 파일을 넣는다
+    private static final GenericContainer<?> STATIC = new GenericContainer<>("nginxinc/nginx-unprivileged:1.30.6-alpine")
+            .withCopyFileToContainer(MountableFile.forHostPath(Path.of("..", "frontend", "nginx.conf")),
+                    "/etc/nginx/conf.d/default.conf")
+            .withCopyToContainer(Transferable.of(INDEX_HTML), "/usr/share/nginx/html/index.html")
+            .withCopyToContainer(Transferable.of(ASSET), "/usr/share/nginx/html/assets/index-abc.js")
+            .withExposedPorts(8080)
+            .waitingFor(Wait.forListeningPort());
+
     @BeforeAll
     static void start() {
         APPS.start();
         FRONT.start();
+        STATIC.start();
     }
 
     @AfterAll
     static void stop() {
+        STATIC.stop();
         FRONT.stop();
         APPS.stop();
         NETWORK.close();
@@ -132,10 +153,30 @@ class NginxConfTest {
     }
 
     @Test
+    @DisplayName("React 화면(/login, /signup)과 /assets/는 쿠키 없이 정적 파일 서버로 간다")
+    void 정적_파일은_쿠키_없이() throws IOException {
+        for (String path : List.of("/login", "/signup", "/login?notice=a", "/assets/index-abc.js")) {
+            assertThat(send("GET", SERVICE_HOST, path).headers()).as(path)
+                    .containsEntry("X-App", "front")
+                    .containsEntry("X-Uri", path)
+                    .doesNotContainKey("X-Cookie");
+        }
+    }
+
+    @Test
+    @DisplayName("React 화면 주소와 앞부분만 같은 주소는 본 앱으로 간다")
+    void 비슷한_주소는_본_앱으로() throws IOException {
+        for (String path : List.of("/login/x", "/login/", "/signupx", "/assets", "/api/users/login")) {
+            assertThat(send("GET", SERVICE_HOST, path).headers()).as(path).containsEntry("X-App", "main");
+        }
+    }
+
+    @Test
     @DisplayName("앱으로 넘기는 모든 location은 브라우저가 보낸 X-Request-Id를 덮어쓴다")
     void 요청_ID를_덮어쓴다() throws IOException {
         for (Response response : List.of(send("GET", PHOTO_HOST, "/uploads/a.png"),
-                send("GET", SERVICE_HOST, "/api/chats"), send("GET", SERVICE_HOST, "/"))) {
+                send("GET", SERVICE_HOST, "/api/chats"), send("GET", SERVICE_HOST, "/"),
+                send("GET", SERVICE_HOST, "/login"))) {
             assertThat(response.headers().get("X-Seen-Request-Id")).matches("[0-9a-f]{32}");
         }
     }
@@ -158,6 +199,50 @@ class NginxConfTest {
         }
     }
 
+    @Test
+    @DisplayName("정적 파일 서버의 HTML은 저장하지 않게 하고 다른 사이트의 iframe에 넣지 못하게 한다")
+    void HTML_응답_헤더() throws IOException {
+        for (String path : List.of("/login", "/signup")) {
+            Response response = sendStatic(path);
+
+            assertThat(response.status()).as(path).isEqualTo(200);
+            assertThat(response.body()).as(path).isEqualTo(INDEX_HTML);
+            assertThat(response.headers()).as(path)
+                    .containsEntry("Cache-Control", "no-store")
+                    .containsEntry("X-Frame-Options", "DENY")
+                    .containsEntry("X-Content-Type-Options", "nosniff");
+        }
+    }
+
+    @Test
+    @DisplayName("/assets/의 파일은 1년 immutable 캐시다")
+    void 해시가_붙은_파일은_오래_캐시한다() throws IOException {
+        Response response = sendStatic("/assets/index-abc.js");
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo(ASSET);
+        assertThat(response.headers())
+                .containsEntry("Cache-Control", "public, max-age=31536000, immutable")
+                .containsEntry("X-Content-Type-Options", "nosniff");
+    }
+
+    @Test
+    @DisplayName("없는 /assets/ 파일은 index.html이 아니라 404고 캐시하게 하지 않는다")
+    void 없는_파일은_404() throws IOException {
+        Response response = sendStatic("/assets/none.js");
+
+        assertThat(response.status()).isEqualTo(404);
+        assertThat(response.body()).isNotEqualTo(INDEX_HTML);
+        assertThat(response.headers()).doesNotContainKey("Cache-Control")
+                .containsEntry("X-Content-Type-Options", "nosniff");
+    }
+
+    @Test
+    @DisplayName("정적 파일 서버의 probe 경로는 200이다")
+    void probe_경로() throws IOException {
+        assertThat(sendStatic("/healthz").status()).isEqualTo(200);
+    }
+
     /** 앱에 넘기지 않고 앞단에서 404로 끝나야 한다 */
     private void assertBlocked(String method, String host, String path) throws IOException {
         Response response = send(method, host, path);
@@ -167,7 +252,16 @@ class NginxConfTest {
     }
 
     private Response send(String method, String host, String path) throws IOException {
-        try (Socket socket = new Socket(FRONT.getHost(), FRONT.getMappedPort(80))) {
+        return send(FRONT, 80, method, host, path);
+    }
+
+    private Response sendStatic(String path) throws IOException {
+        return send(STATIC, 8080, "GET", SERVICE_HOST, path);
+    }
+
+    private Response send(GenericContainer<?> server, int port, String method, String host, String path)
+            throws IOException {
+        try (Socket socket = new Socket(server.getHost(), server.getMappedPort(port))) {
             socket.setSoTimeout(10_000);
             socket.getOutputStream().write((method + " " + path + " HTTP/1.1\r\n"
                     + "Host: " + host + "\r\n"
@@ -176,17 +270,17 @@ class NginxConfTest {
                     + "Referer: http://localhost:8000/?q=secret-referer\r\n"
                     + "Content-Length: 0\r\n"
                     + "Connection: close\r\n\r\n").getBytes(UTF_8));
-            String[] head = new String(socket.getInputStream().readAllBytes(), UTF_8).split("\r\n\r\n", 2)[0]
-                    .split("\r\n");
+            String[] message = new String(socket.getInputStream().readAllBytes(), UTF_8).split("\r\n\r\n", 2);
+            String[] head = message[0].split("\r\n");
             Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
             for (int i = 1; i < head.length; i++) {
                 String[] header = head[i].split(": ", 2);
                 headers.put(header[0], header[1]);
             }
-            return new Response(Integer.parseInt(head[0].split(" ")[1]), headers);
+            return new Response(Integer.parseInt(head[0].split(" ")[1]), headers, message[1]);
         }
     }
 
-    private record Response(int status, Map<String, String> headers) {
+    private record Response(int status, Map<String, String> headers, String body) {
     }
 }

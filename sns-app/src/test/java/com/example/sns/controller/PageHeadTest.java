@@ -53,13 +53,12 @@ class PageHeadTest {
     @Test
     @DisplayName("그려진 화면에 viewport가 있어 휴대폰에서 좁은 화면 규칙이 켜진다")
     void renderedPageHasViewport() throws Exception {
-        for (String path : List.of("/login", "/signup")) {
-            String html = mockMvc.perform(get(path))
-                    .andExpect(status().isOk())
-                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        // React 화면(/login, /signup)의 head는 frontend/src/indexHtml.test.ts가 이 조각과 비교한다
+        String html = mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
 
-            assertThat(html).as(path).contains(VIEWPORT);
-            assertThat(html).as(path).containsOnlyOnce("<meta charset");
-        }
+        assertThat(html).contains(VIEWPORT);
+        assertThat(html).containsOnlyOnce("<meta charset");
     }
 }

@@ -3557,7 +3557,7 @@ body:has(.chat-room-container) {
     pointer-events: none;
 }
 
-/* 스크롤에 맞춰 header.js가 위로 미는 띠. 하늘 두 장을 세로로 이어 붙여 화면 높이만큼 밀면 되감는다. */
+/* 스크롤에 맞춰 starfield.js가 위로 미는 띠. 하늘 두 장을 세로로 이어 붙여 화면 높이만큼 밀면 되감는다. */
 .starfield .sky-strip {
     position: absolute;
     inset: 0;
@@ -3577,7 +3577,7 @@ body:has(.chat-room-container) {
 }
 
 /*
- * 아래 --값들은 별마다 달라야 해서 header.js가 인라인으로 덮어쓴다.
+ * 아래 --값들은 별마다 달라야 해서 starfield.js가 인라인으로 덮어쓴다.
  * 여기에 기본값을 선언해두는 이유는 두 가지다.
  * 하나는 스크립트가 실행되기 전이나 실패했을 때도 값이 정해져 있게 하는 것이고,
  * 다른 하나는 CSS만 읽는 도구(편집기 검사기)가 var()를 해석할 수 있게 하는 것이다.
@@ -3782,7 +3782,7 @@ body:has(.chat-room-container) {
  * 아주 작은 중심 점 하나에 둥근 빛무리(::before)가 붙는다. 단계가 오를수록 점이 굵고 빛무리가 크다.
  * absolute라서 단계에 따라 크기가 달라져도 다른 요소는 움직이지 않는다.
  * 반짝임은 빛무리만 움직인다. 점(별 본체)의 scale, opacity, box-shadow는 도착 반짝임(cardStars.js light)이 쓰기 때문.
- * 주기(--ft)와 시작 시점(--fd)은 makeFeedStar(header.js)가 별마다 무작위로 붙인다. 0단계는 기본값이다 */
+ * 주기(--ft)와 시작 시점(--fd)은 makeFeedStar(starfield.js)가 별마다 무작위로 붙인다. 0단계는 기본값이다 */
 .feed-star {
     --dot: 1.2px;
     --halo: 5px;

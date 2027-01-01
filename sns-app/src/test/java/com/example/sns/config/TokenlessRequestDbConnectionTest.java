@@ -70,9 +70,9 @@ class TokenlessRequestDbConnectionTest {
     }
 
     @Test
-    @DisplayName("쿠키 없는 페이지 요청은 DB 커넥션 없이 필터를 통과한다")
-    void 쿠키_없는_페이지_요청() {
-        assertNoConnectionNeeded(get(serverPort, "/login", new HttpHeaders()), HttpStatus.OK);
+    @DisplayName("쿠키 없는 공개 요청은 DB 커넥션 없이 필터를 통과한다")
+    void 쿠키_없는_공개_요청() {
+        assertNoConnectionNeeded(get(serverPort, "/api/users/signup-rules", new HttpHeaders()), HttpStatus.OK);
     }
 
     @Test

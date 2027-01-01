@@ -7,8 +7,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.sns.entity.User;
 import com.example.sns.support.TestPosts;
 import com.example.sns.support.TestUsers;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -22,6 +25,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 
 /**
  * 프로필 게시글 테스트.
@@ -104,13 +108,14 @@ class ProfilePageTest {
     void 닉네임_검사는_가입_규칙을_쓴다() throws Exception {
         User writer = testUsers.create("writer");
 
-        String signup = mockMvc.perform(get("/signup")).andReturn().getResponse().getContentAsString();
+        JsonNode signup = new ObjectMapper().readTree(mockMvc.perform(get("/api/users/signup-rules"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).path("username");
         String profile = mockMvc.perform(get("/profile/{id}", writer.getId()).cookie(testUsers.cookie(writer)))
                 .andReturn().getResponse().getContentAsString();
 
-        for (String name : List.of("data-min", "data-max", "data-regex")) {
-            String expected = attribute(signup, "username", name);
-            assertThat(attribute(profile, "nicknameInput", name)).as(name).isEqualTo(expected);
+        for (String name : List.of("min", "max", "regex")) {
+            assertThat(HtmlUtils.htmlUnescape(attribute(profile, "nicknameInput", "data-" + name)))
+                    .as(name).isEqualTo(signup.path(name).asText());
         }
     }
 

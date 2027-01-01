@@ -19,6 +19,7 @@ import com.example.sns.service.RefreshTokenService;
 import com.example.sns.support.FakeSocketSession;
 import com.example.sns.support.LoginAttemptKeys;
 import com.example.sns.support.TestUsers;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
 import jakarta.servlet.http.Cookie;
 import java.security.GeneralSecurityException;
@@ -41,6 +42,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.util.HtmlUtils;
 
 /** 비밀번호 변경. 커밋 뒤의 푸시와 이력까지 봐야 해서 DB를 따로 쓰고 끝나면 버린다 */
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:passwordchange;MODE=MySQL;NON_KEYWORDS=USER;DB_CLOSE_DELAY=-1")
@@ -264,9 +266,11 @@ class PasswordChangeApiTest {
 
         String page = mockMvc.perform(get("/password").cookie(device.access()))
                 .andReturn().getResponse().getContentAsString();
-        String signup = mockMvc.perform(get("/signup")).andReturn().getResponse().getContentAsString();
+        List<String> signup = new ObjectMapper().readTree(mockMvc.perform(get("/api/users/signup-rules"))
+                        .andReturn().getResponse().getContentAsString())
+                .path("passwordConditions").findValuesAsText("regex");
 
-        assertThat(conditions(page)).hasSize(5).isEqualTo(conditions(signup));
+        assertThat(conditions(page)).hasSize(5).isEqualTo(signup);
         assertThat(page).contains("id=\"currentPassword\"", "autocomplete=\"current-password\"",
                 "id=\"newPassword\"", "id=\"newPasswordConfirm\"");
         assertThat(page.indexOf("href=\"/password\"")).isPositive().isLessThan(page.indexOf("id=\"deleteAccountBtn\""));
@@ -274,7 +278,7 @@ class PasswordChangeApiTest {
 
     private static List<String> conditions(String html) {
         return Pattern.compile("data-regex=\"([^\"]*)\"").matcher(html.substring(html.indexOf("password-rules")))
-                .results().map(result -> result.group(1)).toList();
+                .results().map(result -> HtmlUtils.htmlUnescape(result.group(1))).toList();
     }
 
     private Cookie legacyToken(User user) throws GeneralSecurityException {

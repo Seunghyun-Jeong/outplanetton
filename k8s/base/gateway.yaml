@@ -65,6 +65,30 @@ spec:
       backendRefs:
         - name: dm-app
           port: 8130
+    # React 화면과 그 파일은 쿠키 없이 정적 파일 서버로. 경로는 nginx.conf와 같게 둔다
+    - matches:
+        - path:
+            type: Exact
+            value: /login
+        - path:
+            type: Exact
+            value: /signup
+        - path:
+            type: PathPrefix
+            value: /assets/
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - Cookie
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.nginx.org
+            kind: SnippetsFilter
+            name: request-id
+      backendRefs:
+        - name: frontend
+          port: 8080
     # HTML과 WebSocket을 포함한 나머지는 본 앱
     - matches:
         - path:

@@ -30,8 +30,9 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
                         // 누구나 접근: 회원가입/로그인/로그아웃, 정적 리소스
-                        .requestMatchers("/login", "/signup", "/css/**", "/js/**", "/uploads/**").permitAll()
-                        .requestMatchers("/api/users/signup", "/api/users/login", "/api/users/logout").permitAll()
+                        .requestMatchers("/css/**", "/js/**", "/uploads/**").permitAll()
+                        .requestMatchers("/api/users/signup", "/api/users/signup-rules", "/api/users/login",
+                                "/api/users/logout").permitAll()
                         // 관리 포트(management.server.port)의 메트릭. 로그인 쿠키가 없는 Prometheus가 긁는다.
                         // 관리 포트는 같은 필터 체인을 타므로 여기서 열어 둔다. 서비스 포트에는 이 경로가 없다(404)
                         .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
@@ -63,7 +64,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/users/me/blocks").authenticated()
                         .requestMatchers("/api/notifications/**").authenticated()
                         .requestMatchers("/ws").authenticated()
-                        .requestMatchers(HttpMethod.DELETE, "/api/users/me").authenticated()
+                        .requestMatchers("/api/users/me").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/users/username").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/users/password").authenticated()
                         .requestMatchers("/password").authenticated()

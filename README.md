@@ -121,19 +121,19 @@ flowchart TD
 | 구분 | 기술 |
 |---|---|
 | 백엔드 | Java 21, Spring Boot 3.4, Spring Data JPA, Spring Security, WebSocket |
-| 프론트엔드 | Thymeleaf, JavaScript |
+| 프론트엔드 | React, TypeScript, Vite, TanStack Query(로그인, 가입 화면), Thymeleaf, JavaScript |
 | 데이터 | MySQL, Redis, SeaweedFS(S3 호환) |
 | 메시징 | Kafka, Transactional Outbox, ShedLock |
 | 인프라 | Docker Compose, Kubernetes(minikube, Kustomize), Gateway API, nginx |
 | 로그 수집 | Filebeat, Logstash, Elasticsearch, Kibana |
 | 모니터링, 부하 테스트 | Micrometer, Prometheus, k6 |
-| 테스트 | JUnit 5, Mockito, Testcontainers, `@EmbeddedKafka`, H2 |
+| 테스트 | JUnit 5, Mockito, Testcontainers, `@EmbeddedKafka`, H2, Vitest |
 
 ## 실행 방법
 
 ### 로컬에서 실행
 
-Java 21, Docker, MySQL 8 이상(`localhost:3306`)이 필요합니다.
+Java 21, Node.js 24, Docker, MySQL 8 이상(`localhost:3306`)이 필요합니다.
 
 1. 저장소를 받습니다.
    ```bash
@@ -165,15 +165,16 @@ Java 21, Docker, MySQL 8 이상(`localhost:3306`)이 필요합니다.
    | `DM_DB_USERNAME`, `DM_DB_PASSWORD` | `sns_dm` 계정 |
    | `JWT_PRIVATE_KEY` | 파일 주석에 있는 `openssl` 명령어로 생성 |
    | `JWT_PUBLIC_KEY` | `JWT_PRIVATE_KEY`를 저장한 뒤 파일 주석에 있는 명령어로 추출 |
-4. Kafka, Redis, SeaweedFS, nginx를 실행합니다. Kafka 토픽과 사진 버킷도 함께 생성됩니다.
+4. React 화면을 빌드하고 Kafka, Redis, SeaweedFS, nginx를 실행합니다. Kafka 토픽과 사진 버킷도 함께 생성됩니다.
    ```bash
+   (cd frontend && npm ci && npm run build)
    docker compose up -d
    ```
 5. 세 서비스를 한 번에 실행합니다.
    ```bash
    ./gradlew bootRun --parallel
    ```
-6. `http://localhost:8000`에 접속해 회원가입합니다. `8080`은 nginx를 거치지 않아 DM이 동작하지 않습니다.
+6. `http://localhost:8000`에 접속해 회원가입합니다. `8080`은 nginx를 거치지 않아 로그인, 가입 화면과 DM이 동작하지 않습니다.
 
 관리자 화면(`/admin/reports`)은 권한을 바꾼 계정으로 들어갈 수 있습니다.
 
@@ -196,6 +197,7 @@ Docker가 실행 중이어야 하고, JavaScript 테스트에는 Node.js가 필�
 ```bash
 ./gradlew test
 node --test sns-app/src/test/js/*.test.js
+(cd frontend && npm test)
 ```
 
 ### 쿠버네티스에서 실행

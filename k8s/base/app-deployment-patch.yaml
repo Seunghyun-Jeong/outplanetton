@@ -1,4 +1,4 @@
-# 모든 앱의 Deployment에서 같이 바뀌어야 하는 값(base/kustomization.yaml의 patches).
+# 모든 앱(Spring Boot)의 Deployment에서 같이 바뀌어야 하는 값(base/kustomization.yaml의 patches).
 # strategic merge patch는 컨테이너를 이름으로 찾으므로 앱의 컨테이너 이름은 모두 app이다
 apiVersion: apps/v1
 kind: Deployment
